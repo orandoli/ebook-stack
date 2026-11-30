@@ -51,6 +51,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     search_svc = SearchService(cfg, pool_svc, proxy_svc)
     download_svc = DownloadWorkerPool(cfg, db, search_svc)
     sync_svc = SyncService(cfg, db, probe_svc, pool=pool_svc, proxy=proxy_svc)
+    pool_svc.set_on_pool_deficit(sync_svc.request_replenish)
     ui_update_svc = UiUpdateService(cfg, db, proxy=proxy_svc)
 
     @asynccontextmanager

@@ -40,6 +40,9 @@ class Settings:
     harvest_once: bool
     harvest_provision: bool
     harvest_per_host: int
+    pool_target_size: int = 3
+    pool_auto_replenish: bool = True
+    pool_replenish_cooldown_sec: int = 90
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -100,4 +103,7 @@ class Settings:
             harvest_once=flag("HARVEST_ONCE", False),
             harvest_provision=flag("HARVEST_PROVISION", True),
             harvest_per_host=integer("HARVEST_PER_HOST", 3),
+            pool_target_size=integer("ZWEB_POOL_TARGET_SIZE", 3, 0),
+            pool_auto_replenish=flag("ZWEB_POOL_AUTO_REPLENISH", True),
+            pool_replenish_cooldown_sec=integer("ZWEB_POOL_REPLENISH_COOLDOWN_SEC", 90, 5),
         )

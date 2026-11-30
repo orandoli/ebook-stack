@@ -248,3 +248,71 @@ def test_pool_order_and_outcome_use_real_persistent_counters(pool_client):
     service.record_outcome("oldest", ok=True)
     assert PoolRepo(db).get("oldest")["failCount"] == 0
     assert service.status_counts() == {"total": 3, "enabled": 2, "withSession": 2}
+
+
+def test_pool_auto_replenish_keeps_three_accounts_and_refills_on_prune(settings, fake_cli):
+    from dataclasses import replace
+    from unittest.mock import AsyncMock, Mock
+    from zweb.db.connection import Database
+    from zweb.db.schema import initialize_schema
+    from zweb.services.pool_service import PoolService
+    from zweb.services.proxy_service import ProxyService
+    from zweb.services.sync_service import SyncService
+
+    cfg = replace(
+        settings,
+        pool_target_size=3,
+        pool_auto_replenish=True,
+        pool_replenish_cooldown_sec=30,
+    )
+    db = Database(cfg.db_file)
+    initialize_schema(db)
+    try:
+        proxy = ProxyService(cfg, db, fake_cli)
+        pool = PoolService(cfg, db, proxy)
+        probe = Mock(probe_domain=AsyncMock(return_value={
+            "domain": "https://mirror.example",
+            "host": "mirror.example",
+            "ok": True,
+            "verdict": "eapi",
+        }))
+
+        batch = [
+            {"host": "mirror.example", "userId": f"100{i}", "userKey": f"key{i:04d}"}
+            for i in range(1, 7)
+        ]
+
+        async def fake_provision(aid, host, accs, per_host=3):
+            chosen = accs[0]
+            sess = pool.account_home(aid) / ".config" / "zlib" / "session.json"
+            sess.parent.mkdir(parents=True, exist_ok=True)
+            sess.write_text("{}", encoding="utf-8")
+            return True, {"daily_remaining": 10, "daily_allowed": 10}, chosen["userId"], ""
+
+        pool.provision_host_account = fake_provision
+        sync = SyncService(cfg, db, probe, pool=pool, proxy=proxy, fetcher=lambda n, w: list(batch))
+        pool.set_on_pool_deficit(sync.request_replenish)
+
+        async def scenario():
+            # 1) Initial harvest fills 3 distinct slots even on a single reachable domain
+            out = await sync.run_harvest_once(10, 2)
+            assert len(out["fed"]) == 3
+            assert pool.status_counts()["withSession"] == 3
+            initial_ids = {a["id"] for a in pool.list_accounts()}
+            assert len(initial_ids) == 3
+
+            # 2) Pruning one account drops pool to 2 -> immediately triggers replenish back to 3
+            victim = next(iter(initial_ids))
+            deleted = pool._delete_account_entry(victim, "会话已失效", delete_home=True)
+            assert deleted is True
+            await sync.wait()
+            assert pool.status_counts()["withSession"] == 3
+            state = sync.state()["state"]
+            assert state["targetSize"] == 3
+            assert state["activeCount"] == 3
+            assert state["autoReplenish"] is True
+            assert state["lastReplenishReason"] == "会话已失效"
+
+        asyncio.run(scenario())
+    finally:
+        db.close()

@@ -3,69 +3,78 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0e14;
-  --sidebar: #0f131c;
-  --surface: #141925;
-  --surface-2: #1a2132;
-  --inset: #0d111a;
-  --line: #222c40;
-  --line-strong: #344564;
-  --txt: #edf2f9;
+  --bg: #070a0f;
+  --bg-mesh: radial-gradient(920px 480px at 14% -10%, rgba(16, 185, 129, .13), transparent 62%),
+             radial-gradient(780px 420px at 88% -8%, rgba(14, 165, 233, .11), transparent 60%);
+  --sidebar: rgba(10, 15, 23, .80);
+  --surface: rgba(16, 22, 33, .84);
+  --surface-solid: #111825;
+  --surface-2: rgba(25, 35, 51, .90);
+  --inset: rgba(8, 12, 19, .86);
+  --line: rgba(148, 163, 184, .14);
+  --line-strong: rgba(148, 163, 184, .28);
+  --txt: #f1f5f9;
   --muted: #94a3b8;
   --dim: #64748b;
-  --acc: #6f9eff;
-  --acc-hover: #88b0ff;
-  --acc-soft: rgba(111, 158, 255, .14);
-  --acc-fg: #07101f;
-  --ok: #34d399;
-  --ok-soft: rgba(52, 211, 153, .13);
-  --ok-bd: rgba(52, 211, 153, .32);
-  --warn: #f5b971;
-  --warn-soft: rgba(245, 185, 113, .13);
-  --warn-bd: rgba(245, 185, 113, .34);
-  --bad: #f7768e;
-  --bad-soft: rgba(247, 118, 142, .13);
-  --bad-bd: rgba(247, 118, 142, .34);
-  --shadow: 0 14px 34px -22px rgba(0, 0, 0, .85);
-  --topbar-bg: rgba(11, 14, 20, .86);
-  --backdrop: rgba(4, 7, 12, .62);
+  --acc: #10b981;
+  --acc-2: #0ea5e9;
+  --acc-hover: #34d399;
+  --acc-soft: rgba(16, 185, 129, .15);
+  --acc-fg: #031912;
+  --ok: #2dd4bf;
+  --ok-soft: rgba(45, 212, 191, .13);
+  --ok-bd: rgba(45, 212, 191, .34);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, .13);
+  --warn-bd: rgba(251, 191, 36, .34);
+  --bad: #fb7185;
+  --bad-soft: rgba(251, 113, 133, .13);
+  --bad-bd: rgba(251, 113, 133, .34);
+  --shadow: 0 18px 40px -24px rgba(0, 0, 0, .88), inset 0 1px 0 rgba(255, 255, 255, .05);
+  --topbar-bg: rgba(10, 15, 23, .84);
+  --backdrop: rgba(3, 6, 12, .68);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f3ec;
-  --sidebar: #efebe1;
-  --surface: #fcfbf8;
-  --surface-2: #f2eee5;
-  --inset: #f4f1ea;
-  --line: #e2dbcd;
-  --line-strong: #cdc3b0;
-  --txt: #1f2430;
-  --muted: #5b6475;
-  --dim: #858d9d;
-  --acc: #2b5ce6;
-  --acc-hover: #1f4bc9;
-  --acc-soft: rgba(43, 92, 230, .10);
+  --bg: #f3f6f8;
+  --bg-mesh: radial-gradient(900px 460px at 16% -12%, rgba(16, 185, 129, .10), transparent 60%),
+             radial-gradient(760px 400px at 86% -10%, rgba(14, 165, 233, .08), transparent 58%);
+  --sidebar: rgba(255, 255, 255, .84);
+  --surface: rgba(255, 255, 255, .92);
+  --surface-solid: #ffffff;
+  --surface-2: #eef3f6;
+  --inset: #f6f9fb;
+  --line: rgba(15, 23, 42, .09);
+  --line-strong: rgba(15, 23, 42, .18);
+  --txt: #0f172a;
+  --muted: #475569;
+  --dim: #7c8b9e;
+  --acc: #059669;
+  --acc-2: #0284c7;
+  --acc-hover: #047857;
+  --acc-soft: rgba(5, 150, 105, .10);
   --acc-fg: #ffffff;
-  --ok: #0f8a5f;
-  --ok-soft: rgba(15, 138, 95, .10);
-  --ok-bd: rgba(15, 138, 95, .28);
-  --warn: #b96b09;
-  --warn-soft: rgba(185, 107, 9, .11);
-  --warn-bd: rgba(185, 107, 9, .28);
-  --bad: #c9314b;
-  --bad-soft: rgba(201, 49, 75, .10);
-  --bad-bd: rgba(201, 49, 75, .28);
-  --shadow: 0 12px 28px -22px rgba(31, 36, 48, .22);
-  --topbar-bg: rgba(246, 243, 236, .88);
-  --backdrop: rgba(31, 36, 48, .36);
+  --ok: #0d9488;
+  --ok-soft: rgba(13, 148, 136, .10);
+  --ok-bd: rgba(13, 148, 136, .28);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, .11);
+  --warn-bd: rgba(217, 119, 6, .28);
+  --bad: #e11d48;
+  --bad-soft: rgba(225, 29, 72, .10);
+  --bad-bd: rgba(225, 29, 72, .28);
+  --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 12px 28px -18px rgba(15, 23, 42, .14);
+  --topbar-bg: rgba(255, 255, 255, .88);
+  --backdrop: rgba(15, 23, 42, .38);
 }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { min-height: 100%; }
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--bg-mesh), var(--bg);
+  background-attachment: fixed;
   color: var(--txt);
   font: 14px/1.55 "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;

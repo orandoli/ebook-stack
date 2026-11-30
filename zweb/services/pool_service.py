@@ -77,6 +77,21 @@ class PoolService:
         self._pool = PoolRepo(db)
         self._creds = CredentialRepo(db)
         self.prune_log: list[dict[str, Any]] = []
+        self._on_pool_deficit: Optional[Any] = None
+
+    def set_on_pool_deficit(self, callback: Optional[Any]) -> None:
+        self._on_pool_deficit = callback
+
+    def _notify_deficit_if_needed(self, reason: str) -> None:
+        cb = self._on_pool_deficit
+        target = int(getattr(self._settings, "pool_target_size", 0) or 0)
+        if cb is None or target <= 0 or not getattr(self._settings, "pool_auto_replenish", False):
+            return
+        if self.status_counts()["withSession"] < target:
+            try:
+                cb(reason)
+            except Exception:
+                pass
 
     def account_home(self, aid: Optional[str]) -> Path:
         if not aid:
@@ -263,6 +278,8 @@ class PoolService:
         if deleted and reason:
             self.prune_log.append({"at": int(time.time()), "id": aid, "reason": reason[:200]})
             del self.prune_log[:-30]
+        if deleted:
+            self._notify_deficit_if_needed(reason or "removed")
         return deleted
 
     def maybe_auto_prune(self, aid: str) -> bool:

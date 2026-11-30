@@ -28,7 +28,11 @@ def test_network_route_contract_cached_status_and_static_headers(app_client, set
     assert set(client.get("/api/domains").json()) >= {"latest", "history", "ok", "note"}
     assert client.post("/api/probe-pool").json() == {"results": []}
     assert client.get("/api/harvest-log").json() == {"runs": []}
-    assert client.get("/api/harvest-state").json() == {"state": {"running": False}, "runs": []}
+    hs = client.get("/api/harvest-state").json()
+    assert hs["runs"] == []
+    assert hs["state"]["running"] is False
+    assert hs["state"]["targetSize"] == 3
+    assert hs["state"]["autoReplenish"] is True
     assert client.get("/healthz").json() == {"ok": True}
 
     idx = client.get("/")
