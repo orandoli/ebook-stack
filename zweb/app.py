@@ -73,6 +73,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
         await download_svc.start()
         ui_loop_task = asyncio.create_task(ui_update_svc.auto_loop(), name="zweb-ui-update-loop")
         harvest_task = sync_svc.start_periodic()
+        sync_svc.start_pool_watchdog()
 
         print(
             f"[zweb] dl={cfg.download_dir} home={cfg.home} "

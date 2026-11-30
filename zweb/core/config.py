@@ -43,6 +43,8 @@ class Settings:
     pool_target_size: int = 3
     pool_auto_replenish: bool = True
     pool_replenish_cooldown_sec: int = 90
+    pool_watchdog_sec: int = 300
+    pool_watchdog_startup_delay_sec: int = 5
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -106,4 +108,6 @@ class Settings:
             pool_target_size=integer("ZWEB_POOL_TARGET_SIZE", 3, 0),
             pool_auto_replenish=flag("ZWEB_POOL_AUTO_REPLENISH", True),
             pool_replenish_cooldown_sec=integer("ZWEB_POOL_REPLENISH_COOLDOWN_SEC", 90, 5),
+            pool_watchdog_sec=integer("ZWEB_POOL_WATCHDOG_SEC", 300, 15),
+            pool_watchdog_startup_delay_sec=integer("ZWEB_POOL_WATCHDOG_STARTUP_DELAY_SEC", 5, 0),
         )

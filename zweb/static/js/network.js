@@ -103,10 +103,23 @@ export function renderDomains(d) {
 }
 
 export function loadDomains() {
+  api("/api/harvest-state").then((hs) => {
+    if (!hs || !hs.state) return;
+    const st = hs.state;
+    if (st.running) {
+      $("#harvOut").classList.remove("hide");
+      $("#harvOut").textContent = (st.trigger && st.trigger.startsWith("auto-replenish")
+        ? "自动补齐中（目标 " + (st.targetSize || 3) + " 个）…"
+        : "采集中…");
+      $("#btnHarvest").disabled = true;
+      pollHarvest();
+    }
+  }).catch(() => {});
   return api("/api/domains").then((d) => {
     if (!d) return;
     renderDomains(d);
-    if (!d.latest) $("#harvNote").textContent = "还没采集过";
+    if (!d.latest) $("#harvNote").textContent = "还没采集过 · 自动保底 3 账号";
+    else $("#harvNote").textContent += " · 自动保底 3 账号";
   });
 }
 

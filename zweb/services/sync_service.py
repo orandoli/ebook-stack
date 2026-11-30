@@ -125,6 +125,7 @@ class SyncService:
         self._runs: list[dict[str, Any]] = []
         self._task: Optional[asyncio.Task[Any]] = None
         self._periodic_task: Optional[asyncio.Task[Any]] = None
+        self._watchdog_task: Optional[asyncio.Task[Any]] = None
         self._cooldown_until: float = 0.0
         self._last_replenish_reason: str = ""
 
@@ -642,11 +643,46 @@ class SyncService:
         self._periodic_task = asyncio.create_task(self.periodic(), name="zweb-harvest-periodic")
         return self._periodic_task
 
+    async def pool_watchdog(self) -> None:
+        """Keep pool topped up to pool_target_size on startup and periodically probe/refill."""
+        target = int(getattr(self._settings, "pool_target_size", 0) or 0)
+        if target <= 0 or not getattr(self._settings, "pool_auto_replenish", False) or self._pool is None:
+            return
+        startup_delay = max(0, int(getattr(self._settings, "pool_watchdog_startup_delay_sec", 5)))
+        interval = max(15, int(getattr(self._settings, "pool_watchdog_sec", 300)))
+        if startup_delay > 0:
+            await asyncio.sleep(startup_delay)
+        first = True
+        while True:
+            try:
+                if not self._state.get("running"):
+                    if not first and self._active_count() > 0:
+                        with suppress(Exception):
+                            await self._pool.check_pool(prune=True, ignore_grace=False)
+                    if self._active_count() < target:
+                        started = self.request_replenish("startup-deficit" if first else "watchdog-deficit")
+                        if started:
+                            await self.wait()
+                first = False
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                first = False
+            await asyncio.sleep(interval)
+
+    def start_pool_watchdog(self) -> Optional[asyncio.Task[Any]]:
+        target = int(getattr(self._settings, "pool_target_size", 0) or 0)
+        if target <= 0 or not getattr(self._settings, "pool_auto_replenish", False) or self._pool is None:
+            return None
+        self._watchdog_task = asyncio.create_task(self.pool_watchdog(), name="zweb-pool-watchdog")
+        return self._watchdog_task
+
     async def stop(self) -> None:
-        for t in (self._periodic_task, self._task):
+        for t in (self._watchdog_task, self._periodic_task, self._task):
             if t is not None and not t.done():
                 t.cancel()
                 with suppress(asyncio.CancelledError):
                     await t
+        self._watchdog_task = None
         self._periodic_task = None
         self._task = None
