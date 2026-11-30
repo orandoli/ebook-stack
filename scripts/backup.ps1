@@ -19,25 +19,47 @@ $outDir = Join-Path $root 'backup'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 # 先把 SQLite / 写库服务停一停，保证一致性
-Write-Host "停止写库的服务..." -ForegroundColor Cyan
 $harvesterWasRunning = -not [string]::IsNullOrWhiteSpace((docker ps -q -f "name=^/ebook-harvester$" -f "status=running" 2>$null))
-Invoke-Native { docker compose --profile harvest stop cwa shelfmark kavita audiobookshelf zweb harvester } | Out-Null
+$zwebWasRunning = -not [string]::IsNullOrWhiteSpace((docker ps -q -f "name=^/ebook-zweb$" -f "status=running" 2>$null))
 
 $tar = Join-Path $outDir "ebook-stack-$stamp.tar.gz"
 $stateDb = Join-Path $root 'data/zlib-home/state.db'
+$stateDbBackup = Join-Path $root 'data/zlib-home/state.db.backup'
+$snapshotTaken = $false
+
+# 重要：Windows Docker Desktop 绑定挂载下禁止宿主机在容器运行时打开 WAL 模式的 SQLite，
+# 否则会破坏 -shm/-wal 导致 disk I/O error。容器运行时一律通过 docker exec 调用 SQLite backup API。
+if ($zwebWasRunning) {
+  Write-Host "通过 ebook-zweb 容器生成 SQLite 一致性快照..." -ForegroundColor Cyan
+  $pySnap = "import os, sqlite3; p='/home/zlib/state.db'; b='/home/zlib/state.db.backup'; " +
+            "os.path.exists(b) and os.remove(b); " +
+            "s=sqlite3.connect(p) if os.path.exists(p) else None; " +
+            "d=sqlite3.connect(b) if s else None; " +
+            "s and (s.backup(d), d.close(), s.close())"
+  if ((Invoke-Native { docker exec ebook-zweb python -c $pySnap }) -eq 0 -and (Test-Path $stateDbBackup)) {
+    $snapshotTaken = $true
+  } else {
+    Write-Host "     容器内 SQLite 快照未生成（可能尚无 state.db），稍后停服打包" -ForegroundColor Yellow
+  }
+}
+
+Write-Host "停止写库的服务..." -ForegroundColor Cyan
+Invoke-Native { docker compose --profile harvest stop cwa shelfmark kavita audiobookshelf zweb harvester } | Out-Null
+
 try {
-  # 对 SQLite state.db 执行 WAL checkpoint，确保归档中的 state.db 完整一致
-  if ((Test-Path $stateDb) -and (Get-Command python -ErrorAction SilentlyContinue)) {
-    Write-Host "校验并合并 SQLite WAL (data/zlib-home/state.db)..." -ForegroundColor Cyan
+  # 仅当 ebook-zweb 确认已停止且尚未生成容器快照时，才允许宿主机用 SQLite backup API 生成快照
+  $zwebStillRunning = -not [string]::IsNullOrWhiteSpace((docker ps -q -f "name=^/ebook-zweb$" -f "status=running" 2>$null))
+  if (-not $snapshotTaken -and -not $zwebStillRunning -and (Test-Path $stateDb) -and (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Host "停服状态下生成 SQLite 快照 (data/zlib-home/state.db.backup)..." -ForegroundColor Cyan
     $oldEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-      python -c "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()" $stateDb
+      python -c "import sqlite3, sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()" $stateDb $stateDbBackup
     } finally {
       $ErrorActionPreference = $oldEap
     }
     if ($LASTEXITCODE -ne 0) {
-      Write-Host "     SQLite WAL checkpoint 跳过，将一并归档 state.db 与 WAL/SHM 文件" -ForegroundColor Yellow
+      Write-Host "     SQLite 快照跳过，将直接归档 data/zlib-home" -ForegroundColor Yellow
     }
   }
 
@@ -51,6 +73,9 @@ try {
   tar -czf $tar @targets
   if ($LASTEXITCODE -ne 0) { throw "tar 打包失败 (exit $LASTEXITCODE)" }
 } finally {
+  if (Test-Path $stateDbBackup) {
+    Remove-Item -Force -ErrorAction SilentlyContinue $stateDbBackup
+  }
   Write-Host "重启服务..." -ForegroundColor Cyan
   Invoke-Native { docker compose start cwa shelfmark kavita audiobookshelf zweb } | Out-Null
   if ($harvesterWasRunning) {
