@@ -1,15 +1,29 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "publishedAt": "2026-11-30T00:00:00Z",
-  "notes": "示例：后续更新前端界面时递增 version 或修改 HTML 文件并更新此清单，已打开的浏览器将自动收到更新推送。",
+  "notes": "示例：同时兼容单文件 HTML 与带版本号的多静态资源清单（assets 为可选字段；留空 sha256 表示仅校验非空内容）。",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": ""
+      "sha256": "",
+      "assets": [
+        { "path": "css/tokens.css", "url": "zweb/static/css/tokens.css", "sha256": "" },
+        { "path": "css/workstation.css", "url": "zweb/static/css/workstation.css", "sha256": "" },
+        { "path": "js/api.js", "url": "zweb/static/js/api.js", "sha256": "" },
+        { "path": "js/main.js", "url": "zweb/static/js/main.js", "sha256": "" },
+        { "path": "js/search-dl.js", "url": "zweb/static/js/search-dl.js", "sha256": "" },
+        { "path": "js/pool.js", "url": "zweb/static/js/pool.js", "sha256": "" },
+        { "path": "js/network.js", "url": "zweb/static/js/network.js", "sha256": "" },
+        { "path": "js/ui-update.js", "url": "zweb/static/js/ui-update.js", "sha256": "" }
+      ]
     },
     "landing": {
       "url": "landing/index.html",
-      "sha256": ""
+      "sha256": "",
+      "assets": [
+        { "path": "css/portal.css", "url": "landing/css/portal.css", "sha256": "" },
+        { "path": "js/portal.js", "url": "landing/js/portal.js", "sha256": "" }
+      ]
     }
   }
 }
