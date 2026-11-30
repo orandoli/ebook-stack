@@ -37,7 +37,9 @@ COPY harvest_loop.py /app/harvest_loop.py
 COPY core/*.py /app/core/
 COPY db/*.py /app/db/
 COPY adapters/*.py /app/adapters/
-COPY static/index.html /app/static/index.html
+COPY services/*.py /app/services/
+COPY routers/*.py /app/routers/
+COPY static/ /app/static/
 
 WORKDIR /app
 EXPOSE 8090

@@ -1,0 +1,182 @@
+import hashlib
+import json
+from dataclasses import replace
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
+import pytest
+from fastapi.testclient import TestClient
+
+from zweb.app import create_app
+
+
+@pytest.fixture
+def local_ui_server():
+    routes: dict[str, bytes] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = routes.get(self.path)
+            if body is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_address[1]
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{port}", routes
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _valid_zweb_html(marker: str) -> bytes:
+    return (
+        f'<!doctype html><html><head><title>Z-Library {marker}</title></head>'
+        f'<body><input id="q"><div id="results"></div><div id="pool"></div><!-- {marker} --></body></html>'
+    ).encode("utf-8")
+
+
+def _valid_landing_html(marker: str) -> bytes:
+    return (
+        f'<!doctype html><html><head><title>Portal {marker}</title></head>'
+        f'<body><div id="h"></div><script>fetch("ports.json")</script><!-- {marker} --></body></html>'
+    ).encode("utf-8")
+
+
+def test_ui_update_blocks_ssrf_by_default(app_client, local_ui_server):
+    client, _ = app_client
+    base_url, routes = local_ui_server
+    routes["/ui-manifest.json"] = b"{}"
+
+    cfg = client.post("/api/ui-update/config", json={
+        "enabled": True,
+        "sourceType": "manifest",
+        "manifestUrl": f"{base_url}/ui-manifest.json",
+        "githubToken": "secret-token-123",
+    }).json()
+    assert cfg["ok"] is True
+    assert cfg["config"]["hasToken"] is True
+    assert cfg["config"]["githubToken"] == "***"
+    assert "secret-token-123" not in json.dumps(cfg)
+
+    checked = client.post("/api/ui-update/check").json()
+    assert checked["ok"] is False
+    assert "SSRF" in checked["cached"]["error"]
+
+
+def test_ui_update_single_file_sha256_validation_apply_and_rollback(settings, fake_cli, local_ui_server):
+    base_url, routes = local_ui_server
+    allow_local_settings = replace(settings, ui_update_allow_local=True)
+    original_zweb = (allow_local_settings.static_dir / "index.html").read_bytes()
+
+    new_zweb = _valid_zweb_html("v2.0")
+    new_sha = hashlib.sha256(new_zweb).hexdigest()
+    routes["/zweb.html"] = new_zweb
+    routes["/bad.html"] = b"<html>missing markers</html>"
+    routes["/ui-manifest.json"] = json.dumps({
+        "version": "2.0.0",
+        "notes": "Single file update",
+        "files": {"zweb": {"url": "/zweb.html", "sha256": new_sha}},
+    }).encode("utf-8")
+
+    with TestClient(create_app(allow_local_settings, cli=fake_cli)) as client:
+        assert client.post("/api/ui-update/config", json={
+            "enabled": True,
+            "sourceType": "manifest",
+            "manifestUrl": f"{base_url}/ui-manifest.json",
+        }).json()["ok"]
+
+        chk = client.post("/api/ui-update/check").json()
+        assert chk["ok"] is True
+        assert chk["cached"]["hasUpdate"] is True
+        assert chk["cached"]["changedTargets"] == ["zweb"]
+
+        # Corrupt remote payload -> SHA-256 mismatch must fail without touching disk
+        routes["/zweb.html"] = _valid_zweb_html("tampered")
+        bad_apply = client.post("/api/ui-update/apply", json={"targets": ["zweb"]})
+        assert bad_apply.status_code == 400
+        assert (allow_local_settings.static_dir / "index.html").read_bytes() == original_zweb
+
+        # Restore valid payload -> apply succeeds and creates .bak
+        routes["/zweb.html"] = new_zweb
+        applied = client.post("/api/ui-update/apply", json={"targets": ["zweb"]}).json()
+        assert applied["ok"] is True
+        assert applied["applied"] == ["zweb"]
+        assert applied["version"] == "2.0.0"
+        assert (allow_local_settings.static_dir / "index.html").read_bytes() == new_zweb
+        assert (allow_local_settings.static_dir / "index.html.bak").read_bytes() == original_zweb
+
+        # Rollback restores original HTML
+        rolled = client.post("/api/ui-update/rollback", json={"targets": ["zweb"]}).json()
+        assert rolled["ok"] is True
+        assert rolled["restored"] == ["zweb"]
+        assert (allow_local_settings.static_dir / "index.html").read_bytes() == original_zweb
+
+
+def test_ui_update_versioned_multi_asset_bundle_swap_and_rollback(settings, fake_cli, local_ui_server):
+    base_url, routes = local_ui_server
+    allow_local_settings = replace(settings, ui_update_allow_local=True)
+    static_dir = allow_local_settings.static_dir
+
+    # Initial v1 assets
+    (static_dir / "css").mkdir(parents=True, exist_ok=True)
+    (static_dir / "js").mkdir(parents=True, exist_ok=True)
+    (static_dir / "css" / "tokens.css").write_bytes(b":root { --v: 1; }")
+    (static_dir / "js" / "main.js").write_bytes(b"window.VER = 1;")
+    orig_html = (static_dir / "index.html").read_bytes()
+
+    # Remote v2 bundle
+    v2_html = _valid_zweb_html("bundle-v2")
+    v2_css = b":root { --v: 2; }"
+    v2_js = b"window.VER = 2;"
+    routes["/v2/index.html"] = v2_html
+    routes["/v2/css/tokens.css"] = v2_css
+    routes["/v2/js/main.js"] = v2_js
+    routes["/manifest.json"] = json.dumps({
+        "version": "2.1.0",
+        "notes": "Modular assets",
+        "files": {
+            "zweb": {
+                "url": "/v2/index.html",
+                "sha256": hashlib.sha256(v2_html).hexdigest(),
+                "assets": [
+                    {"path": "css/tokens.css", "url": "/v2/css/tokens.css", "sha256": hashlib.sha256(v2_css).hexdigest()},
+                    {"path": "js/main.js", "url": "/v2/js/main.js", "sha256": hashlib.sha256(v2_js).hexdigest()},
+                ],
+            },
+        },
+    }).encode("utf-8")
+
+    with TestClient(create_app(allow_local_settings, cli=fake_cli)) as client:
+        client.post("/api/ui-update/config", json={
+            "enabled": True, "sourceType": "manifest", "manifestUrl": f"{base_url}/manifest.json",
+        })
+        chk = client.post("/api/ui-update/check").json()
+        assert chk["ok"] is True and chk["cached"]["hasUpdate"] is True
+
+        res = client.post("/api/ui-update/apply", json={"targets": ["zweb"]}).json()
+        assert res["ok"] is True
+        assert (static_dir / "index.html").read_bytes() == v2_html
+        assert (static_dir / "css" / "tokens.css").read_bytes() == v2_css
+        assert (static_dir / "js" / "main.js").read_bytes() == v2_js
+        # Versioned release copy exists
+        assert (static_dir / ".releases" / "2.1.0" / "css" / "tokens.css").read_bytes() == v2_css
+        assert (static_dir / ".releases" / "2.1.0" / "js" / "main.js").read_bytes() == v2_js
+
+        # Rollback restores BOTH index.html AND v1 static assets
+        rb = client.post("/api/ui-update/rollback", json={"targets": ["zweb"]}).json()
+        assert rb["ok"] is True and rb["restored"] == ["zweb"]
+        assert (static_dir / "index.html").read_bytes() == orig_html
+        assert (static_dir / "css" / "tokens.css").read_bytes() == b":root { --v: 1; }"
+        assert (static_dir / "js" / "main.js").read_bytes() == b"window.VER = 1;"

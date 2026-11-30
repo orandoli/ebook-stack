@@ -1,0 +1,102 @@
+"""System routes: /, /healthz, /api/status, /api/doctor, /api/ui-update/*."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+if __package__ == "routers":
+    from core.errors import ZwebError
+else:
+    from ..core.errors import ZwebError
+
+
+class UiUpdateConfigReq(BaseModel):
+    enabled: Optional[bool] = None
+    sourceType: Optional[str] = None
+    githubRepo: Optional[str] = None
+    githubBranch: Optional[str] = None
+    manifestUrl: Optional[str] = None
+    zwebUrl: Optional[str] = None
+    landingUrl: Optional[str] = None
+    mirrorPrefix: Optional[str] = None
+    githubToken: Optional[str] = None
+    autoCheckMinutes: Optional[int] = None
+
+
+class UiUpdateTargetsReq(BaseModel):
+    targets: Optional[list[str]] = None
+
+
+def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
+    router = APIRouter()
+    auth = [Depends(auth_dep)]
+
+    @router.get("/")
+    async def index(request: Request):
+        settings = request.app.state.settings
+        return FileResponse(
+            str(settings.static_dir / "index.html"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/healthz")
+    async def healthz():
+        return {"ok": True}
+
+    @router.get("/api/status", dependencies=auth)
+    async def status(request: Request):
+        settings = request.app.state.settings
+        pool_counts = request.app.state.pool.status_counts()
+        session = settings.home / ".config" / "zlib" / "session.json"
+        session_exists = session.is_file()
+        logged = pool_counts["withSession"] > 0 if pool_counts["total"] > 0 else session_exists
+        return {
+            "version": getattr(request.app.state, "cli_version", "unknown"),
+            "loggedIn": logged,
+            "profile": None,
+            "domain": settings.default_domain,
+            "downloadDir": str(settings.download_dir),
+            "sessionFile": session_exists,
+            "pool": pool_counts,
+            "jobs": request.app.state.downloads.count_jobs(),
+        }
+
+    @router.get("/api/doctor", dependencies=auth)
+    async def doctor(request: Request):
+        try:
+            code, out, err = await request.app.state.proxy.run_cli(["doctor"], timeout=150)
+        except ZwebError as exc:
+            code, out, err = exc.returncode or 1, "", str(exc)
+        text = (out + "\n" + err).strip()
+        urls = sorted(set(re.findall(r"https?://[a-z0-9.\-]+\.[a-z]{2,}", text.lower())))
+        return {"code": code, "raw": text[-5000:], "domains": urls}
+
+    @router.get("/api/ui-update/status", dependencies=auth)
+    async def ui_update_status(request: Request):
+        return request.app.state.ui_update.status_payload()
+
+    @router.post("/api/ui-update/config", dependencies=auth)
+    async def ui_update_config(req: UiUpdateConfigReq, request: Request):
+        return request.app.state.ui_update.update_config(req.model_dump())
+
+    @router.post("/api/ui-update/check", dependencies=auth)
+    async def ui_update_check(request: Request):
+        return await request.app.state.ui_update.check_once()
+
+    @router.post("/api/ui-update/apply", dependencies=auth)
+    async def ui_update_apply(request: Request, req: Optional[UiUpdateTargetsReq] = None):
+        targets = req.targets if req else None
+        return await request.app.state.ui_update.apply_targets(targets)
+
+    @router.post("/api/ui-update/rollback", dependencies=auth)
+    async def ui_update_rollback(request: Request, req: Optional[UiUpdateTargetsReq] = None):
+        targets = req.targets if req else None
+        return await request.app.state.ui_update.rollback_targets(targets)
+
+    return router
