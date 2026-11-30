@@ -344,7 +344,7 @@ HARVEST_WORKERS=4     # 并发线程
 想先看看界面长什么样，不用等 Docker：
 
 ```powershell
-python tests\serve_stub.py
+python scripts\archive\serve_stub.py
 # 浏览器开 http://127.0.0.1:8091/?q=三体
 ```
 
@@ -359,14 +359,14 @@ python tests\serve_stub.py
 
 ### 5.8 预览服务怎么起停（重要）
 
-**别用 `python tests\serve_stub.py` 直接跑**——它会挂在当前终端/会话的进程树上，
+**别用 `python scripts\archive\serve_stub.py` 直接跑**——它会挂在当前终端/会话的进程树上，
 终端一关或会话回收就被杀掉（表现为无输出、exit code 1）。
 
 用分离式启动：
 
 ```powershell
-.\tests\start-preview.ps1     # 脱离进程树启动 + 写 PID 文件 + 等端口就绪
-.\tests\stop-preview.ps1      # 按 PID 文件停，不碰别人的 python
+.\scripts\archive\start-preview.ps1     # 脱离进程树启动 + 写 PID 文件 + 等端口就绪
+.\scripts\archive\stop-preview.ps1      # 按 PID 文件停，不碰别人的 python
 ```
 
 启动后：
@@ -398,10 +398,10 @@ Get-NetTCPConnection -LocalPort 8091 -State Listen
 Get-Process python | Where-Object { $_.Path -like '*anaconda3*' } | Stop-Process -Force
 
 # 再起（serve_stub.py 现在会自己等端口释放，最多 30 秒）
-python tests\serve_stub.py
+python scripts\archive\serve_stub.py
 
 # 或者直接上守护，挂了自动拉起
-.\tests\watch-preview.ps1
+.\scripts\archive\watch-preview.ps1
 ```
 
 ### 5.10 网关自测

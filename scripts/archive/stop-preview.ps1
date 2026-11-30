@@ -1,7 +1,7 @@
 ﻿<#
   stop-preview.ps1 —— 只停自己起的预览服务（按 PID 文件，不碰别的 python）
 #>
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $pidFile = Join-Path $root 'tests\.preview\server.pid'
 
 if (-not (Test-Path $pidFile)) { Write-Host "没有 PID 文件，可能没在跑" -ForegroundColor Yellow; exit 0 }

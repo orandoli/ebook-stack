@@ -5,7 +5,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "zweb"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "zweb"))
 
 import harvest as _h  # noqa: E402
 

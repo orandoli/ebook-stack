@@ -1,15 +1,15 @@
 ﻿<#
   start-preview.ps1 —— 分离式启动预览服务（脱离会话进程树）
-  用法：.\tests\start-preview.ps1
-  停止：.\tests\stop-preview.ps1
+  用法：.\scripts\archive\start-preview.ps1
+  停止：.\scripts\archive\stop-preview.ps1
 #>
 [CmdletBinding()]
 param([int]$Port = 8091)
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = 'E:\ProgramData\anaconda3\python.exe'
-$script = Join-Path $root 'tests\serve_stub.py'
+$script = Join-Path $PSScriptRoot 'serve_stub.py'
 $work = Join-Path $root 'tests\.preview'
 $pidFile = Join-Path $work 'server.pid'
 $logFile = Join-Path $work 'server.log'

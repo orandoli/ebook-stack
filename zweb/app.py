@@ -1355,7 +1355,7 @@ async def domains():
     """返回采集器存下来的域名清单（最近一次 + 历史）。"""
     f = DOMAINS_FILE
     if not f.exists():
-        return {"latest": None, "history": [], "ok": [], "note": "还没采集过，跑 tests\\harvest.py"}
+        return {"latest": None, "history": [], "ok": [], "note": "还没采集过，跑 scripts\\harvest.ps1"}
     try:
         data = json.loads(f.read_text(encoding="utf-8"))
     except Exception as exc:

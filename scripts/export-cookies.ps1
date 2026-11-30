@@ -59,7 +59,7 @@ if (-not $wsUrl) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; 
 
 # 用 .NET ClientWebSocket 走 CDP，取 cookie
 $py = 'E:\ProgramData\anaconda3\python.exe'
-$cookier = Join-Path $root 'tests\cdp_cookies.py'
+$cookier = Join-Path $root 'scripts\cdp_cookies.py'
 if (-not (Test-Path $cookier)) { throw "缺 $cookier" }
 
 & $py $cookier $wsUrl $Domain $Out

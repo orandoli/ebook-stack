@@ -1,14 +1,14 @@
 ﻿<#
   watch-preview.ps1 —— 预览服务守护：挂了自动重启
-  用法：.\tests\watch-preview.ps1
+  用法：.\scripts\archive\watch-preview.ps1
   停止：Ctrl+C
 #>
 param([int]$Port = 8091, [int]$DelaySec = 3)
 
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = 'E:\ProgramData\anaconda3\python.exe'
-$script = Join-Path $root 'tests\serve_stub.py'
+$script = Join-Path $PSScriptRoot 'serve_stub.py'
 
 Write-Host "守护 $script -> http://127.0.0.1:$Port/" -ForegroundColor Cyan
 $restarts = 0

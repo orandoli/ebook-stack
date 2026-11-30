@@ -1,6 +1,6 @@
 r"""本地预览：打桩 zlib，预置队列数据，跑在 8091，用于看 UI 长什么样。
 
-跑法：python testsserve_stub.py
+跑法：python scripts\archive\serve_stub.py
 """
 import json
 import os
@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "tests" / ".preview"
 os.environ["HOME"] = str(TMP / "home")
 os.environ["ZLIB_DOWNLOAD_DIR"] = str(TMP / "downloads")

@@ -19,7 +19,7 @@ def load_netscape(path):
         pass
     return jar
 
-jar = load_netscape("cookies-zlib.txt")
+jar = load_netscape("data/zlib-home/cookies-zlib.txt")
 print("导出的 cookie:", list(jar.keys()) or "(无)")
 
 ctx = ssl.create_default_context()

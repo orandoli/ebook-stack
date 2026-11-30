@@ -141,8 +141,8 @@ for c in zl:
     lines.append("\t".join([d, "TRUE", c.get("path", "/") or "/",
                             "TRUE" if c.get("secure") else "FALSE", str(exp),
                             c["name"], c.get("value", "")]))
-open("cookies-zlib.txt", "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
-print(f"\n已写 cookies-zlib.txt（{len(zl)} 条）")
+open("data/zlib-home/cookies-zlib.txt", "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
+print(f"\n已写 data/zlib-home/cookies-zlib.txt（{len(zl)} 条）")
 print("含 cf_clearance:", any(c["name"] == "cf_clearance" for c in zl))
 
 ws.close()
