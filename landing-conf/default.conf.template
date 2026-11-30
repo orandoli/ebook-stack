@@ -1,0 +1,36 @@
+server {
+    listen 80;
+    server_name _;
+
+    resolver 127.0.0.11 valid=30s;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location = /ports.json {
+        default_type application/json;
+        return 200 '{"CWA":${PORT_CWA},"CALIBRE":${PORT_CALIBRE_GUI},"KAVITA":${PORT_KAVITA},"ABS":${PORT_ABS},"SHELFMARK":${PORT_SHELFMARK},"LANRARAGI":${PORT_LANRARAGI},"GRIMMORY":${PORT_GRIMMORY},"E2A":${PORT_E2A},"ZWEB":${PORT_ZWEB}}';
+    }
+
+    location /api/ui-update {
+        set $zweb_upstream "zweb:8090";
+        proxy_pass http://$zweb_upstream$request_uri;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_read_timeout 60s;
+    }
+
+    location = / {
+        add_header Cache-Control "no-store";
+        try_files /index.html =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store";
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

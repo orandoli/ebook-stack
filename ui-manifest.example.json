@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "publishedAt": "2026-11-30T00:00:00Z",
+  "notes": "示例：后续更新前端界面时递增 version 或修改 HTML 文件并更新此清单，已打开的浏览器将自动收到更新推送。",
+  "files": {
+    "zweb": {
+      "url": "zweb/static/index.html",
+      "sha256": ""
+    },
+    "landing": {
+      "url": "landing/index.html",
+      "sha256": ""
+    }
+  }
+}

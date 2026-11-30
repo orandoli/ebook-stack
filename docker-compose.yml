@@ -1,0 +1,285 @@
+name: ebook-stack
+
+# ============================================================
+#  个人电子书一体化栈
+#  核心 = 书库(CWA) + 图形化维护(Calibre) + 漫画/小说(Kavita)
+#         + 有声书(Audiobookshelf) + 搜书下载自动入库(Shelfmark)
+#  可选 profile: tools(zlib CLI) / tts(ebook2audiobook)
+#                manga(lanraragi) / library(grimmory) / maintenance(calibre)
+# ============================================================
+
+services:
+  # ---------- 总入口：一个首页列出所有服务 ----------
+  landing:
+    image: nginx:alpine
+    container_name: ebook-landing
+    environment:
+      - PORT_CWA=${PORT_CWA:-8083}
+      - PORT_CALIBRE_GUI=${PORT_CALIBRE_GUI:-8080}
+      - PORT_KAVITA=${PORT_KAVITA:-5000}
+      - PORT_ABS=${PORT_ABS:-13378}
+      - PORT_SHELFMARK=${PORT_SHELFMARK:-8084}
+      - PORT_LANRARAGI=${PORT_LANRARAGI:-3000}
+      - PORT_GRIMMORY=${PORT_GRIMMORY:-6060}
+      - PORT_E2A=${PORT_E2A:-7860}
+      - PORT_ZWEB=${PORT_ZWEB:-8090}
+    ports:
+      - "${PORT_LANDING:-8888}:80"
+    volumes:
+      - ./landing:/usr/share/nginx/html:ro
+      - ./landing-conf/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    restart: unless-stopped
+
+  # ---------- 核心书库：Calibre-Web Automated ----------
+  # 自带 KOReader 进度同步(/kosync)、OPDS(/opds)、自动导入、格式转换
+  cwa:
+    image: crocodilestick/calibre-web-automated:latest
+    container_name: ebook-cwa
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+      - NETWORK_SHARE_MODE=false
+      - CWA_PORT_OVERRIDE=8083
+    volumes:
+      - ./data/cwa-config:/config
+      - ./data/ingest:/cwa-book-ingest     # 投递箱：丢进来就自动入库
+      - ./data/library:/calibre-library    # Calibre 书库本体
+    ports:
+      - "${PORT_CWA:-8083}:8083"
+    restart: unless-stopped
+
+  # ---------- 图形化 Calibre：装插件/洗 DRM/批量转换/修元数据 ----------
+  # 只在维护时用：先用 docker compose stop cwa 再开它，避免两个进程抢同一个库
+  calibre:
+    profiles: ["maintenance"]
+    image: linuxserver/calibre:latest
+    container_name: ebook-calibre
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/calibre-config:/config
+      - ./data/library:/calibre-library
+      - ./data/ingest:/ingest
+    ports:
+      - "${PORT_CALIBRE_GUI:-8080}:8080"
+      - "${PORT_CALIBRE_HTTPS:-8181}:8181"
+      - "${PORT_CALIBRE_CONTENT:-8081}:8081"
+    restart: unless-stopped
+
+  # ---------- Kavita：漫画/小说阅读服务器，进度云同步 ----------
+  kavita:
+    image: linuxserver/kavita:0.9.1
+    container_name: ebook-kavita
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/kavita-config:/config
+      - ./data/library:/library:ro
+      - ./data/media/comics:/comics:ro
+    ports:
+      - "${PORT_KAVITA:-5000}:5000"
+    restart: unless-stopped
+
+  # ---------- Audiobookshelf：有声书 + epub 阅读器 + 播客 ----------
+  audiobookshelf:
+    image: advplyr/audiobookshelf:2.38.0
+    container_name: ebook-abs
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - AUDIOBOOKSHELF_UID=${PUID:-1000}
+      - AUDIOBOOKSHELF_GID=${PGID:-1000}
+    volumes:
+      - ./data/abs-config:/config
+      - ./data/abs-metadata:/metadata
+      - ./data/media/audiobooks:/audiobooks
+      - ./data/library:/ebooks:ro
+    ports:
+      - "${PORT_ABS:-13378}:80"
+    restart: unless-stopped
+
+  # ---------- Shelfmark：网页搜书 -> 下载 -> 直接落进 CWA 投递箱 ----------
+  # 这就是「Z-Library 那套」的网页化替代：Anna's Archive / OceanofPDF /
+  # IRC / Soulseek / torrent / usenet 多源聚合，还能检测库里已有的书
+  shelfmark:
+    image: ghcr.io/calibrain/shelfmark:latest
+    container_name: ebook-shelfmark
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/shelfmark-config:/config
+      - ./data/ingest:/books              # 关键：下载目录 = CWA 投递箱 → 自动入库
+    ports:
+      - "${PORT_SHELFMARK:-8084}:8084"
+    restart: unless-stopped
+
+  # ---------- Z-Library 网页网关：搜索框点一下就下到投递箱 ----------
+  # 走 zlib CLI，自动用 EAPI 结构化 JSON；下载落 /downloads = data/ingest
+  zweb:
+    build:
+      context: ./zweb
+      args:
+        ZLIB_VERSION: v0.0.16
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-}
+        PIP_INDEX: ${PIP_INDEX:-https://pypi.org/simple}
+    image: ebook-stack/zweb:latest
+    container_name: ebook-zweb
+    environment:
+      - ZLIB_DOMAIN=${ZLIB_DOMAIN:-}
+      - ZWEB_USER=${ZWEB_USER:-}
+      - ZWEB_PASS=${ZWEB_PASS:-}
+      - ZWEB_URL=http://127.0.0.1:8090
+      - ZWEB_DOMAINS_FILE=/harvest/domains.json
+      - ZWEB_ACCOUNTS_FILE=/harvest/accounts.json
+      - LANDING_DIR=/app/landing
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/zlib-home:/home/zlib          # 和 CLI 共用登录态
+      - ./data/ingest:/downloads             # 下载即入库
+      - ./data/harvest:/harvest              # 采集结果（域名 + 账号库）
+      - ./zweb/static:/app/static            # 前端静态页热挂载，支持一键更新立即生效
+      - ./landing:/app/landing               # 同步支持一键更新门户页 (:8888)
+    ports:
+      - "${PORT_ZWEB:-8090}:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # 访问宿主机 Clash/代理
+    restart: unless-stopped
+
+  # ---------- 采集器：定期从跳板站抓入口域名和账号 ----------
+  harvester:
+    profiles: ["harvest"]
+    build:
+      context: ./zweb
+      args:
+        ZLIB_VERSION: v0.0.16
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-}
+        PIP_INDEX: ${PIP_INDEX:-https://pypi.org/simple}
+    image: ebook-stack/zweb:latest
+    container_name: ebook-harvester
+    command: ["python", "harvest_loop.py"]
+    # 继承的健康检查查的是 zweb 的 HTTP 端口，这里没有，必须覆盖
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /harvest/domains.json && find /harvest/domains.json -mmin -720 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 3m
+    depends_on:
+      - zweb
+    environment:
+      - HARVEST_HOURS=${HARVEST_HOURS:-6}
+      - HARVEST_COUNT=${HARVEST_COUNT:-20}
+      - HARVEST_WORKERS=${HARVEST_WORKERS:-4}
+      - ZWEB_URL=http://zweb:8090
+      - ZWEB_USER=${ZWEB_USER:-}
+      - ZWEB_PASS=${ZWEB_PASS:-}
+      - ZWEB_DOMAINS_FILE=/harvest/domains.json
+      - ZWEB_ACCOUNTS_FILE=/harvest/accounts.json
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/zlib-home:/home/zlib
+      - ./data/harvest:/harvest
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # 访问宿主机 Clash/代理
+    restart: unless-stopped
+
+  # ================= 可选 profile =================
+
+  # zlib CLI：命令行直连 Z-Library，自动探活域名
+  # 用法：docker compose run --rm zlib doctor
+  zlib:
+    profiles: ["tools"]
+    build:
+      context: ./zlib
+      args:
+        ZLIB_VERSION: v0.0.16
+        GITHUB_MIRROR: ${GITHUB_MIRROR:-}
+    container_name: ebook-zlib
+    environment:
+      - HOME=/home/zlib
+      - TZ=${TZ:-Asia/Shanghai}
+    working_dir: /downloads
+    volumes:
+      - ./data/zlib-home:/home/zlib
+      - ./data/ingest:/downloads
+    stdin_open: true
+    tty: true
+
+  # 电子书 -> 有声书（吃 CPU/GPU，第一次拉模型几个 G）
+  ebook2audiobook:
+    profiles: ["tts"]
+    image: athomasson2/ebook2audiobook:cpu
+    container_name: ebook-e2a
+    ports:
+      - "${PORT_E2A:-7860}:7860"
+    volumes:
+      - ./data/e2a/ebooks:/app/ebooks
+      - ./data/e2a/audiobooks:/app/audiobooks
+      - ./data/e2a/models:/app/models
+      - ./data/e2a/voices:/app/voices
+      - ./data/e2a/tmp:/app/tmp
+      - e2a_venvs:/app/lib/classes/tts_engines/venvs
+    security_opt:
+      - label=disable
+    restart: unless-stopped
+
+  # 漫画库（和 Kavita 二选一或并存都行）
+  lanraragi:
+    profiles: ["manga"]
+    image: difegue/lanraragi:latest
+    container_name: ebook-lanraragi
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/media/comics:/home/koyomi/lanraragi/content
+      - ./data/lanraragi-db:/home/koyomi/lanraragi/database
+      - ./data/lanraragi-thumbnails:/home/koyomi/lanraragi/thumb
+    ports:
+      - "${PORT_LANRARAGI:-3000}:3000"
+    restart: unless-stopped
+
+  # Grimmory：书/漫画/有声书三合一自建库（要 MariaDB，吃内存）
+  grimmory:
+    profiles: ["library"]
+    image: grimmory/grimmory:latest
+    container_name: ebook-grimmory
+    environment:
+      - APP_USER_ID=${PUID:-1000}
+      - APP_GROUP_ID=${PGID:-1000}
+      - TZ=${TZ:-Asia/Shanghai}
+      - DATABASE_URL=jdbc:mariadb://grimmory-db:3306/grimmory
+      - DB_USER=${DB_USER:-grimmory}
+      - DB_PASSWORD=${DB_PASSWORD:-}
+      - DISK_TYPE=LOCAL
+    volumes:
+      - ./data/grimmory-config:/app/data
+      - ./data/library:/books:ro
+      - ./data/media/comics:/comics:ro
+      - ./data/media/audiobooks:/audiobooks:ro
+    ports:
+      - "${PORT_GRIMMORY:-6060}:6060"
+    depends_on:
+      - grimmory-db
+    restart: unless-stopped
+
+  grimmory-db:
+    profiles: ["library"]
+    image: mariadb:11
+    container_name: ebook-grimmory-db
+    environment:
+      - MARIADB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:-}
+      - MARIADB_DATABASE=grimmory
+      - MARIADB_USER=${DB_USER:-grimmory}
+      - MARIADB_PASSWORD=${DB_PASSWORD:-}
+    volumes:
+      - ./data/grimmory-db:/var/lib/mysql
+    restart: unless-stopped
+
+volumes:
+  e2a_venvs:
