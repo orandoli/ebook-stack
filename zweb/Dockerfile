@@ -34,6 +34,9 @@ RUN mkdir -p /app/static /home/zlib /downloads /harvest
 COPY app.py /app/app.py
 COPY harvest.py /app/harvest.py
 COPY harvest_loop.py /app/harvest_loop.py
+COPY core/*.py /app/core/
+COPY db/*.py /app/db/
+COPY adapters/*.py /app/adapters/
 COPY static/index.html /app/static/index.html
 
 WORKDIR /app
