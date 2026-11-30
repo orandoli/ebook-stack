@@ -134,6 +134,11 @@ services:
       - ZLIB_DOMAIN=${ZLIB_DOMAIN:-}
       - ZWEB_USER=${ZWEB_USER:-}
       - ZWEB_PASS=${ZWEB_PASS:-}
+      - ZWEB_DOWNLOAD_CONCURRENCY=${ZWEB_DOWNLOAD_CONCURRENCY:-3}
+      - HARVEST_ENABLED=${HARVEST_ENABLED:-0}
+      - HARVEST_HOURS=${HARVEST_HOURS:-6}
+      - HARVEST_COUNT=${HARVEST_COUNT:-20}
+      - HARVEST_WORKERS=${HARVEST_WORKERS:-4}
       - ZWEB_URL=http://127.0.0.1:8090
       - ZWEB_DOMAINS_FILE=/harvest/domains.json
       - ZWEB_ACCOUNTS_FILE=/harvest/accounts.json
@@ -152,6 +157,8 @@ services:
     restart: unless-stopped
 
   # ---------- 采集器：定期从跳板站抓入口域名和账号 ----------
+  # 警告：请勿同时开启 zweb 的 HARVEST_ENABLED=1 与此独立 harvester 容器（二选一），
+  # 否则两个进程会并发写 SQLite/采集文件并重复抓取。
   harvester:
     profiles: ["harvest"]
     build:

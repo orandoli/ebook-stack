@@ -51,7 +51,7 @@ Write-Host "     Docker 引擎 OK: $(docker version --format '{{.Server.Version}
 Write-Host "[2/5] 创建目录结构..." -ForegroundColor Cyan
 $dirs = @(
   'data/cwa-config','data/calibre-config','data/kavita-config','data/abs-config','data/abs-metadata',
-  'data/shelfmark-config','data/zlib-home','data/library','data/ingest',
+  'data/shelfmark-config','data/zlib-home','data/harvest','data/library','data/ingest',
   'data/media/comics','data/media/audiobooks',
   'data/grimmory-config','data/grimmory-db','data/lanraragi-db','data/lanraragi-thumbnails',
   'data/e2a/ebooks','data/e2a/audiobooks','data/e2a/models','data/e2a/voices','data/e2a/tmp',
@@ -66,7 +66,7 @@ if (-not (Test-Path (Join-Path $root '.env'))) {
 }
 
 Write-Host "[3/5] 校验 compose 配置..." -ForegroundColor Cyan
-docker compose --profile tools --profile tts --profile manga --profile library --profile maintenance config -q
+docker compose --profile harvest --profile tools --profile tts --profile manga --profile library --profile maintenance config -q
 if ($LASTEXITCODE -ne 0) { throw "compose 文件有问题，看上面的报错。" }
 Write-Host "     配置合法"
 
