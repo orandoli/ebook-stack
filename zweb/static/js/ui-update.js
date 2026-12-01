@@ -1,4 +1,4 @@
-import { $, showToast } from "./api.js";
+import { $, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
 
 let bootSha = "";
 let bootReady = false;
@@ -39,7 +39,8 @@ function updReq(path, body, silent) {
 
 function openUpdateModal({ mode, key, currentVer, latestVer, sourceText, title, desc, applyLabel }) {
   const bd = $("#updateModalBackdrop");
-  if (!bd) return;
+  const modal = $("#updateModal");
+  if (!bd || !modal) return;
   modalMode = mode;
   modalKey = key;
   if ($("#updModalTitle")) $("#updModalTitle").textContent = title || "发现新版本可用";
@@ -54,11 +55,16 @@ function openUpdateModal({ mode, key, currentVer, latestVer, sourceText, title, 
     $("#btnUpdModalApply").textContent = applyLabel || "立即下载并更新";
   }
   bd.classList.remove("hide");
+  openDialogFocus(modal, $("#btnUpdModalApply"));
 }
 
 export function closeUpdateModal(rememberDismiss) {
   const bd = $("#updateModalBackdrop");
-  if (bd) bd.classList.add("hide");
+  const modal = $("#updateModal");
+  if (bd && !bd.classList.contains("hide")) {
+    bd.classList.add("hide");
+    closeDialogFocus(modal);
+  }
   if (rememberDismiss && modalKey) {
     dismissedKey = modalKey;
   }
@@ -75,8 +81,12 @@ function renderUpdState(d, syncForm, forceOpenModal) {
     bootReady = true;
   }
 
-  const curVer = cached.lastAppliedVersion || local.shortSha || "local";
-  if ($("#updCurVer")) $("#updCurVer").textContent = curVer;
+  const displayVer = cached.lastAppliedVersion || "本地版本";
+  const curVerEl = $("#updCurVer");
+  if (curVerEl) {
+    curVerEl.textContent = displayVer;
+    curVerEl.title = local.shortSha ? ("构建指纹：" + local.shortSha) : "";
+  }
   if ($("#btnRollbackUpd")) $("#btnRollbackUpd").classList.toggle("hide", !local.hasBackup);
 
   if (syncForm || !formLoaded) {
@@ -87,7 +97,7 @@ function renderUpdState(d, syncForm, forceOpenModal) {
       $("#updIntervalHours").value = String(hrs);
     }
     if ($("#updGithubRepo")) $("#updGithubRepo").value = cfg.githubRepo || "";
-    if ($("#updGithubBranch")) $("#updGithubBranch").value = cfg.githubBranch || "master";
+    if ($("#updGithubBranch")) $("#updGithubBranch").value = cfg.githubBranch || "";
   }
 
   const hasRepo = !!(cfg.githubRepo || cfg.manifestUrl || cfg.zwebUrl);
@@ -143,7 +153,7 @@ function renderUpdState(d, syncForm, forceOpenModal) {
       openUpdateModal({
         mode: "apply",
         key,
-        currentVer: curVer,
+        currentVer: cached.lastAppliedVersion || local.shortSha || "本地版本",
         latestVer: ver,
         sourceText: noteLine + repoLine,
         title: "发现新版本可用",
@@ -157,7 +167,7 @@ function renderUpdState(d, syncForm, forceOpenModal) {
 function buildConfigPayload() {
   const hrs = Math.max(1, Math.min(168, parseInt($("#updIntervalHours") ? $("#updIntervalHours").value : "24", 10) || 24));
   const repo = ($("#updGithubRepo") ? $("#updGithubRepo").value : "").trim();
-  const branch = ($("#updGithubBranch") ? $("#updGithubBranch").value : "").trim() || "master";
+  const branch = ($("#updGithubBranch") ? $("#updGithubBranch").value : "").trim() || "main";
   return {
     enabled: !!($("#updEnabled") && $("#updEnabled").checked),
     autoCheckMinutes: hrs * 60,
@@ -195,7 +205,6 @@ function checkNow() {
     btn.disabled = true;
     btn.textContent = "检查中…";
   }
-  // Always save current repo/branch/toggle before checking so 1 click just works
   updReq("/api/ui-update/config", payload, false)
     .then(() => updReq("/api/ui-update/check", {}, false))
     .then((d) => {

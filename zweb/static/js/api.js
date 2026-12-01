@@ -5,6 +5,9 @@ export const appState = {
   lastStatus: null,
 };
 
+let lastAuthToastAt = 0;
+const dialogFocusStack = [];
+
 export function $(selector) {
   return document.querySelector(selector);
 }
@@ -56,6 +59,114 @@ export function showToast(msg, type) {
   }, 3400);
 }
 
+/**
+ * Two-step inline confirmation for destructive actions (no native window.confirm popups).
+ * First click arms the button for 3 seconds; second click executes onConfirm().
+ */
+export function confirmInline(btn, confirmLabel, onConfirm) {
+  if (!btn) return;
+  if (btn.dataset.armed === "1") {
+    if (btn._armTimer) {
+      clearTimeout(btn._armTimer);
+      btn._armTimer = null;
+    }
+    delete btn.dataset.armed;
+    btn.classList.remove("btn-confirm-del");
+    if (btn._origAria !== undefined) {
+      if (btn._origAria === null) btn.removeAttribute("aria-label");
+      else btn.setAttribute("aria-label", btn._origAria);
+    }
+    onConfirm();
+    return;
+  }
+  btn._origHtml = btn.innerHTML;
+  btn._origAria = btn.getAttribute("aria-label");
+  btn.dataset.armed = "1";
+  btn.classList.add("btn-confirm-del");
+  btn.textContent = confirmLabel || "确认删除?";
+  btn.setAttribute("aria-label", confirmLabel || "再次点击确认删除");
+  btn._armTimer = setTimeout(() => {
+    btn._armTimer = null;
+    delete btn.dataset.armed;
+    btn.classList.remove("btn-confirm-del");
+    if (btn._origHtml !== undefined) btn.innerHTML = btn._origHtml;
+    if (btn._origAria === null) btn.removeAttribute("aria-label");
+    else if (btn._origAria !== undefined) btn.setAttribute("aria-label", btn._origAria);
+  }, 3000);
+}
+
+function getFocusableElements(container) {
+  if (!container) return [];
+  const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return Array.from(container.querySelectorAll(sel)).filter((el) => {
+    if (el.closest(".hide")) return false;
+    return el.offsetParent !== null;
+  });
+}
+
+export function openDialogFocus(dialogEl, initialFocusEl) {
+  if (!dialogEl) return;
+  const existingIdx = dialogFocusStack.findIndex((item) => item.dialogEl === dialogEl);
+  if (existingIdx !== -1) {
+    const old = dialogFocusStack.splice(existingIdx, 1)[0];
+    dialogEl.removeEventListener("keydown", old.onKeydown);
+  }
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const onKeydown = (e) => {
+    if (e.key !== "Tab") return;
+    const items = getFocusableElements(dialogEl);
+    if (!items.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !dialogEl.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !dialogEl.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  dialogEl.addEventListener("keydown", onKeydown);
+  dialogFocusStack.push({ dialogEl, opener, onKeydown });
+
+  requestAnimationFrame(() => {
+    const target = initialFocusEl && initialFocusEl.offsetParent !== null
+      ? initialFocusEl
+      : getFocusableElements(dialogEl)[0];
+    if (target) {
+      target.focus();
+    } else {
+      if (!dialogEl.hasAttribute("tabindex")) dialogEl.setAttribute("tabindex", "-1");
+      dialogEl.focus();
+    }
+  });
+}
+
+export function closeDialogFocus(dialogEl) {
+  const idx = dialogEl
+    ? dialogFocusStack.findIndex((item) => item.dialogEl === dialogEl)
+    : dialogFocusStack.length - 1;
+  if (idx === -1) return;
+  const entry = dialogFocusStack.splice(idx, 1)[0];
+  entry.dialogEl.removeEventListener("keydown", entry.onKeydown);
+  if (entry.opener && entry.opener.isConnected && entry.opener.offsetParent !== null) {
+    entry.opener.focus();
+  }
+}
+
+export function hasOpenOverlay() {
+  const ids = ["#adminDrawerBackdrop", "#loginBackdrop", "#updateModalBackdrop"];
+  return ids.some((id) => {
+    const el = $(id);
+    return !!(el && !el.classList.contains("hide"));
+  });
+}
+
 export function api(path, body) {
   const opt = body === undefined
     ? {}
@@ -68,7 +179,12 @@ export function api(path, body) {
     if (r.status === 401) {
       const stateEl = $("#state");
       if (stateEl) {
-        stateEl.innerHTML = '<span class="dot"></span>需要 HTTP 认证，检查 ZWEB_USER / ZWEB_PASS';
+        stateEl.innerHTML = '<span class="dot"></span><span>需认证</span>';
+      }
+      const now = Date.now();
+      if (now - lastAuthToastAt > 5000) {
+        lastAuthToastAt = now;
+        showToast("需要 HTTP 认证，请检查 ZWEB_USER / ZWEB_PASS", "bad");
       }
       return null;
     }

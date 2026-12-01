@@ -1,4 +1,4 @@
-import { $, api, appState, esc, showToast } from "./api.js";
+import { $, api, appState, esc, showToast, confirmInline } from "./api.js";
 
 function showProxyOut(t) {
   const el = $("#proxyOut");
@@ -46,11 +46,6 @@ function renderProxies(d) {
       ? (cfg.enabled ? "已启用 · " + okCount + " 个" : "未启用 · " + list.length + " 个")
       : "(未配置)";
   }
-  const badgeText = cfg.enabled
-    ? (cfg.mode === "clash" ? "Clash" : okCount + "代理")
-    : "直连";
-  if ($("#navProxyBadge")) $("#navProxyBadge").textContent = badgeText;
-  if ($("#mobProxyBadge")) $("#mobProxyBadge").textContent = badgeText;
 
   if (!$("#proxyRows")) return;
   if (!list.length) {
@@ -65,24 +60,30 @@ function renderProxies(d) {
     const cls = bad ? "bad" : (p.failCount > 0 ? "warn" : (p.lastOk ? "ok" : "warn"));
     const label = bad ? "已停用" : (p.lastOk ? ("可用 " + lat) : (p.failCount > 0 ? "失败 " + p.failCount : "未测"));
     const tip = p.lastError ? '<div class="hint" style="margin-top:3px">' + esc(p.lastError) + "</div>" : "";
-    return '<tr><td class="small" data-label="标识">' + esc(p.id) + (p.label ? " · " + esc(p.label) : "") +
-      '</td><td class="small mono" data-label="地址">' + esc(p.url) + '</td>' +
+    return '<tr><td class="small" data-label="标识"><div class="slot-cell">' + esc(p.id) +
+      (p.label ? '<span class="hint">· ' + esc(p.label) + "</span>" : "") + '</div></td>' +
+      '<td class="small mono" data-label="地址">' + esc(p.url) + '</td>' +
       '<td data-label="状态"><div><span class="pill ' + cls + '">' + esc(label) + "</span>" + tip + "</div></td>" +
       '<td class="small num" data-label="失败">' + (p.failCount || 0) + "</td>" +
-      '<td class="act" data-label="操作"><button type="button" class="ghost btn-sm" data-proxy-rm="' + esc(p.id) + '">移除</button></td></tr>';
+      '<td class="act" data-label="操作"><div class="row-actions">' +
+      '<button type="button" class="ghost btn-sm act-del" data-proxy-rm="' + esc(p.id) + '">移除</button>' +
+      "</div></td></tr>";
   }).join("");
 
   document.querySelectorAll("#proxyRows button[data-proxy-rm]").forEach((b) => {
     b.onclick = () => {
-      b.disabled = true;
-      api("/api/proxies/remove", { id: b.getAttribute("data-proxy-rm") })
-        .then((r) => {
-          if (r) {
-            renderProxies(r);
-            showToast("已移除代理", "warn");
-          }
-        })
-        .catch(() => { b.disabled = false; });
+      const pid = b.getAttribute("data-proxy-rm");
+      confirmInline(b, "确认移除?", () => {
+        b.disabled = true;
+        api("/api/proxies/remove", { id: pid })
+          .then((r) => {
+            if (r) {
+              renderProxies(r);
+              showToast("已移除代理", "warn");
+            }
+          })
+          .catch(() => { b.disabled = false; });
+      });
     };
   });
   updateProxyPanes();

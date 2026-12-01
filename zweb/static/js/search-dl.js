@@ -1,4 +1,4 @@
-import { $, api, esc, fmt, showToast } from "./api.js";
+import { $, api, esc, fmt, showToast, confirmInline, hasOpenOverlay } from "./api.js";
 
 let lastResults = [];
 let currentPage = 1;
@@ -8,6 +8,29 @@ const RECENT_KEY = "ebook_zweb_recent_q";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
 const jobButtonMap = {};
+
+const ICON_DL = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+const ICON_X = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+function syncClearBtn() {
+  const input = $("#q");
+  const clearBtn = $("#btnClearQuery");
+  if (!input || !clearBtn) return;
+  clearBtn.classList.toggle("hide", !input.value);
+}
+
+function extractFirstIsbn(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const parts = s.split(/[,;|\s/]+/).map((p) => p.replace(/[^0-9Xx-]/g, "").replace(/^-+|-+$/g, ""));
+  for (const p of parts) {
+    const digits = p.replace(/-/g, "");
+    if (/^(?:97[89]\d{10}|\d{9}[\dXx])$/.test(digits)) {
+      return p;
+    }
+  }
+  return "";
+}
 
 function loadRecentQueries() {
   try {
@@ -43,6 +66,7 @@ function renderRecentQueries() {
   row.querySelectorAll(".hist-chip").forEach((btn) => {
     btn.onclick = () => {
       $("#q").value = btn.getAttribute("data-hq") || "";
+      syncClearBtn();
       doSearch(1);
     };
   });
@@ -59,7 +83,9 @@ export function syncExtChips(val) {
   const v = String(val || "").toLowerCase();
   selectedExt = v;
   document.querySelectorAll("#extChips .chip").forEach((c) => {
-    c.classList.toggle("active", (c.getAttribute("data-ext") || "") === v);
+    const isActive = (c.getAttribute("data-ext") || "") === v;
+    c.classList.toggle("active", isActive);
+    c.setAttribute("aria-pressed", String(isActive));
   });
 }
 
@@ -89,48 +115,53 @@ function triggerBrowserSave(url, filename) {
   }, 500);
 }
 
-function dl(i, btnEl, mode) {
+function resetCardButton(entry) {
+  if (!entry || !entry.btn) return;
+  if (entry.cancelBtn && entry.cancelBtn.parentNode) {
+    entry.cancelBtn.parentNode.removeChild(entry.cancelBtn);
+  }
+  const btn = entry.btn;
+  btn.disabled = false;
+  btn.classList.remove("btn-success");
+  btn.innerHTML = ICON_DL + "<span>下载到本机</span>";
+  btn.onclick = () => dl(entry.bookIndex, btn);
+}
+
+function dl(i, btnEl) {
   const b = lastResults[i];
   const id = b && (b.id || b.Id);
   if (!id) return;
-  const dlMode = mode || "ingest";
-  const origText = btnEl ? btnEl.textContent : "";
   if (btnEl) {
     btnEl.disabled = true;
-    btnEl.textContent = "排队中…";
+    btnEl.classList.remove("btn-success");
+    btnEl.innerHTML = '<span class="btn-spin" aria-hidden="true"></span><span>排队中…</span>';
   }
-  api("/api/download", { id, mode: dlMode }).then((r) => {
+  api("/api/download", { id, mode: "local" }).then((r) => {
     if (!r || !r.job) {
-      if (btnEl) {
-        btnEl.disabled = false;
-        btnEl.textContent = origText || (dlMode === "ingest" ? "仅入库" : "⬇ 下载到本机");
-      }
+      resetCardButton({ btn: btnEl, bookIndex: i });
       showToast((r && (r.detail || r.error)) || "提交下载失败", "bad");
       return;
     }
+    let cancelBtn = null;
     if (btnEl) {
-      if (dlMode === "local" || dlMode === "both") {
-        jobButtonMap[r.job] = btnEl;
-        btnEl.disabled = true;
-        btnEl.textContent = "服务器拉取中…";
-      } else {
-        btnEl.disabled = false;
-        btnEl.textContent = "已入库队列";
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="btn-spin" aria-hidden="true"></span><span>服务器拉取中…</span>';
+      if (btnEl.parentElement) {
+        cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "ghost btn-sm";
+        cancelBtn.textContent = "取消";
+        cancelBtn.onclick = () => cancelJob(r.job, cancelBtn);
+        btnEl.parentElement.appendChild(cancelBtn);
       }
+      jobButtonMap[r.job] = { btn: btnEl, cancelBtn, bookIndex: i };
     }
-    if (dlMode === "local" || dlMode === "both") {
-      autoSaveJobs[r.job] = true;
-      showToast("已开始拉取：" + (b.title || b.name || id) + "，完成后自动保存", "ok");
-      setTimeout(pollJobs, 1200);
-    } else {
-      showToast("已加入投递箱入库队列：" + (b.title || b.name || id), "ok");
-    }
+    autoSaveJobs[r.job] = true;
+    showToast("已开始拉取：" + (b.title || b.name || id) + "，完成后自动保存", "ok");
+    setTimeout(pollJobs, 1200);
     pollJobs();
   }).catch(() => {
-    if (btnEl) {
-      btnEl.disabled = false;
-      btnEl.textContent = origText || (dlMode === "ingest" ? "仅入库" : "下载到本机");
-    }
+    resetCardButton({ btn: btnEl, bookIndex: i });
     showToast("提交下载失败", "bad");
   });
 }
@@ -143,10 +174,9 @@ function cancelJob(jobId, btnEl) {
   }
   api("/api/jobs/" + encodeURIComponent(jobId) + "/cancel", {}).then((r) => {
     delete autoSaveJobs[jobId];
-    const cardBtn = jobButtonMap[jobId];
-    if (cardBtn) {
-      cardBtn.disabled = false;
-      cardBtn.textContent = "⬇ 下载到本机";
+    const entry = jobButtonMap[jobId];
+    if (entry) {
+      resetCardButton(entry);
       delete jobButtonMap[jobId];
     }
     if (r && r.ok !== false) {
@@ -163,6 +193,19 @@ function cancelJob(jobId, btnEl) {
     }
     showToast("取消下载请求失败", "bad");
   });
+}
+
+function renderSearchError(titleText, rawDetail) {
+  const detailsHtml = rawDetail
+    ? '<details class="err-details"><summary>查看技术详情</summary><pre>' + esc(rawDetail) + "</pre></details>"
+    : "";
+  $("#results").innerHTML = '<div class="empty-box">' +
+    '<div>' + esc(titleText) + '</div>' +
+    '<div style="margin-top:12px"><button type="button" class="btn-sm" id="btnRetrySearch">重试检索</button></div>' +
+    detailsHtml +
+  '</div>';
+  const retry = $("#btnRetrySearch");
+  if (retry) retry.onclick = () => doSearch(currentPage);
 }
 
 export function doSearch(pageArg) {
@@ -183,15 +226,14 @@ export function doSearch(pageArg) {
   api("/api/search", { query: q, ext, page: currentPage, count: 20 }).then((d) => {
     $("#btnSearch").disabled = false;
     if (!d) {
-      $("#resultsMeta").textContent = "请求失败或未通过认证";
-      $("#results").innerHTML = '<div class="empty-box">请求失败或未通过认证。</div>';
+      $("#resultsMeta").textContent = "检索未能完成";
+      renderSearchError("请求未成功，请检查网络连接或账号池状态后重试。", "");
       updatePager(0);
       return;
     }
     if (!d.ok) {
       $("#resultsMeta").textContent = "检索返回异常";
-      $("#results").innerHTML = '<div class="empty-box">没解析出结果，原始输出：<pre>' +
-        esc(d.raw || d.detail || "") + "</pre></div>";
+      renderSearchError("本次检索未能解析到有效图书结果，可能是上游镜像波动。", d.raw || d.detail || "");
       updatePager(0);
       return;
     }
@@ -203,27 +245,30 @@ export function doSearch(pageArg) {
       return;
     }
     $("#resultsMeta").textContent = "找到 " + lastResults.length + " 条结果" +
-      (d.total ? "（总计约 " + d.total + " 条）" : "") +
-      (d.account ? " · 由账号 " + d.account + " 返回" : "");
+      (d.total ? "（总计约 " + d.total + " 条）" : "");
     $("#results").innerHTML = lastResults.map((b, i) => {
-      const title = b.title || b.name || "(无题)";
-      const author = b.author || (b.authors || []).join(", ") || "未知作者";
-      const year = b.year || b.publishYear || "";
-      const pub = b.publisher || "";
-      const isbn = b.isbn || "";
-      const lang = b.language || "";
+      const title = String(b.title || b.name || "(无题)").trim();
+      const rawAuthor = String(b.author || (b.authors || []).join(", ") || "").trim();
+      const showAuthor = rawAuthor && rawAuthor.toLowerCase() !== title.toLowerCase();
+      const authorText = showAuthor ? rawAuthor : (rawAuthor ? "" : "未知作者");
+      const yearNum = Number(b.year || b.publishYear || 0);
+      const year = (isFinite(yearNum) && yearNum > 0 && yearNum < 3000) ? String(yearNum) : "";
+      const rawPub = String(b.publisher || "").trim();
+      const pub = /^(unknown|n\/a|none|null|-+)$/i.test(rawPub) ? "" : rawPub;
+      const isbn = extractFirstIsbn(b.isbn);
+      const lang = String(b.language || "").trim();
       const ext2 = String(b.extension || b.format || "").replace(".", "").toUpperCase();
       const fmtKey = ext2.toLowerCase();
       const fmtCls = (fmtKey === "epub" || fmtKey === "pdf" || fmtKey === "txt" || fmtKey === "mobi" || fmtKey === "azw3")
         ? ("fmt-" + fmtKey)
         : "";
-      const size = typeof b.size === "string" ? b.size : (b.size ? fmt(b.size) : "—");
-      const metaParts = [];
-      if (size && size !== "—") metaParts.push(size);
-      if (year) metaParts.push(String(year));
-      if (pub) metaParts.push(pub);
-      if (lang) metaParts.push(lang);
-      if (isbn) metaParts.push("ISBN " + isbn);
+      const size = typeof b.size === "string" ? b.size.trim() : (b.size ? fmt(b.size) : "");
+      const metaSpans = [];
+      if (size && size !== "—") metaSpans.push("<span>" + esc(size) + "</span>");
+      if (year) metaSpans.push("<span>" + esc(year) + "</span>");
+      if (pub) metaSpans.push('<span class="meta-pub" title="' + esc(pub) + '">' + esc(pub) + "</span>");
+      if (lang) metaSpans.push("<span>" + esc(lang) + "</span>");
+      if (isbn) metaSpans.push("<span>ISBN " + esc(isbn) + "</span>");
       const coverUrl = String(b.cover || b.coverUrl || "").trim();
       const thumbHtml = (coverUrl && /^https?:\/\//i.test(coverUrl))
         ? '<div class="book-cover-wrap">' +
@@ -237,12 +282,11 @@ export function doSearch(pageArg) {
         '<div class="book-body">' +
           '<div class="book-info">' +
             '<div class="book-title">' + esc(title) + '</div>' +
-            '<div class="book-author">' + esc(author) + '</div>' +
-            (metaParts.length ? '<div class="book-meta">' + metaParts.map((m) => '<span>' + esc(m) + '</span>').join("") + '</div>' : '') +
+            (authorText ? '<div class="book-author">' + esc(authorText) + '</div>' : '') +
+            (metaSpans.length ? '<div class="book-meta">' + metaSpans.join("") + '</div>' : '') +
           '</div>' +
           '<div class="book-actions">' +
-            '<button type="button" class="btn-sm" data-dl-local="' + i + '">⬇ 下载到本机</button>' +
-            '<button type="button" class="ghost btn-sm" data-i="' + i + '">仅入库</button>' +
+            '<button type="button" class="btn-sm" data-dl-local="' + i + '">' + ICON_DL + '<span>下载到本机</span></button>' +
           '</div>' +
         '</div>' +
       '</article>';
@@ -260,20 +304,13 @@ export function doSearch(pageArg) {
       };
     });
     document.querySelectorAll("#results button[data-dl-local]").forEach((btn) => {
-      btn.onclick = () => {
-        const mode = ($("#chkAlsoIngest") && $("#chkAlsoIngest").checked) ? "both" : "local";
-        dl(Number(btn.getAttribute("data-dl-local")), btn, mode);
-      };
-    });
-    document.querySelectorAll("#results button[data-i]").forEach((btn) => {
-      btn.onclick = () => { dl(Number(btn.getAttribute("data-i")), btn, "ingest"); };
+      btn.onclick = () => dl(Number(btn.getAttribute("data-dl-local")), btn);
     });
     updatePager(lastResults.length, d.total);
   }).catch((err) => {
     $("#btnSearch").disabled = false;
     $("#resultsMeta").textContent = "网络错误";
-    $("#results").innerHTML = '<div class="empty-box">网络错误：' +
-      esc((err && err.message) || err || "请检查连接") + "</div>";
+    renderSearchError("网络请求异常，请检查服务连接后重试。", (err && err.message) || String(err || ""));
     updatePager(0);
   });
 }
@@ -283,28 +320,34 @@ export function pollJobs() {
     if (!d) return;
     const jobs = d.jobs || [];
     const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
-    if ($("#navJobsBadge")) $("#navJobsBadge").textContent = String(active || jobs.length);
-    if ($("#mobJobsBadge")) $("#mobJobsBadge").textContent = String(active || jobs.length);
+    const badge = $("#navJobsBadge");
+    if (badge) {
+      badge.textContent = String(active);
+      badge.classList.toggle("hide", active <= 0);
+    }
     if ($("#jobsCountPill")) $("#jobsCountPill").textContent = String(jobs.length);
     jobs.forEach((j) => {
       if (j.status === "done" && j.downloadUrl && autoSaveJobs[j.id] && !triggeredSaveJobs[j.id]) {
         triggeredSaveJobs[j.id] = true;
         delete autoSaveJobs[j.id];
-        const cardBtn = jobButtonMap[j.id];
-        if (cardBtn) {
-          cardBtn.disabled = false;
-          cardBtn.textContent = "⬇ 保存文件";
-          cardBtn.onclick = () => triggerBrowserSave(j.downloadUrl, j.fileName || "");
+        const entry = jobButtonMap[j.id];
+        if (entry && entry.btn) {
+          if (entry.cancelBtn && entry.cancelBtn.parentNode) {
+            entry.cancelBtn.parentNode.removeChild(entry.cancelBtn);
+          }
+          entry.btn.disabled = false;
+          entry.btn.classList.add("btn-success");
+          entry.btn.innerHTML = ICON_DL + "<span>保存文件</span>";
+          entry.btn.onclick = () => triggerBrowserSave(j.downloadUrl, j.fileName || "");
           delete jobButtonMap[j.id];
         }
         triggerBrowserSave(j.downloadUrl, j.fileName || "");
         showToast("已就绪，正保存到本机（如手机未弹出可再点「保存文件」或顶栏「传输」）", "ok");
       } else if (j.status === "error" || j.status === "cancelled") {
         if (autoSaveJobs[j.id]) delete autoSaveJobs[j.id];
-        const cardBtn = jobButtonMap[j.id];
-        if (cardBtn) {
-          cardBtn.disabled = false;
-          cardBtn.textContent = "⬇ 下载到本机";
+        const entry = jobButtonMap[j.id];
+        if (entry) {
+          resetCardButton(entry);
           delete jobButtonMap[j.id];
         }
       }
@@ -323,24 +366,21 @@ export function pollJobs() {
           error: "失败",
           cancelled: "已取消",
         }[j.status] || j.status;
-        const modeTag = j.mode === "both" ? "本机+入库" : (j.mode === "local" ? "本机" : "");
-        let extra = "";
-        if (j.fileName || j.path) {
-          extra = '<div class="hint">' + esc(j.fileName || j.path) +
-            (j.size ? ' · <span class="num">' + fmt(j.size) + "</span>" : "") +
-            (modeTag ? " · " + esc(modeTag) : "") + "</div>";
-        }
+        const mainTitle = j.fileName || j.title || j.ref || "下载任务";
+        const subParts = [];
+        if (j.size) subParts.push('<span class="num">' + fmt(j.size) + "</span>");
+        let extra = subParts.length ? ('<div class="job-meta-sub">' + subParts.join(" · ") + "</div>") : "";
         if (j.status === "queued" || j.status === "running") {
-          extra += '<div style="margin-top:5px"><button type="button" class="ghost btn-sm" data-cancel-job="' +
+          extra += '<div style="margin-top:6px"><button type="button" class="ghost btn-sm" data-cancel-job="' +
             esc(j.id) + '">取消</button></div>';
         }
         if (j.status === "done" && j.downloadUrl) {
-          extra += '<div style="margin-top:5px"><a class="btn-link" href="' + esc(j.downloadUrl) +
-            '" download="' + esc(j.fileName || "") + '">保存文件</a></div>';
+          extra += '<div style="margin-top:6px"><a class="btn-link" href="' + esc(j.downloadUrl) +
+            '" download="' + esc(j.fileName || "") + '">' + ICON_DL + '<span>保存文件</span></a></div>';
         }
         if (j.error) extra += "<pre>" + esc(j.error) + "</pre>";
-        return '<tr><td style="width:74px"><span class="pill ' + cls + '">' + esc(label) +
-          '</span></td><td><div class="mono" style="font-size:12px">' + esc(j.ref) + "</div>" + extra + "</td></tr>";
+        return '<tr><td style="width:74px;vertical-align:top"><span class="pill ' + cls + '">' + esc(label) +
+          '</span></td><td><div class="job-title-main">' + esc(mainTitle) + "</div>" + extra + "</td></tr>";
       }).join("");
       document.querySelectorAll("#jobs button[data-cancel-job]").forEach((btn) => {
         btn.onclick = () => {
@@ -362,31 +402,38 @@ export function pollJobs() {
       : [];
     const all = lf.concat(inf);
     if ($("#filesCountPill")) $("#filesCountPill").textContent = String(all.length);
+    if ($("#files button[data-armed='1']")) return;
     if (!all.length) {
       $("#files").innerHTML = '<tr><td class="rail-empty">暂无已下载文件</td></tr>';
       return;
     }
     $("#files").innerHTML = all.map((x) => {
       const badge = x.kind === "local"
-        ? '<span class="pill ok" style="margin-right:6px">本机可下</span>'
+        ? '<span class="pill ok" style="margin-right:6px">可下载</span>'
         : '<span class="pill run" style="margin-right:6px">待入库</span>';
       const dlBtn = x.url
         ? '<a class="btn-link ' + (x.kind === "local" ? "" : "ghost") + '" href="' + esc(x.url) +
           '" download="' + esc(x.name) + '">保存</a>'
         : "";
       const rmBtn = x.kind === "local"
-        ? ' <button type="button" class="ghost btn-sm" data-rm-local="' + esc(x.name) + '" title="删除缓存">×</button>'
+        ? '<button type="button" class="ghost btn-sm" data-rm-local="' + esc(x.name) + '" aria-label="删除缓存" title="删除缓存">' + ICON_X + "</button>"
         : "";
-      return '<tr><td class="small" style="word-break:break-all">' + badge + esc(x.name) +
-        ' <span class="hint num">(' + fmt(x.size) + ')</span></td>' +
-        '<td class="act" style="white-space:nowrap">' + dlBtn + rmBtn + "</td></tr>";
+      return '<tr><td><div class="file-row-name">' + badge + esc(x.name) +
+        ' <span class="hint num">(' + fmt(x.size) + ')</span></div></td>' +
+        '<td class="act"><div class="file-row-acts">' + dlBtn + rmBtn + "</div></td></tr>";
     }).join("");
     document.querySelectorAll("#files button[data-rm-local]").forEach((b) => {
-      b.onclick = () => {
+      b.onclick = (e) => {
+        e.stopPropagation();
         const nm = b.getAttribute("data-rm-local");
-        api("/api/local-files/remove", { name: nm }).then(() => {
-          showToast("已删除缓存：" + nm, "warn");
-          pollJobs();
+        confirmInline(b, "确认删除?", () => {
+          b.disabled = true;
+          api("/api/local-files/remove", { name: nm }).then(() => {
+            showToast("已删除缓存：" + nm, "warn");
+            pollJobs();
+          }).catch(() => {
+            b.disabled = false;
+          });
         });
       };
     });
@@ -405,12 +452,22 @@ export function initSearchDl() {
   });
 
   $("#btnSearch").onclick = () => { doSearch(1); };
+  $("#q").addEventListener("input", syncClearBtn);
   $("#q").addEventListener("keydown", (e) => {
     if (e.key === "Enter") doSearch(1);
   });
 
+  if ($("#btnClearQuery")) {
+    $("#btnClearQuery").onclick = () => {
+      $("#q").value = "";
+      syncClearBtn();
+      $("#q").focus();
+    };
+  }
+
   document.addEventListener("keydown", (e) => {
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (hasOpenOverlay()) return;
     const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     const view = $("#view-search");
@@ -432,6 +489,7 @@ export function initSearchDl() {
     lastResults = [];
     currentPage = 1;
     if ($("#q")) $("#q").value = "";
+    syncClearBtn();
     if ($("#results")) $("#results").innerHTML = "";
     if ($("#resultsMeta")) $("#resultsMeta").textContent = "";
     if ($("#searchPager")) $("#searchPager").classList.add("hide");
@@ -448,16 +506,6 @@ export function initSearchDl() {
     };
   }
 
-  const chk = $("#chkAlsoIngest");
-  if (chk) {
-    try {
-      chk.checked = localStorage.getItem("ebook_zweb_also_ingest") === "1";
-    } catch (_) { }
-    chk.onchange = () => {
-      try { localStorage.setItem("ebook_zweb_also_ingest", chk.checked ? "1" : "0"); } catch (_) { }
-    };
-  }
-
   // 支持 ?q=书名&ext=epub&page=1
   const p = new URLSearchParams(location.search);
   const q0 = p.get("q");
@@ -468,6 +516,9 @@ export function initSearchDl() {
   }
   if (q0) {
     $("#q").value = q0;
+    syncClearBtn();
     doSearch(p0);
+  } else {
+    syncClearBtn();
   }
 }

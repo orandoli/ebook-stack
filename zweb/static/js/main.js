@@ -1,56 +1,88 @@
-import { $, api, appState, showToast } from "./api.js";
+import { $, api, appState, openDialogFocus, closeDialogFocus } from "./api.js";
 import { initSearchDl, pollJobs } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
 import { initUiUpdate } from "./ui-update.js";
 
-function applyTheme(t) {
+const DRAWER_TABS = ["pool", "policy", "update"];
+
+function applyTheme(t, suppressTransition) {
   const next = t === "light" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", next);
+  const root = document.documentElement;
+  if (suppressTransition) {
+    root.classList.add("theme-switching");
+  }
+  root.setAttribute("data-theme", next);
   try { localStorage.setItem("ebook_stack_theme", next); } catch (_) { }
   const btn = $("#btnTheme");
   if (btn) {
     btn.textContent = next === "light" ? "暗色" : "浅色";
-    btn.title = next === "light" ? "切换到墨韵暗色主题" : "切换到宣纸浅色主题";
+    btn.title = next === "light" ? "切换到暗色主题" : "切换到浅色主题";
+    btn.setAttribute("aria-pressed", String(next === "light"));
+  }
+  if (suppressTransition) {
+    // Force style recalculation so the swap paints atomically with zero flash
+    void root.offsetHeight;
+    requestAnimationFrame(() => {
+      root.classList.remove("theme-switching");
+    });
   }
 }
 
-export function openAdminDrawer(jumpId) {
+export function switchDrawerTab(tabName) {
+  const next = DRAWER_TABS.includes(tabName) ? tabName : "pool";
+  document.querySelectorAll(".drawer-tab[data-drawer-tab]").forEach((btn) => {
+    const active = btn.getAttribute("data-drawer-tab") === next;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  const paneMap = {
+    pool: $("#drawerPanePool"),
+    policy: $("#drawerPanePolicy"),
+    update: $("#drawerPaneUpdate"),
+  };
+  Object.keys(paneMap).forEach((key) => {
+    if (paneMap[key]) paneMap[key].classList.toggle("hide", key !== next);
+  });
+  const body = $("#adminDrawerBody");
+  if (body) body.scrollTop = 0;
+}
+
+export function openAdminDrawer(tabName) {
   const bd = $("#adminDrawerBackdrop");
-  if (!bd) return;
+  const panel = $("#adminDrawer");
+  if (!bd || !panel) return;
+  const wasClosed = bd.classList.contains("hide");
   bd.classList.remove("hide");
   document.body.style.overflow = "hidden";
+  if ($("#btnOpenAdmin")) $("#btnOpenAdmin").setAttribute("aria-expanded", "true");
+  switchDrawerTab(tabName || "pool");
   loadPool();
   loadPoolPolicy();
   loadProxies();
   pollPoolLogs(true);
-  if (jumpId) {
-    setTimeout(() => jumpInDrawer(jumpId), 40);
+  if (wasClosed) {
+    openDialogFocus(panel, $("#btnCloseAdmin"));
   }
 }
 
 export function closeAdminDrawer() {
   const bd = $("#adminDrawerBackdrop");
-  if (!bd) return;
+  const panel = $("#adminDrawer");
+  if (!bd || bd.classList.contains("hide")) return;
   bd.classList.add("hide");
   document.body.style.overflow = "";
-}
-
-function jumpInDrawer(targetId) {
-  const target = document.getElementById(targetId);
-  if (!target) return;
-  if (target.tagName === "DETAILS") target.open = true;
-  target.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.querySelectorAll(".anchor-chip").forEach((b) => {
-    b.classList.toggle("active", b.getAttribute("data-jump") === targetId);
-  });
+  if ($("#btnOpenAdmin")) $("#btnOpenAdmin").setAttribute("aria-expanded", "false");
+  closeDialogFocus(panel);
 }
 
 export function switchView(name) {
   if (name === "pool") {
-    openAdminDrawer("secPool");
-  } else if (name === "network") {
-    openAdminDrawer("policyCard");
+    openAdminDrawer("pool");
+  } else if (name === "network" || name === "policy") {
+    openAdminDrawer("policy");
+  } else if (name === "update") {
+    openAdminDrawer("update");
   } else {
     closeAdminDrawer();
   }
@@ -82,25 +114,31 @@ function initTransferPopover() {
   const pop = $("#transferPopover");
   const closeBtn = $("#btnCloseTransfer");
   if (!btn || !pop) return;
-  const setOpen = (open) => {
+  const setOpen = (open, restoreFocus) => {
     pop.classList.toggle("hide", !open);
     btn.setAttribute("aria-expanded", String(!!open));
-    if (open) pollJobs();
+    if (open) {
+      pollJobs();
+      if (closeBtn) requestAnimationFrame(() => closeBtn.focus());
+    } else if (restoreFocus) {
+      btn.focus();
+    }
   };
   btn.onclick = (e) => {
     e.stopPropagation();
-    setOpen(pop.classList.contains("hide"));
+    setOpen(pop.classList.contains("hide"), false);
   };
-  if (closeBtn) closeBtn.onclick = () => setOpen(false);
+  if (closeBtn) closeBtn.onclick = () => setOpen(false, true);
   document.addEventListener("click", (e) => {
     if (pop.classList.contains("hide")) return;
-    if (!pop.contains(e.target) && !btn.contains(e.target)) {
-      setOpen(false);
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+    if (!pop.contains(e.target) && !path.includes(pop) && !btn.contains(e.target) && !path.includes(btn)) {
+      setOpen(false, false);
     }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !pop.classList.contains("hide")) {
-      setOpen(false);
+      setOpen(false, true);
     }
   });
 }
@@ -123,33 +161,54 @@ function initTransferTabs() {
   }
   tabJobs.onclick = () => setTab("jobs");
   tabFiles.onclick = () => setTab("files");
+  [tabJobs, tabFiles].forEach((tab) => {
+    tab.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const next = tab === tabJobs ? tabFiles : tabJobs;
+        setTab(next === tabJobs ? "jobs" : "files");
+        next.focus();
+      }
+    });
+  });
+}
+
+function initDrawerTabs() {
+  const tabs = Array.from(document.querySelectorAll(".drawer-tab[data-drawer-tab]"));
+  tabs.forEach((btn, idx) => {
+    btn.onclick = () => switchDrawerTab(btn.getAttribute("data-drawer-tab"));
+    btn.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      const nextBtn = tabs[nextIdx];
+      switchDrawerTab(nextBtn.getAttribute("data-drawer-tab"));
+      nextBtn.focus();
+    });
+  });
 }
 
 function bootstrap() {
-  applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
+  applyTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
   if ($("#btnTheme")) {
     $("#btnTheme").onclick = () => {
       const cur = document.documentElement.getAttribute("data-theme") || "dark";
-      const next = cur === "light" ? "dark" : "light";
-      applyTheme(next);
-      showToast(next === "light" ? "已切换为宣纸浅色主题" : "已切换为墨韵暗色主题", "ok");
+      applyTheme(cur === "light" ? "dark" : "light", true);
     };
   }
 
-  if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("secPool");
+  if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("pool");
   if ($("#btnCloseAdmin")) $("#btnCloseAdmin").onclick = closeAdminDrawer;
   if ($("#adminDrawerBackdrop")) {
     $("#adminDrawerBackdrop").onclick = (e) => {
       if (e.target === $("#adminDrawerBackdrop")) closeAdminDrawer();
     };
   }
-  document.querySelectorAll(".anchor-chip[data-jump]").forEach((btn) => {
-    btn.onclick = () => jumpInDrawer(btn.getAttribute("data-jump"));
-  });
+  initDrawerTabs();
+
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if ($("#updateModalBackdrop") && !$("#updateModalBackdrop").classList.contains("hide")) return;
-    // Close inner login modal first if open, otherwise close admin drawer
     if ($("#loginBackdrop") && !$("#loginBackdrop").classList.contains("hide")) return;
     if ($("#adminDrawerBackdrop") && !$("#adminDrawerBackdrop").classList.contains("hide")) {
       closeAdminDrawer();

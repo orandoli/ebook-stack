@@ -1,4 +1,4 @@
-import { $, api, appState, esc, showToast } from "./api.js";
+import { $, api, appState, esc, showToast, confirmInline, openDialogFocus, closeDialogFocus } from "./api.js";
 
 let hooks = {
   refreshStatus: () => {},
@@ -23,6 +23,13 @@ function fmtClock(ts) {
   const d = new Date(Number(ts) * 1000);
   const p = (n) => (n < 10 ? "0" + n : String(n));
   return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
+function setReplenishState(disabled, label) {
+  const btn = $("#btnReplenish");
+  const lbl = $("#btnReplenishLabel");
+  if (btn) btn.disabled = !!disabled;
+  if (lbl) lbl.textContent = label || "一键采集入池";
 }
 
 export function updateQuotaSummary() {
@@ -70,8 +77,6 @@ export function updateQuotaSummary() {
   }
   if ($("#kpiOkAcc")) $("#kpiOkAcc").textContent = okAcc + " / " + accs.length;
   if ($("#kpiTotalQuota")) $("#kpiTotalQuota").textContent = hasData ? String(totalLeft) : "—";
-  if ($("#navPoolBadge")) $("#navPoolBadge").textContent = String(okAcc);
-  if ($("#mobPoolBadge")) $("#mobPoolBadge").textContent = String(okAcc);
 
   const stEl = $("#state");
   if (stEl && accs.length > 0) {
@@ -82,11 +87,17 @@ export function updateQuotaSummary() {
 }
 
 export function closeLogin() {
-  if ($("#loginBackdrop")) $("#loginBackdrop").classList.add("hide");
+  const bd = $("#loginBackdrop");
+  const box = $("#loginBox");
+  if (!bd || bd.classList.contains("hide")) return;
+  bd.classList.add("hide");
+  closeDialogFocus(box);
 }
 
 export function openLogin(accIdValue, domainValue) {
-  if ($("#loginBackdrop")) $("#loginBackdrop").classList.remove("hide");
+  const bd = $("#loginBackdrop");
+  const box = $("#loginBox");
+  if (bd) bd.classList.remove("hide");
   const sel = $("#loginAcc");
   if (sel) {
     sel.value = accIdValue || "";
@@ -101,6 +112,7 @@ export function openLogin(accIdValue, domainValue) {
   if ($("#domain")) $("#domain").value = domainValue || "";
   if ($("#cookies")) $("#cookies").value = "";
   if ($("#loginFeedbackWrap")) $("#loginFeedbackWrap").classList.add("hide");
+  if (box) openDialogFocus(box, $("#domain"));
 }
 
 export function renderPool(d) {
@@ -129,7 +141,7 @@ export function renderPool(d) {
   }
 
   if (!acc.length) {
-    $("#pool").innerHTML = '<tr><td colspan="5" class="small">池是空的，点右上「⚡ 一键采集入池」自动采集并填满。</td></tr>';
+    $("#pool").innerHTML = '<tr><td colspan="5" class="small">池是空的，点右上「一键采集入池」自动采集并填满。</td></tr>';
   } else {
     $("#pool").innerHTML = acc.map((a) => {
       const pr = a.profile || {};
@@ -160,8 +172,8 @@ export function renderPool(d) {
       const needLogin = !a.ok || !a.hasSession || exhausted;
 
       return '<tr>' +
-        '<td class="small" data-label="槽位"><strong>' + esc(a.id) + '</strong>' +
-          (a.label ? ' <span class="hint">· ' + esc(a.label) + '</span>' : "") + '</td>' +
+        '<td class="small" data-label="槽位"><div class="slot-cell"><strong>' + esc(a.id) + '</strong>' +
+          (a.label ? '<span class="hint">· ' + esc(a.label) + '</span>' : "") + '</div></td>' +
         '<td class="small mono" data-label="镜像域名">' + esc(a.domain || "—") + '</td>' +
         '<td data-label="今日配额">' + quotaHtml + '</td>' +
         '<td data-label="状态"><div><span class="pill ' + cls + '">' + label + "</span>" + tip + '</div></td>' +
@@ -176,19 +188,21 @@ export function renderPool(d) {
   document.querySelectorAll("#pool button[data-rm]").forEach((b) => {
     b.onclick = () => {
       const id = b.getAttribute("data-rm");
-      b.disabled = true;
-      fetch("/api/pool/account/" + encodeURIComponent(id), { method: "DELETE" })
-        .then((res) => res.json())
-        .then(() => {
-          showToast("已移除槽位 " + id, "warn");
-          loadPool();
-          hooks.refreshStatus();
-          pollPoolLogs(true);
-        })
-        .catch(() => {
-          b.disabled = false;
-          showToast("移除失败", "bad");
-        });
+      confirmInline(b, "确认移除?", () => {
+        b.disabled = true;
+        fetch("/api/pool/account/" + encodeURIComponent(id), { method: "DELETE" })
+          .then((res) => res.json())
+          .then(() => {
+            showToast("已移除槽位 " + id, "warn");
+            loadPool();
+            hooks.refreshStatus();
+            pollPoolLogs(true);
+          })
+          .catch(() => {
+            b.disabled = false;
+            showToast("移除失败", "bad");
+          });
+      });
     };
   });
   document.querySelectorAll("#pool button[data-login]").forEach((b) => {
@@ -240,7 +254,7 @@ function updateStandbyCard(ready, target, running) {
   if (!valEl) return;
   if (!target || target <= 0) {
     valEl.textContent = "已关闭";
-    if (subEl) subEl.textContent = "可在系统设置中开启预热";
+    if (subEl) subEl.textContent = "可在策略与代理中开启预热";
     return;
   }
   valEl.textContent = ready + " / " + target;
@@ -277,7 +291,7 @@ function renderLogs() {
   }
   if (!filtered.length) {
     body.innerHTML = '<div class="log-empty">' +
-      (errOnly ? "暂无警告或异常日志。" : "等待采集或巡检事件… 点击「⚡ 一键采集入池」可实时查看每一步日志输出。") +
+      (errOnly ? "暂无警告或异常日志。" : "等待采集或巡检事件… 点击「一键采集入池」可实时查看每一步日志输出。") +
       "</div>";
     return;
   }
@@ -345,10 +359,7 @@ export function pollPoolLogs(forceNow) {
         ? ("执行中 · 当前 " + (d.alive || 0) + " → 目标 " + (d.goal || currentPolicy.minTarget))
         : ("监督中 · 在线 " + (d.alive || 0) + " / 保底 " + (currentPolicy.minTarget || 10));
     }
-    if ($("#btnReplenish")) {
-      $("#btnReplenish").disabled = running;
-      $("#btnReplenish").textContent = running ? "采集中…" : "⚡ 一键采集入池";
-    }
+    setReplenishState(running, running ? "采集中…" : "一键采集入池");
     if ($("#kpiGuardStatus")) {
       $("#kpiGuardStatus").textContent = running
         ? "正在采集补池…"
@@ -378,17 +389,11 @@ export function pollPoolLogs(forceNow) {
 
 function triggerReplenish() {
   const addCount = parseInt($("#replenishAddCount") ? $("#replenishAddCount").value : "3", 10) || 3;
-  if ($("#btnReplenish")) {
-    $("#btnReplenish").disabled = true;
-    $("#btnReplenish").textContent = "启动中…";
-  }
+  setReplenishState(true, "启动中…");
   api("/api/pool/replenish", { mode: "grow", addCount }).then((r) => {
     if (!r || !r.ok) {
       showToast((r && r.error) || "启动一键采集入池失败", "warn");
-      if ($("#btnReplenish")) {
-        $("#btnReplenish").disabled = false;
-        $("#btnReplenish").textContent = "⚡ 一键采集入池";
-      }
+      setReplenishState(false, "一键采集入池");
       pollPoolLogs(true);
       return;
     }
@@ -396,10 +401,7 @@ function triggerReplenish() {
     showToast("已启动一键采集入池（目标新增 +" + addCount + " 个），请看下方实时日志", "ok");
     pollPoolLogs(true);
   }).catch(() => {
-    if ($("#btnReplenish")) {
-      $("#btnReplenish").disabled = false;
-      $("#btnReplenish").textContent = "⚡ 一键采集入池";
-    }
+    setReplenishState(false, "一键采集入池");
     showToast("请求失败", "bad");
   });
 }
@@ -538,21 +540,6 @@ export function initPool(nextHooks) {
 
   if ($("#btnCheckPool")) $("#btnCheckPool").onclick = checkPool;
   if ($("#btnReplenish")) $("#btnReplenish").onclick = triggerReplenish;
-  if ($("#btnPrunePool")) {
-    $("#btnPrunePool").onclick = () => {
-      $("#btnPrunePool").disabled = true;
-      api("/api/pool/prune", {}).then((r) => {
-        $("#btnPrunePool").disabled = false;
-        const n = (r && r.pruned) ? r.pruned.length : 0;
-        showToast(n ? ("已清理 " + n + " 个失效账号") : "没有需要清理的失效账号", n ? "warn" : "ok");
-        loadPool();
-        hooks.refreshStatus();
-        pollPoolLogs(true);
-      }).catch(() => {
-        $("#btnPrunePool").disabled = false;
-      });
-    };
-  }
   if ($("#btnOpenImport")) $("#btnOpenImport").onclick = () => openLogin("", "");
   if ($("#btnCloseLogin")) $("#btnCloseLogin").onclick = closeLogin;
   if ($("#loginBackdrop")) {

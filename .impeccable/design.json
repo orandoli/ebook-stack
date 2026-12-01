@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T01:20:00+08:00",
+  "title": "Design System: Z-Library 工作台",
+  "extensions": {
+    "colorMeta": {
+      "indigo-accent": {
+        "role": "primary",
+        "displayName": "Quiet Indigo",
+        "canonical": "#4f46e5",
+        "tonalRamp": ["#312e81", "#4338ca", "#4f46e5", "#6366f1", "#818cf8", "#a5b4fc"]
+      },
+      "obsidian-canvas": {
+        "role": "neutral",
+        "displayName": "Obsidian Canvas",
+        "canonical": "#0b0d12",
+        "tonalRamp": ["#090b10", "#0b0d12", "#0e1118", "#13161e", "#171b25", "#1c212d"]
+      },
+      "alabaster-canvas": {
+        "role": "neutral",
+        "displayName": "Alabaster Canvas",
+        "canonical": "#f5f7fb",
+        "tonalRamp": ["#ffffff", "#f8fafc", "#f5f7fb", "#edf1f7", "#cbd5e1", "#475569"]
+      },
+      "emerald-ok": {
+        "role": "semantic",
+        "displayName": "Emerald OK",
+        "canonical": "#34d399",
+        "tonalRamp": ["#065f46", "#047857", "#34d399"]
+      },
+      "sky-notice": {
+        "role": "semantic",
+        "displayName": "Sky Notice",
+        "canonical": "#38bdf8",
+        "tonalRamp": ["#0369a1", "#0284c7", "#38bdf8"]
+      },
+      "rose-danger": {
+        "role": "semantic",
+        "displayName": "Rose Danger",
+        "canonical": "#fb7185",
+        "tonalRamp": ["#be123c", "#e11d48", "#fb7185"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Editorial Display", "purpose": "Idle Spotlight hero headline only (no eyebrow)." },
+      "headline": { "displayName": "Modal Headline", "purpose": "Centered dialog and drawer section titles." },
+      "title": { "displayName": "Card Title", "purpose": "Book titles, brand title, and card headers." },
+      "body": { "displayName": "Body Sans", "purpose": "Default interface prose and table rows." },
+      "label": { "displayName": "Control Label", "purpose": "Telemetry labels, chips, and compact controls (>= 11px)." },
+      "mono": { "displayName": "Technical Mono", "purpose": "Live Console logs, domains, SHAs, and format badges." }
+    },
+    "shadows": [
+      { "name": "overlay-lg", "value": "0 18px 48px -16px rgba(0, 0, 0, .75)", "purpose": "Transfer popover, slide-over drawer, modals, and toasts." },
+      { "name": "search-focus", "value": "0 0 0 4px rgba(79, 70, 229, .18), 0 14px 34px -16px rgba(0, 0, 0, .52)", "purpose": "Focus ring and lift for the unified command search bar." }
+    ],
+    "motion": [
+      { "name": "control-fast", "value": "150ms ease", "purpose": "Button, chip, and border state transitions." },
+      { "name": "popover-in", "value": "140ms ease-out", "purpose": "Transfer popover and centered dialog entrance." },
+      { "name": "drawer-in", "value": "180ms ease-out", "purpose": "Right-edge admin drawer slide entrance." },
+      { "name": "skeleton-shimmer", "value": "1300ms ease-in-out infinite", "purpose": "Search loading placeholder shimmer." }
+    ],
+    "breakpoints": [
+      { "name": "lg", "value": "1040px" },
+      { "name": "md", "value": "900px" },
+      { "name": "sm", "value": "780px" },
+      { "name": "xs", "value": "560px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Unified Command Search Bar",
+      "kind": "input",
+      "refersTo": "search-bar",
+      "description": "Single-border search capsule with icon, inline clear trigger, shortcut hint, and embedded 9px-radius primary button.",
+      "html": "<div class=\"ds-search\"><input placeholder=\"搜索书名、作者或 ISBN…\" /><kbd>/</kbd><button>搜索</button></div>",
+      "css": ".ds-search{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 16px;border-radius:15px;background:#13161e;border:1px solid rgba(255,255,255,.17);}.ds-search input{flex:1;border:0;background:transparent;color:#edf1f7;font-size:15.5px;outline:none;}.ds-search kbd{font-size:11px;padding:1px 6px;border-radius:5px;background:#1c212d;color:#8f9cb2;border:1px solid rgba(255,255,255,.09);}.ds-search button{height:40px;padding:0 22px;border-radius:9px;border:0;background:#4f46e5;color:#fff;font-weight:600;}"
+    },
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "WCAG AA Indigo primary CTA (6.29:1 rest, 8.29:1 hover) used once per action group.",
+      "html": "<button class=\"ds-btn-primary\">下载到本机</button>",
+      "css": ".ds-btn-primary{background:#4f46e5;color:#fff;border:0;border-radius:9px;padding:8px 15px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s ease;}.ds-btn-primary:hover{background:#4338ca;}"
+    },
+    {
+      "name": "Topbar Status-Settings Trigger",
+      "kind": "nav",
+      "refersTo": "topbar-button",
+      "description": "Unified 32px topbar control combining live pool telemetry with 3-tab drawer access.",
+      "html": "<button class=\"ds-tb\"><span class=\"dot\"></span>11 在线 · 余量 149<span class=\"sep\"></span>设置</button>",
+      "css": ".ds-tb{height:32px;padding:0 11px;border-radius:9px;border:1px solid rgba(255,255,255,.09);background:#1c212d;color:#edf1f7;font-size:12.5px;display:inline-flex;align-items:center;gap:7px;}.ds-tb .dot{width:7px;height:7px;border-radius:50%;background:#34d399;}.ds-tb .sep{width:1px;height:13px;background:rgba(255,255,255,.17);}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Reading Instrument",
+    "overview": "A search-first personal reading and book-acquisition workstation in cool Nordic Slate dark and Alabaster light, anchored by a single WCAG AA Indigo accent, tonal layering with zero resting shadows, and a 3-tab slide-over admin drawer.",
+    "keyCharacteristics": [
+      "Search owns the entire primary canvas; management lives in one 3-tab slide-over drawer",
+      "Cool Nordic Slate & Alabaster tonal hierarchy with WCAG AA Indigo contrast",
+      "Pure tonal layering on resting surfaces; shadows reserved for overlays and search bar",
+      "Zero-build native HTML/CSS/ES Modules with uniform monochrome SVGs responsive down to 390px"
+    ],
+    "rules": [
+      { "name": "The One Voice Rule", "body": "Indigo is reserved strictly for active selections, focus states, and the single primary action per cluster.", "section": "colors" },
+      { "name": "The Zero-Yellow Rule", "body": "Never use yellow, gold, or amber across accents, warning pills, or badges.", "section": "colors" },
+      { "name": "The Tonal-First Rule", "body": "Separate resting surfaces via tonal stepping and 1px hairlines; reserve elevation shadows strictly for overlays and the command search bar.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do align all topbar interactive controls to uniform 32px desktop height (38px mobile) and 9px radius.",
+      "Do enforce 2-step inline confirmation on every destructive delete action.",
+      "Do apply min-width: 0 and overflow: hidden on flex/grid cards for 390px mobile safety.",
+      "Do use tabular-nums on all quotas, pool counts, and console timestamps."
+    ],
+    "donts": [
+      "Don't introduce yellow, gold, or amber accents anywhere in the interface.",
+      "Don't use eyebrows above headings, decorative icon tiles, emoji chrome, or thick border-left stripes.",
+      "Don't wrap the primary search input inside an outer bordered card or restore secondary ingest buttons onto book cards.",
+      "Don't restore multi-page top nav tabs, portal links, or docked sidebars on the search page."
+    ]
+  }
+}
