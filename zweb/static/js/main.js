@@ -86,10 +86,7 @@ function bootstrap() {
 
   const host = location.hostname || "127.0.0.1";
   const portalUrl = location.protocol + "//" + host + ":8888/";
-  const cwaUrl = location.protocol + "//" + host + ":8083/";
   if ($("#portalLink")) $("#portalLink").href = portalUrl;
-  if ($("#cwaLink")) $("#cwaLink").href = cwaUrl;
-  if ($("#cwaRailLink")) $("#cwaRailLink").href = cwaUrl;
 
   document.querySelectorAll(".nav-item[data-view], .mob-tab[data-view]").forEach((btn) => {
     btn.onclick = () => switchView(btn.getAttribute("data-view"));
