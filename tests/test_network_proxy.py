@@ -59,14 +59,18 @@ def test_probe_classification(status, headers, body, expected):
 
 
 def test_probe_refuses_internal_targets_and_reports_fake_ip():
-    fetch = Mock()
+    fetch = Mock(return_value=(200, {"Content-Type": "application/json"}, b'{"success":1,"domains":["a.example"]}', ""))
     resolver = Mock(return_value=["198.18.0.5"])
     probe = ProbeService(resolver=resolver, fetch=fetch)
     assert asyncio.run(probe.probe_domain("127.0.0.1"))["verdict"] == "blocked"
+    assert asyncio.run(probe.probe_domain("127.0.0.1", allow_fake_ip=True))["verdict"] == "blocked"
     resolver.assert_not_called()
     result = asyncio.run(probe.probe_domain("books.example"))
     assert result["fakeIp"] is True and result["ok"] is False
     fetch.assert_not_called()
+    tun_result = asyncio.run(probe.probe_domain("books.example", allow_fake_ip=True))
+    assert tun_result["fakeIp"] is True and tun_result["ok"] is True and tun_result["verdict"] == "eapi"
+    assert fetch.call_count == 2
 
 
 def test_proxies_store_redact_and_reject_unsupported_schemes(app_client):

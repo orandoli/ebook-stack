@@ -142,6 +142,7 @@ class SyncService:
     def get_policy(self) -> dict[str, Any]:
         defaults = {
             "minTarget": max(0, int(getattr(self._settings, "pool_target_size", 10) or 0)),
+            "standbyTarget": max(0, int(getattr(self._settings, "pool_standby_size", 5) or 0)),
             "defaultAddCount": 3,
             "maxPoolSize": 30,
             "autoReplenish": bool(getattr(self._settings, "pool_auto_replenish", True)),
@@ -156,6 +157,8 @@ class SyncService:
             out = dict(defaults)
             if "minTarget" in saved:
                 out["minTarget"] = max(0, min(int(saved["minTarget"]), 30))
+            if "standbyTarget" in saved:
+                out["standbyTarget"] = max(0, min(int(saved["standbyTarget"]), 20))
             if "defaultAddCount" in saved:
                 out["defaultAddCount"] = max(1, min(int(saved["defaultAddCount"]), 15))
             if "maxPoolSize" in saved:
@@ -173,6 +176,8 @@ class SyncService:
         cur = self.get_policy()
         if "minTarget" in updates and updates["minTarget"] is not None:
             cur["minTarget"] = max(0, min(int(updates["minTarget"]), 30))
+        if "standbyTarget" in updates and updates["standbyTarget"] is not None:
+            cur["standbyTarget"] = max(0, min(int(updates["standbyTarget"]), 20))
         if "defaultAddCount" in updates and updates["defaultAddCount"] is not None:
             cur["defaultAddCount"] = max(1, min(int(updates["defaultAddCount"]), 15))
         if "maxPoolSize" in updates and updates["maxPoolSize"] is not None:
@@ -186,8 +191,8 @@ class SyncService:
         self._kv.set("pool_policy", cur)
         self._event_log.info(
             "policy",
-            f"已更新池策略：保底 {cur['minTarget']} 个 · 每次扩充 +{cur['defaultAddCount']} · "
-            f"自动补齐={'开' if cur['autoReplenish'] else '关'} · 巡检间隔 {cur['watchdogSec']}s",
+            f"已更新池策略：活跃保底 {cur['minTarget']} · 热备保底 {cur['standbyTarget']} · "
+            f"每次扩充 +{cur['defaultAddCount']} · 自动补齐={'开' if cur['autoReplenish'] else '关'} · 巡检 {cur['watchdogSec']}s",
         )
         return cur
 
@@ -323,20 +328,24 @@ class SyncService:
             "pruned": pruned,
         }
 
-    def _active_count(self) -> int:
+    def _active_count(self, *, tier: str = "active") -> int:
         if self._pool is None:
             return 0
         if hasattr(self._pool, "healthy_count"):
-            return int(self._pool.healthy_count())
+            try:
+                return int(self._pool.healthy_count(tier=tier))
+            except TypeError:
+                return int(self._pool.healthy_count())
         return int(self._pool.status_counts().get("withSession", 0))
 
-    def _next_slot_id(self, host: str, existing_ids: set[str]) -> str:
+    def _next_slot_id(self, host: str, existing_ids: set[str], *, tier: str = "active") -> str:
         del host
+        prefix = "standby-" if tier == "standby" else "slot-"
         for idx in range(1, 200):
-            cand = f"slot-{idx}"
+            cand = f"{prefix}{idx}"
             if cand not in existing_ids:
                 return cand
-        return f"slot-{int(time.time()) % 100000}"
+        return f"{prefix}{int(time.time()) % 100000}"
 
     async def _provision_to_target(
         self,
@@ -344,12 +353,14 @@ class SyncService:
         by_host: dict[str, list[dict[str, str]]],
         *,
         goal: Optional[int] = None,
+        tier: str = "active",
     ) -> tuple[list[str], list[dict[str, Any]]]:
-        """Provision distinct healthy accounts until active pool reaches goal (default policy minTarget)."""
+        """Provision distinct healthy accounts into given tier ('active'|'standby') until tier reaches goal."""
         if self._pool is None:
             return [], []
         policy = self.get_policy()
-        target = max(1, int(goal if goal is not None else (policy["minTarget"] or 3)))
+        default_goal = policy["standbyTarget"] if tier == "standby" else (policy["minTarget"] or 10)
+        target = max(1, int(goal if goal is not None else default_goal))
         fed: list[str] = []
         failed: list[dict[str, Any]] = []
 
@@ -369,7 +380,7 @@ class SyncService:
         if not valid_hosts:
             return fed, failed
 
-        active = self._active_count()
+        active = self._active_count(tier=tier)
         host_idx = 0
         max_attempts = max(len(valid_hosts) * 2, (target - active) * 4 + 2)
         attempts = 0
@@ -382,8 +393,9 @@ class SyncService:
                 if all(not [a for a in by_host.get(h, []) if str(a.get("userId") or "") not in used_uids] for h in valid_hosts):
                     break
                 continue
-            aid = self._next_slot_id(host, existing_ids)
-            self._event_log.info("login", f"正在试登 {aid} ← https://{host}（候选 {len(candidates)} 组）")
+            aid = self._next_slot_id(host, existing_ids, tier=tier)
+            tag_label = "热备槽位" if tier == "standby" else "自动入池"
+            self._event_log.info("login", f"正在预热/试登 {aid} ← https://{host}（候选 {len(candidates)} 组）")
             ok, prof, used_uid, reason = await self._pool.provision_host_account(
                 aid, host, candidates, per_host=self._settings.harvest_per_host,
             )
@@ -391,11 +403,12 @@ class SyncService:
                 existing_ids.add(aid)
                 if used_uid:
                     used_uids.add(str(used_uid))
-                self._pool.add_account(aid, domain="https://" + host, label="自动入池", enabled=True)
+                self._pool.add_account(aid, domain="https://" + host, label=tag_label, enabled=True)
                 rem_txt = ""
                 acct = self._pool.list_accounts(include_disabled=True)
                 for row in acct:
                     if row.get("id") == aid:
+                        row["tier"] = tier
                         row["credSource"] = "harvest"
                         if used_uid:
                             row["credUserId"] = str(used_uid)
@@ -410,9 +423,10 @@ class SyncService:
                         break
                 fed.append(aid)
                 self._pool_revision += 1
-                active = self._active_count()
+                active = self._active_count(tier=tier)
                 uid_tag = f" (uid={str(used_uid)[:4]}***)" if used_uid else ""
-                self._event_log.ok("login", f"入池成功 {aid} ← https://{host}{uid_tag}{rem_txt}（当前 {active}/{target}）")
+                verb = "预热热备成功" if tier == "standby" else "入池成功"
+                self._event_log.ok("login", f"{verb} {aid} ← https://{host}{uid_tag}{rem_txt}（当前 {active}/{target}）")
             else:
                 failed.append({"host": host, "reason": reason})
                 self._event_log.warn("login", f"跳过 https://{host}：{reason}")
@@ -440,9 +454,11 @@ class SyncService:
             }
 
         policy = self.get_policy()
-        clean_mode = "ensure_min" if mode == "ensure_min" else "grow"
+        clean_mode = mode if mode in ("grow", "ensure_min", "warm_standby") else "grow"
+        target_tier = "standby" if clean_mode == "warm_standby" else "active"
         step_add = max(1, min(int(add_count if add_count is not None else policy["defaultAddCount"]), 15))
         min_target = int(policy["minTarget"])
+        standby_target = int(policy["standbyTarget"])
         max_pool = int(policy["maxPoolSize"])
 
         now = time.time()
@@ -460,9 +476,9 @@ class SyncService:
         async def _orchestrate() -> None:
             t0 = time.time()
             try:
-                # 1) Prune dead/0-quota accounts first (replenish_in_flight blocks recursive ensure_min)
+                # 1) Prune dead/0-quota accounts first (skip probe during warm_standby since watchdog just probed)
                 pruned: list[dict[str, Any]] = []
-                if self._active_count() > 0:
+                if clean_mode != "warm_standby" and self._active_count(tier="active") > 0:
                     self._event_log.info("probe", "开始巡检存量账号，自动清理失效或 0 配额槽位…")
                     with suppress(Exception):
                         pr_res = await self._pool.check_pool(prune=True, ignore_grace=False)
@@ -473,12 +489,21 @@ class SyncService:
                             f"已清理失效账号 {item.get('id')}（{item.get('domain', '—')}）：{item.get('reason', '')}",
                         )
 
-                alive_before = self._active_count()
+                alive_before = self._active_count(tier=target_tier)
                 if clean_mode == "grow":
                     goal = min(max_pool, max(min_target, alive_before + step_add))
                     self._event_log.info(
                         "harvest",
                         f"触发一键采集扩容（当前 {alive_before} 个 → 目标 {goal} 个，计划新增 +{max(0, goal - alive_before)} 个）",
+                    )
+                elif clean_mode == "warm_standby":
+                    goal = standby_target
+                    if alive_before >= goal:
+                        self._state.update({"running": False, "lastAt": int(time.time()), "goal": goal})
+                        return
+                    self._event_log.info(
+                        "watchdog",
+                        f"后台预热热备池（当前热备 {alive_before} → 目标 {goal} 个）",
                     )
                 else:
                     goal = min_target
@@ -493,46 +518,70 @@ class SyncService:
 
                 self._state["goal"] = goal
                 if alive_before >= goal:
-                    self._event_log.warn("harvest", f"已达池容量上限 {max_pool} 个，无需继续扩容")
+                    self._event_log.warn("harvest", f"已达容量上限 {goal} 个，无需继续扩容")
                     self._state.update({"running": False, "lastAt": int(time.time()), "goal": goal})
                     return
 
                 fed_all: list[str] = []
                 failed_all: list[dict[str, Any]] = []
 
-                # 2) Fast-path from cached verified domains + unused credentials in SQLite
-                ok_domains = [d for d in self._domains_repo.list() if d.get("ok")]
-                ok_hosts = {_host_from_domain(str(d.get("host") or d.get("domain") or "")) for d in ok_domains}
-                ok_hosts.discard("")
-                if ok_hosts:
-                    by_host: dict[str, list[dict[str, str]]] = {}
-                    total_cached = 0
-                    for host in ok_hosts:
-                        creds = [
-                            {
-                                "host": host,
-                                "userId": str(r.get("userId") or r.get("user_id") or ""),
-                                "userKey": str(r.get("userKey") or r.get("user_key") or ""),
-                            }
-                            for r in self._creds_repo.list(host=host)
-                            if (r.get("userId") or r.get("user_id")) and (r.get("userKey") or r.get("user_key"))
-                        ]
-                        if creds:
-                            by_host[host] = creds
-                            total_cached += len(creds)
-                    if by_host:
-                        self._event_log.info(
-                            "harvest",
-                            f"优先检查本地凭据缓存：命中 {len(by_host)} 个可用域名、{total_cached} 组候选凭据",
-                        )
-                        fed_c, fail_c = await self._provision_to_target(ok_hosts, by_host, goal=goal)
-                        fed_all.extend(fed_c)
-                        failed_all.extend(fail_c)
+                # 1.5) Instant (<10ms) promotion from Warm Standby Pool when filling active pool!
+                if target_tier == "active" and hasattr(self._pool, "promote_standby"):
+                    need_now = max(0, goal - self._active_count(tier="active"))
+                    if need_now > 0:
+                        promoted = self._pool.promote_standby(need_now)
+                        for p_acct in promoted:
+                            fed_all.append(str(p_acct["id"]))
+                            self._pool_revision += 1
+                            rem = p_acct.get("dailyRemaining", p_acct.get("daily_remaining"))
+                            cap = p_acct.get("dailyAllowed", p_acct.get("daily_allowed"))
+                            rem_s = f"（余量 {rem}/{cap}）" if rem is not None and cap is not None else ""
+                            self._event_log.ok(
+                                "login",
+                                f"秒级晋升热备槽位 {p_acct['id']} → 活跃池{rem_s}",
+                            )
+
+                # 2) Fast-path from cached verified domains + healthy active-pool hosts + unused credentials in SQLite
+                if self._active_count(tier=target_tier) < goal:
+                    ok_domains = [d for d in self._domains_repo.list() if d.get("ok")]
+                    ok_hosts = {_host_from_domain(str(d.get("host") or d.get("domain") or "")) for d in ok_domains}
+                    if self._pool is not None:
+                        for acct in self._pool.list_accounts():
+                            rem = acct.get("dailyRemaining", acct.get("daily_remaining"))
+                            if acct.get("enabled", True) and (rem is None or int(rem) > 0):
+                                h = _host_from_domain(str(acct.get("domain") or ""))
+                                if h:
+                                    ok_hosts.add(h)
+                    ok_hosts.discard("")
+                    if ok_hosts:
+                        by_host: dict[str, list[dict[str, str]]] = {}
+                        total_cached = 0
+                        for host in ok_hosts:
+                            creds = [
+                                {
+                                    "host": host,
+                                    "userId": str(r.get("userId") or r.get("user_id") or ""),
+                                    "userKey": str(r.get("userKey") or r.get("user_key") or ""),
+                                }
+                                for r in self._creds_repo.list(host=host)
+                                if (r.get("userId") or r.get("user_id")) and (r.get("userKey") or r.get("user_key"))
+                            ]
+                            if creds:
+                                by_host[host] = creds
+                                total_cached += len(creds)
+                        if by_host:
+                            self._event_log.info(
+                                "harvest",
+                                f"优先检查本地凭据缓存：命中 {len(by_host)} 个可用域名、{total_cached} 组候选凭据",
+                            )
+                            fed_c, fail_c = await self._provision_to_target(ok_hosts, by_host, goal=goal, tier=target_tier)
+                            fed_all.extend(fed_c)
+                            failed_all.extend(fail_c)
 
                 # 3) If still below goal, harvest fresh hop batch + probe EAPI domains + provision
                 res_summary: dict[str, Any] = {}
-                if self._active_count() < goal:
-                    deficit = max(1, goal - self._active_count())
+                if self._active_count(tier=target_tier) < goal:
+                    deficit = max(1, goal - self._active_count(tier=target_tier))
                     req_n = max(self._settings.harvest_count, min(80, deficit * 8))
                     self._event_log.info(
                         "harvest",
@@ -567,7 +616,10 @@ class SyncService:
                             continue
                         seen_h.add(ch)
                         try:
-                            pr = await self._probe.probe_domain("https://" + ch)
+                            try:
+                                pr = await self._probe.probe_domain("https://" + ch, allow_fake_ip=True)
+                            except TypeError:
+                                pr = await self._probe.probe_domain("https://" + ch)
                         except Exception as exc:
                             pr = {"domain": "https://" + ch, "host": ch, "verdict": "unknown", "ok": False, "detail": str(exc)[:120]}
                         checked.append(pr)
@@ -597,18 +649,29 @@ class SyncService:
                     by_host_fresh: dict[str, list[dict[str, str]]] = {}
                     for a in accounts:
                         by_host_fresh.setdefault(a["host"], []).append(a)
-                    fed_f, fail_f = await self._provision_to_target(ok_hosts_fresh, by_host_fresh, goal=goal)
+                    fed_f, fail_f = await self._provision_to_target(ok_hosts_fresh, by_host_fresh, goal=goal, tier=target_tier)
                     fed_all.extend(fed_f)
                     failed_all.extend(fail_f)
                 else:
                     store_info = {"accountsTotal": len(self._creds_repo.list()), "accountsAdded": 0}
 
-                alive_after = self._active_count()
+                alive_after = self._active_count(tier=target_tier)
                 elapsed = round(time.time() - t0, 1)
-                if alive_after >= goal:
+                if clean_mode == "warm_standby" and alive_after >= goal:
+                    self._event_log.ok(
+                        "watchdog",
+                        f"热备池预热完成：当前热备 {alive_after}/{goal} 就绪（耗时 {elapsed}s）",
+                    )
+                elif clean_mode == "warm_standby":
+                    self._cooldown_until = time.time() + float(policy["cooldownSec"])
+                    self._event_log.warn(
+                        "watchdog",
+                        f"热备池预热未满：本次新增 {len(fed_all)} 个，当前热备 {alive_after}/{goal}（耗时 {elapsed}s）",
+                    )
+                elif alive_after >= goal:
                     self._event_log.ok(
                         "harvest",
-                        f"补池完成：本次新增 {len(fed_all)} 个，当前在线 {alive_after} 个（耗时 {elapsed}s）",
+                        f"补池完成：本次新增 {len(fed_all)} 个，当前活跃在线 {alive_after} 个（耗时 {elapsed}s）",
                     )
                 else:
                     self._cooldown_until = time.time() + float(policy["cooldownSec"])
@@ -687,7 +750,8 @@ class SyncService:
     def logs_view(self, after_id: int = 0, limit: int = 120) -> dict[str, Any]:
         logs, last_id = self._event_log.list_after(after_id=after_id, limit=limit)
         policy = self.get_policy()
-        alive = self._active_count()
+        alive = self._active_count(tier="active")
+        standby_ready = self._active_count(tier="standby")
         return {
             "ok": True,
             "running": bool(self._state.get("running")),
@@ -701,6 +765,8 @@ class SyncService:
                 "nextCheckAt": int(self._next_watchdog_at) if self._next_watchdog_at else None,
                 "healthyCount": alive,
                 "minTarget": int(policy["minTarget"]),
+                "standbyReady": standby_ready,
+                "standbyTarget": int(policy["standbyTarget"]),
                 "poolRevision": self._pool_revision,
             },
             "logs": logs,
@@ -955,14 +1021,14 @@ class SyncService:
         else:
             total_quota = 0
 
-        # 2) Ensure alive healthy accounts >= minTarget (default 10)
-        alive = self._active_count()
+        # 2) Ensure alive active accounts >= minTarget (promote from warm standby in <10ms first!)
+        alive = self._active_count(tier="active")
         replenished = False
         if self._state.get("running") and self._task is not None:
             replenished = True
             await self.wait()
             self._pool_revision += 1
-            alive = self._active_count()
+            alive = self._active_count(tier="active")
         elif alive < target:
             reason = "startup-deficit" if first else "watchdog-deficit"
             started = self.request_replenish(reason)
@@ -970,11 +1036,24 @@ class SyncService:
                 replenished = True
                 await self.wait()
                 self._pool_revision += 1
-                alive = self._active_count()
-        elif not changed and (first or self._sweep_count % 10 == 0):
+                alive = self._active_count(tier="active")
+
+        # 3) Silently pre-warm standby pool back to standbyTarget (default 5) when active is healthy
+        standby_target = int(policy.get("standbyTarget") or 0)
+        standby_ready = self._active_count(tier="standby")
+        if (standby_target > 0 and alive >= target and standby_ready < standby_target
+                and not self._state.get("running") and not self._replenish_in_flight
+                and time.time() >= self._cooldown_until):
+            res_sb = self.start_replenish(mode="warm_standby", reason="watchdog-standby")
+            if res_sb.get("started"):
+                await self.wait()
+                self._pool_revision += 1
+                standby_ready = self._active_count(tier="standby")
+        elif not changed and not replenished and (first or self._sweep_count % 10 == 0):
             self._event_log.info(
                 "watchdog",
-                f"实时监督正常：当前存活 {alive}/{target} 个，合计剩余配额 {total_quota} 次（每 {interval}s 巡检）",
+                f"实时监督正常：活跃 {alive}/{target} · 热备 {standby_ready}/{standby_target} · "
+                f"合计剩余配额 {total_quota} 次（每 {interval}s 巡检）",
             )
 
         self._last_watchdog_at = time.time()

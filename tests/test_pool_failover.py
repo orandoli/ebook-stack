@@ -416,7 +416,7 @@ def test_shared_pool_watchdog_prunes_zero_quota_and_keeps_10_alive(settings, fak
         }))
         batch = [
             {"host": "mirror.example", "userId": f"900{i}", "userKey": f"key{i:04d}"}
-            for i in range(1, 20)
+            for i in range(1, 30)
         ]
 
         async def fake_provision(aid, host, accs, per_host=3):
@@ -431,7 +431,7 @@ def test_shared_pool_watchdog_prunes_zero_quota_and_keeps_10_alive(settings, fak
         pool.set_on_pool_deficit(sync.request_replenish)
 
         # Simulate external consumption: slot-1 hits 0/10, slot-2 drops 10->4
-        quota_map = {f"slot-{i}": 10 for i in range(1, 15)}
+        quota_map = {f"slot-{i}": 10 for i in range(1, 20)}
 
         async def fake_run_cli(args, timeout=40, account=None, domain=None):
             aid = account["id"] if isinstance(account, dict) else str(account or "")
@@ -441,25 +441,29 @@ def test_shared_pool_watchdog_prunes_zero_quota_and_keeps_10_alive(settings, fak
         proxy.run_cli = fake_run_cli
 
         async def scenario():
-            # 1) Startup sweep fills pool to 10 healthy accounts
+            # 1) Startup sweep fills active pool to 10 AND pre-warms standby pool to 5!
             res1 = await sync.run_watchdog_sweep(first=True)
             assert res1["alive"] == 10
-            assert pool.healthy_count() == 10
+            assert pool.healthy_count(tier="active") == 10
+            assert pool.healthy_count(tier="standby") == 5
 
             # 2) External users drain slot-1 to 0/10 and slot-2 to 4/10
             quota_map["slot-1"] = 0
             quota_map["slot-2"] = 4
             rev_before = sync.logs_view()["watchdog"]["poolRevision"]
             res2 = await sync.run_watchdog_sweep(first=False)
-            # slot-1 pruned immediately (even within grace_sec) and refilled back to 10!
+            # slot-1 pruned immediately, standby promoted in <10ms, and standby refilled back to 5!
             assert res2["pruned"] == 1
             assert res2["drops"] == 1
             assert res2["replenished"] is True
             assert res2["alive"] == 10
-            assert pool.healthy_count() == 10
+            assert pool.healthy_count(tier="active") == 10
+            assert pool.healthy_count(tier="standby") == 5
             lv = sync.logs_view()
             assert lv["watchdog"]["poolRevision"] > rev_before
+            assert lv["watchdog"]["standbyReady"] == 5
             assert any("外部" in e["message"] for e in lv["logs"])
+            assert any("秒级晋升热备槽位" in e["message"] for e in lv["logs"])
 
         asyncio.run(scenario())
     finally:

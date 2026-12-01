@@ -41,6 +41,7 @@ class Settings:
     harvest_provision: bool
     harvest_per_host: int
     pool_target_size: int = 10
+    pool_standby_size: int = 5
     pool_auto_replenish: bool = True
     pool_replenish_cooldown_sec: int = 90
     pool_watchdog_sec: int = 60
@@ -106,6 +107,7 @@ class Settings:
             harvest_provision=flag("HARVEST_PROVISION", True),
             harvest_per_host=integer("HARVEST_PER_HOST", 3),
             pool_target_size=integer("ZWEB_POOL_TARGET_SIZE", 10, 0),
+            pool_standby_size=integer("ZWEB_POOL_STANDBY_SIZE", 5, 0),
             pool_auto_replenish=flag("ZWEB_POOL_AUTO_REPLENISH", True),
             pool_replenish_cooldown_sec=integer("ZWEB_POOL_REPLENISH_COOLDOWN_SEC", 90, 5),
             pool_watchdog_sec=integer("ZWEB_POOL_WATCHDOG_SEC", 60, 15),

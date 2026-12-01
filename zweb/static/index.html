@@ -50,7 +50,6 @@
       <button type="button" class="status-pill" id="state" title="点击查看账号池">
         <span class="dot"></span><span>检查中…</span>
       </button>
-      <a class="tb-link hide-sm" id="cwaLink" href="http://127.0.0.1:8083/" target="_blank" rel="noopener" title="打开 CWA 书库">书库 ↗</a>
       <a class="tb-link hide-sm" id="portalLink" href="http://127.0.0.1:8888/" target="_self" title="返回书库门户">门户</a>
       <button type="button" class="ghost icon-btn" id="btnTheme" title="切换浅色/暗色主题">浅色</button>
     </div>
@@ -246,6 +245,10 @@
             <label class="field-row">
               <span>自动保底最少账号数</span>
               <input type="number" id="polMinTarget" min="0" max="30" value="10">
+            </label>
+            <label class="field-row">
+              <span>后台热备池预热数</span>
+              <input type="number" id="polStandbyTarget" min="0" max="20" value="5">
             </label>
             <label class="field-row">
               <span>点击一键采集默认新增数</span>

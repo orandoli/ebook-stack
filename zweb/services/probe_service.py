@@ -124,7 +124,7 @@ class ProbeService:
         self._resolver = resolver or _default_resolve
         self._fetch = fetch or _default_http_get
 
-    def probe_domain_sync(self, domain: str) -> dict[str, Any]:
+    def probe_domain_sync(self, domain: str, *, allow_fake_ip: bool = False) -> dict[str, Any]:
         d = (domain or "").strip().rstrip("/")
         if not d:
             return {
@@ -168,18 +168,20 @@ class ProbeService:
         for ip_str in ips:
             ip_obj = ipaddress.ip_address(ip_str)
             if ip_obj in _FAKE_IP_NET:
-                out["checks"].append({"step": "dns", "ok": True, "detail": ip_str})
                 out["fakeIp"] = True
-                msg = "fake-IP（" + ip_str + "）：本机 DNS 被代理软件接管，结果代表代理出口，不是直连"
-                out["checks"].append({"step": "dns", "ok": False, "detail": msg})
-                out.update({
-                    "verdict": "blocked",
-                    "label": "连不上",
-                    "advice": "本机 DNS 返回代理 fake-IP，无法确认直连可达性",
-                    "detail": msg,
-                    "ok": False,
-                })
-                return out
+                if not allow_fake_ip:
+                    out["checks"].append({"step": "dns", "ok": True, "detail": ip_str})
+                    msg = "fake-IP（" + ip_str + "）：本机 DNS 被代理软件接管，结果代表代理出口，不是直连"
+                    out["checks"].append({"step": "dns", "ok": False, "detail": msg})
+                    out.update({
+                        "verdict": "blocked",
+                        "label": "连不上",
+                        "advice": "本机 DNS 返回代理 fake-IP，无法确认直连可达性",
+                        "detail": msg,
+                        "ok": False,
+                    })
+                    return out
+                continue
             if _is_forbidden_ip(ip_obj):
                 msg = "拒绝探测内网/本机地址：" + ip_str
                 out["checks"].append({"step": "dns", "ok": False, "detail": msg})
@@ -236,8 +238,8 @@ class ProbeService:
         out["detail"] = detail
         return out
 
-    async def probe_domain(self, domain: str) -> dict[str, Any]:
-        return await asyncio.to_thread(self.probe_domain_sync, domain)
+    async def probe_domain(self, domain: str, *, allow_fake_ip: bool = False) -> dict[str, Any]:
+        return await asyncio.to_thread(self.probe_domain_sync, domain, allow_fake_ip=allow_fake_ip)
 
     async def probe_pool(self, accounts: list[dict[str, Any]]) -> dict[str, Any]:
         if not accounts:

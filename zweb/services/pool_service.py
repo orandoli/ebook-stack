@@ -86,10 +86,16 @@ class PoolService:
     def set_on_pool_deficit(self, callback: Optional[Any]) -> None:
         self._on_pool_deficit = callback
 
-    def healthy_count(self) -> int:
-        """Count enabled accounts with valid session, no fatal failCount, and daily_remaining > 0 (or unknown)."""
+    @staticmethod
+    def _tier_of(acct: dict[str, Any]) -> str:
+        return "standby" if str(acct.get("tier") or "").strip().lower() == "standby" else "active"
+
+    def healthy_count(self, *, tier: str = "active") -> int:
+        """Count enabled accounts in the given tier ('active'|'standby'|'all') with valid session & quota > 0."""
         cnt = 0
         for a in self._pool.list(enabled=True):
+            if tier != "all" and self._tier_of(a) != tier:
+                continue
             if not self._session_file(a["id"]).is_file():
                 continue
             fails = int(a.get("failCount") or a.get("fail_count") or 0)
@@ -105,12 +111,57 @@ class PoolService:
             cnt += 1
         return cnt
 
+    def promote_standby(self, count: int = 1) -> list[dict[str, Any]]:
+        """Instantly (<10ms) promote up to `count` healthiest warm-standby slots into active pool."""
+        need = max(0, int(count or 0))
+        if need <= 0:
+            return []
+        candidates: list[dict[str, Any]] = []
+        for a in self._pool.list(enabled=True):
+            if self._tier_of(a) != "standby":
+                continue
+            if not self._session_file(a["id"]).is_file():
+                continue
+            fails = int(a.get("failCount") or a.get("fail_count") or 0)
+            if fails > 0:
+                continue
+            rem = a.get("dailyRemaining", a.get("daily_remaining"))
+            if rem is not None:
+                try:
+                    if int(rem) <= 0:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            candidates.append(a)
+
+        if not candidates:
+            return []
+
+        candidates.sort(
+            key=lambda a: (
+                int(a.get("dailyRemaining") if a.get("dailyRemaining") is not None else (a.get("daily_remaining") if a.get("daily_remaining") is not None else 1)),
+                float(a.get("lastCheckedAt") or a.get("last_checked_at") or a.get("addedAt") or 0),
+            ),
+            reverse=True,
+        )
+
+        promoted: list[dict[str, Any]] = []
+        now = time.time()
+        for a in candidates[:need]:
+            a["tier"] = "active"
+            if str(a.get("label") or "") == "热备槽位":
+                a["label"] = "热备晋升"
+            a["promotedAt"] = now
+            self._pool.upsert(a)
+            promoted.append(a)
+        return promoted
+
     def _notify_deficit_if_needed(self, reason: str) -> None:
         cb = self._on_pool_deficit
         target = int(getattr(self._settings, "pool_target_size", 0) or 0)
         if cb is None or target <= 0 or not getattr(self._settings, "pool_auto_replenish", False):
             return
-        if self.healthy_count() < target:
+        if self.healthy_count(tier="active") < target:
             try:
                 cb(reason)
             except Exception:
@@ -131,22 +182,24 @@ class PoolService:
         return str((acct or {}).get("domain") or "").strip()
 
     def status_counts(self) -> dict[str, int]:
-        accts = self._pool.list()
-        enabled = [a for a in accts if a.get("enabled", True)]
+        all_accts = self._pool.list()
+        active = [a for a in all_accts if self._tier_of(a) == "active"]
+        enabled = [a for a in active if a.get("enabled", True)]
         with_session = sum(1 for a in enabled if self._session_file(a["id"]).is_file())
         return {
-            "total": len(accts),
+            "total": len(active),
             "enabled": len(enabled),
             "withSession": with_session,
         }
 
-    def list_accounts(self, *, include_disabled: bool = True) -> list[dict[str, Any]]:
-        if include_disabled:
-            return self._pool.list()
-        return self._pool.list(enabled=True)
+    def list_accounts(self, *, include_disabled: bool = True, tier: str = "all") -> list[dict[str, Any]]:
+        rows = self._pool.list() if include_disabled else self._pool.list(enabled=True)
+        if tier == "all":
+            return rows
+        return [a for a in rows if self._tier_of(a) == tier]
 
     def ordered_accounts(self, prefer: Optional[str] = None) -> list[dict[str, Any]]:
-        accts = self._pool.list(enabled=True)
+        accts = [a for a in self._pool.list(enabled=True) if self._tier_of(a) == "active"]
         if prefer:
             head = [a for a in accts if a["id"] == prefer]
             tail = [a for a in accts if a["id"] != prefer]
@@ -209,13 +262,24 @@ class PoolService:
         }
 
     def list_pool_snapshot(self) -> dict[str, Any]:
-        """Pure read-only snapshot from SQLite + local session.json existence."""
-        accts = self._pool.list()
-        if not accts:
-            return {"accounts": [], "pruned": [], "note": "池是空的，走单账号模式"}
+        """Pure read-only snapshot of active pool + standby count from SQLite."""
+        all_accts = self._pool.list()
+        active = [a for a in all_accts if self._tier_of(a) == "active"]
+        standby_ready = self.healthy_count(tier="standby")
+        standby_total = sum(1 for a in all_accts if self._tier_of(a) == "standby")
+        if not active:
+            return {
+                "accounts": [],
+                "pruned": [],
+                "standbyReady": standby_ready,
+                "standbyTotal": standby_total,
+                "note": "池是空的，走单账号模式",
+            }
         return {
-            "accounts": [self._snapshot_item(a) for a in accts],
+            "accounts": [self._snapshot_item(a) for a in active],
             "pruned": [],
+            "standbyReady": standby_ready,
+            "standbyTotal": standby_total,
         }
 
     def _should_prune(
@@ -236,7 +300,7 @@ class PoolService:
                 lbl0 = str(acct.get("label") or "")
                 cs0 = str(acct.get("credSource") or acct.get("cred_source") or "")
                 if (left0 is not None and self._settings.prune_zero_quota
-                        and (lbl0.startswith("harvest:") or lbl0 == "自动入池" or cs0 in ("harvest", "fallback"))):
+                        and (lbl0.startswith("harvest:") or lbl0 in ("自动入池", "热备槽位", "热备晋升") or cs0 in ("harvest", "fallback"))):
                     try:
                         if int(left0) <= 0:
                             return "今日配额已用尽(0)"
@@ -249,7 +313,7 @@ class PoolService:
         label = str(acct.get("label") or "")
         cred_source = str(acct.get("credSource") or acct.get("cred_source") or "")
         fails = int(acct.get("failCount") or acct.get("fail_count") or 0)
-        is_harvest = label.startswith("harvest:") or label == "自动入池" or cred_source in ("harvest", "fallback")
+        is_harvest = label.startswith("harvest:") or label in ("自动入池", "热备槽位", "热备晋升") or cred_source in ("harvest", "fallback")
 
         if probed is not None:
             if probed.get("ok"):
@@ -458,7 +522,19 @@ class PoolService:
         for p in probes:
             p.pop("authExpired", None)
 
-        return {"accounts": probes, "pruned": pruned}
+        active_probes = [
+            p for p in probes
+            if self._tier_of(self._pool.get(p["id"]) or {}) == "active"
+        ]
+        all_after = self._pool.list()
+        standby_total = sum(1 for a in all_after if self._tier_of(a) == "standby")
+        standby_ready = self.healthy_count(tier="standby")
+        return {
+            "accounts": active_probes,
+            "pruned": pruned,
+            "standbyReady": standby_ready,
+            "standbyTotal": standby_total,
+        }
 
     async def prune_pool(self) -> dict[str, Any]:
         accts = self._pool.list()

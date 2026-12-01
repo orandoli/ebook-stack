@@ -36,6 +36,7 @@ class ReplenishReq(BaseModel):
 
 class PoolPolicyReq(BaseModel):
     minTarget: int | None = None
+    standbyTarget: int | None = None
     defaultAddCount: int | None = None
     maxPoolSize: int | None = None
     autoReplenish: bool | None = None

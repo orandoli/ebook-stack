@@ -11,6 +11,7 @@ let wasRunning = false;
 let lastPoolRevision = null;
 let currentPolicy = {
   minTarget: 10,
+  standbyTarget: 5,
   defaultAddCount: 3,
   maxPoolSize: 30,
   autoReplenish: true,
@@ -116,8 +117,11 @@ export function renderPool(d) {
   }
 
   const prunedList = (d && d.pruned) || [];
+  const sbReady = d && d.standbyReady != null ? Number(d.standbyReady) : null;
+  const sbTarget = currentPolicy.standbyTarget || 0;
   if ($("#poolNote")) {
-    $("#poolNote").textContent = (acc.length ? "(" + acc.length + " 个)" : "(空)") +
+    const sbTxt = (sbReady != null && sbTarget > 0) ? (" · 热备 " + sbReady + "/" + sbTarget + " 就绪") : "";
+    $("#poolNote").textContent = (acc.length ? "(" + acc.length + " 个" + sbTxt + ")" : "(空" + sbTxt + ")") +
       (prunedList.length ? " · 已清理 " + prunedList.length + " 个失效号" : "");
   }
 
@@ -371,6 +375,7 @@ function applyPolicyToUI(pol, overwriteInputs) {
   }
   if (overwriteInputs) {
     if ($("#polMinTarget")) $("#polMinTarget").value = String(currentPolicy.minTarget);
+    if ($("#polStandbyTarget")) $("#polStandbyTarget").value = String(currentPolicy.standbyTarget != null ? currentPolicy.standbyTarget : 5);
     if ($("#polAddCount")) $("#polAddCount").value = String(currentPolicy.defaultAddCount);
     if ($("#polWatchdogSec")) $("#polWatchdogSec").value = String(Math.max(15, Number(currentPolicy.watchdogSec || 60)));
     if ($("#polMaxPool")) $("#polMaxPool").value = String(currentPolicy.maxPoolSize || 30);
@@ -393,6 +398,7 @@ export function loadPoolPolicy() {
 function savePoolPolicy() {
   const payload = {
     minTarget: parseInt($("#polMinTarget").value, 10) || 0,
+    standbyTarget: parseInt($("#polStandbyTarget") ? $("#polStandbyTarget").value : "5", 10) || 0,
     defaultAddCount: parseInt($("#polAddCount").value, 10) || 3,
     watchdogSec: Math.max(15, parseInt($("#polWatchdogSec").value, 10) || 60),
     maxPoolSize: parseInt($("#polMaxPool").value, 10) || 30,
