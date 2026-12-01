@@ -19,8 +19,8 @@
 </head>
 <body>
 <div class="app-shell">
-  <!-- 统一 56px 毛玻璃顶栏（与 :8888 书库门户同源） -->
-  <header class="topbar-v2" aria-label="主导航">
+  <!-- 极简单层顶栏：搜书为主页，账号池与系统设置合成抽屉一键打开 -->
+  <header class="topbar-v2 topbar-single" aria-label="主导航">
     <div class="brand">
       <span class="brand-icon" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -31,24 +31,16 @@
       <span class="brand-title">Z-Library 工作台</span>
     </div>
 
-    <nav class="seg-nav" aria-label="视图切换">
-      <button type="button" class="nav-item active" data-view="search" id="nav-search">
-        <span>搜书下载</span>
-        <span class="nav-badge" id="navJobsBadge">0</span>
-      </button>
-      <button type="button" class="nav-item" data-view="pool" id="nav-pool">
-        <span>账号池</span>
-        <span class="nav-badge" id="navPoolBadge">0</span>
-      </button>
-      <button type="button" class="nav-item" data-view="network" id="nav-network">
-        <span>系统设置</span>
-        <span class="nav-badge" id="navProxyBadge">直连</span>
-      </button>
-    </nav>
-
     <div class="tb-right">
-      <button type="button" class="status-pill" id="state" title="点击查看账号池">
+      <button type="button" class="status-pill" id="state" title="打开账号池与系统设置">
         <span class="dot"></span><span>检查中…</span>
+      </button>
+      <button type="button" class="ghost icon-btn drawer-trigger" id="btnOpenAdmin" title="打开账号池与系统设置">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span>账号池与设置</span>
+        <span class="nav-badge" id="navProxyBadge">直连</span>
       </button>
       <a class="tb-link hide-sm" id="portalLink" href="http://127.0.0.1:8888/" target="_self" title="返回书库门户">门户</a>
       <button type="button" class="ghost icon-btn" id="btnTheme" title="切换浅色/暗色主题">浅色</button>
@@ -71,7 +63,7 @@
       </div>
     </section>
 
-    <!-- 视图 1：搜书下载（Spotlight 首屏 + 去重格式胶囊 + 历史标签） -->
+    <!-- 主视图：搜书下载 -->
     <section id="view-search" class="is-idle" aria-label="搜书下载">
       <section class="card hero-search" aria-label="图书检索">
         <div class="hero-intro">
@@ -125,7 +117,7 @@
                 </svg>
               </div>
               <div>输入书名、作者或 ISBN 即可开始找书</div>
-              <div class="empty-box-sub">按 <kbd>/</kbd> 快速聚焦搜索框，点击上方格式标签可即时筛选</div>
+              <div class="empty-box-sub">按 <kbd>/</kbd> 快速聚焦搜索框，点击右上「账号池与设置」管理池子与代理</div>
             </div>
           </div>
 
@@ -173,109 +165,122 @@
         </aside>
       </div>
     </section>
+  </main>
+</div>
 
-    <!-- 视图 2：账号池 + 紧凑 4 格指标条 + 可折叠实时控制台 -->
-    <section id="view-pool" class="hide" aria-label="账号池管理">
-      <div class="telemetry-strip">
-        <div class="tele-item">
-          <div class="tele-top">
-            <span class="tele-label">活跃池在线</span>
-            <span class="dot ok" aria-hidden="true"></span>
-          </div>
-          <div class="tele-val num" id="kpiOkAcc">0 / 0</div>
-          <div class="tele-sub" id="kpiMinTargetSub">自动保底基线 ≥ 10 个</div>
-        </div>
-        <div class="tele-item tele-standby">
-          <div class="tele-top">
-            <span class="tele-label">后台热备池</span>
-            <span class="dot acc" aria-hidden="true"></span>
-          </div>
-          <div class="tele-val num" id="kpiStandbyAcc">—</div>
-          <div class="tele-sub" id="kpiStandbySub">缺口时 &lt;10ms 秒级晋升</div>
-        </div>
-        <div class="tele-item">
-          <div class="tele-top">
-            <span class="tele-label">今日剩余配额</span>
-          </div>
-          <div class="tele-val num" id="kpiTotalQuota">—</div>
-          <div class="tele-sub">活跃槽位剩余次数合计</div>
-        </div>
-        <div class="tele-item">
-          <div class="tele-top">
-            <span class="tele-label">后台实时监督</span>
-          </div>
-          <div class="tele-val tele-val-sm" id="kpiGuardStatus">实时监督中</div>
-          <div class="tele-sub" id="kpiGuardSub">每 60 秒巡检外部消耗</div>
-        </div>
+<!-- 合并后的「账号池与系统设置」侧滑抽屉页（点击搜书页顶部按钮打开） -->
+<div class="drawer-backdrop hide" id="adminDrawerBackdrop">
+  <div class="drawer-panel" id="adminDrawer" role="dialog" aria-modal="true" aria-label="账号池与系统设置">
+    <div class="drawer-head">
+      <div class="drawer-head-left">
+        <h2>账号池与系统设置</h2>
+        <nav class="drawer-anchors hide-sm" aria-label="快速跳转">
+          <button type="button" class="anchor-chip active" data-jump="secPool">账号池</button>
+          <button type="button" class="anchor-chip" data-jump="policyCard">守护策略</button>
+          <button type="button" class="anchor-chip" data-jump="proxyCard">网络代理</button>
+          <button type="button" class="anchor-chip" data-jump="diagCard">更新与诊断</button>
+        </nav>
       </div>
+      <button type="button" class="ghost btn-sm" id="btnCloseAdmin" aria-label="关闭抽屉">关闭 <kbd>Esc</kbd></button>
+    </div>
 
-      <section class="card" aria-label="账号池列表">
-        <div class="card-head">
-          <h2 class="card-title">活跃账号池 <span class="small" id="poolNote"></span></h2>
-          <div class="bar">
-            <button type="button" class="ghost btn-sm" id="btnCheckPool">巡检刷新</button>
-            <button type="button" class="ghost btn-sm" id="btnOpenImport">+ 手动导入</button>
-            <div class="split-cta">
-              <select id="replenishAddCount" aria-label="每次新增账号数" title="点击一键采集入池时新增的账号数量">
-                <option value="1">+1 个</option>
-                <option value="3" selected>+3 个</option>
-                <option value="5">+5 个</option>
-                <option value="10">+10 个</option>
-              </select>
-              <button type="button" id="btnReplenish">⚡ 一键采集入池</button>
+    <div class="drawer-body" id="adminDrawerBody">
+      <!-- 区域 1：账号池 + 实时控制台 -->
+      <section id="secPool" class="drawer-section" aria-label="账号池管理">
+        <div class="telemetry-strip">
+          <div class="tele-item">
+            <div class="tele-top">
+              <span class="tele-label">活跃池在线</span>
+              <span class="dot ok" aria-hidden="true"></span>
+            </div>
+            <div class="tele-val num" id="kpiOkAcc">0 / 0</div>
+            <div class="tele-sub" id="kpiMinTargetSub">自动保底基线 ≥ 10 个</div>
+          </div>
+          <div class="tele-item tele-standby">
+            <div class="tele-top">
+              <span class="tele-label">后台热备池</span>
+              <span class="dot acc" aria-hidden="true"></span>
+            </div>
+            <div class="tele-val num" id="kpiStandbyAcc">—</div>
+            <div class="tele-sub" id="kpiStandbySub">缺口时 &lt;10ms 秒级晋升</div>
+          </div>
+          <div class="tele-item">
+            <div class="tele-top">
+              <span class="tele-label">今日剩余配额</span>
+            </div>
+            <div class="tele-val num" id="kpiTotalQuota">—</div>
+            <div class="tele-sub">活跃槽位剩余次数合计</div>
+          </div>
+          <div class="tele-item">
+            <div class="tele-top">
+              <span class="tele-label">后台实时监督</span>
+            </div>
+            <div class="tele-val tele-val-sm" id="kpiGuardStatus">实时监督中</div>
+            <div class="tele-sub" id="kpiGuardSub">每 60 秒巡检外部消耗</div>
+          </div>
+        </div>
+
+        <section class="card" aria-label="账号池列表">
+          <div class="card-head">
+            <h3 class="card-title">活跃账号池 <span class="small" id="poolNote"></span></h3>
+            <div class="bar">
+              <button type="button" class="ghost btn-sm" id="btnCheckPool">巡检刷新</button>
+              <button type="button" class="ghost btn-sm" id="btnOpenImport">+ 手动导入</button>
+              <div class="split-cta">
+                <select id="replenishAddCount" aria-label="每次新增账号数" title="点击一键采集入池时新增的账号数量">
+                  <option value="1">+1 个</option>
+                  <option value="3" selected>+3 个</option>
+                  <option value="5">+5 个</option>
+                  <option value="10">+10 个</option>
+                </select>
+                <button type="button" id="btnReplenish">⚡ 一键采集入池</button>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="table-wrap">
-          <table class="mobile-cards pool-table">
-            <thead>
-              <tr><th>槽位</th><th>绑定镜像域名</th><th>今日配额</th><th>状态</th><th class="act">操作</th></tr>
-            </thead>
-            <tbody id="pool">
-              <tr><td colspan="5" class="small">池是空的，点右上「⚡ 一键采集入池」自动填满。</td></tr>
-            </tbody>
-          </table>
-        </div>
+          <div class="table-wrap">
+            <table class="mobile-cards pool-table">
+              <thead>
+                <tr><th>槽位</th><th>绑定镜像域名</th><th>今日配额</th><th>状态</th><th class="act">操作</th></tr>
+              </thead>
+              <tbody id="pool">
+                <tr><td colspan="5" class="small">池是空的，点右上「⚡ 一键采集入池」自动填满。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 可折叠采集与巡检实时控制台 -->
+        <section class="console-box is-collapsed" id="poolConsoleBox" aria-label="采集与巡检实时日志">
+          <div class="console-head">
+            <div class="console-title" id="consoleHeaderToggle" role="button" tabindex="0" aria-expanded="false">
+              <span class="live-dot" id="liveConsoleDot"></span>
+              <span>实时日志</span>
+              <span class="console-meta" id="consoleStatusMeta">空闲</span>
+              <span class="console-preview" id="consolePreview"></span>
+            </div>
+            <div class="bar">
+              <label class="console-chk">
+                <input type="checkbox" id="chkLogErrorsOnly"> 仅异常
+              </label>
+              <button type="button" class="console-btn" id="btnClearLogs">清空</button>
+              <button type="button" class="console-toggle" id="btnToggleConsole">展开</button>
+            </div>
+          </div>
+          <div class="console-body" id="poolLogBody">
+            <div class="log-empty">等待采集或巡检事件… 点击「⚡ 一键采集入池」可实时查看每一步日志输出。</div>
+          </div>
+        </section>
       </section>
 
-      <!-- 可折叠采集与巡检实时控制台（空闲收起为单行，运行时自动展开） -->
-      <section class="console-box is-collapsed" id="poolConsoleBox" aria-label="采集与巡检实时日志">
-        <div class="console-head">
-          <div class="console-title" id="consoleHeaderToggle" role="button" tabindex="0" aria-expanded="false">
-            <span class="live-dot" id="liveConsoleDot"></span>
-            <span>实时日志</span>
-            <span class="console-meta" id="consoleStatusMeta">空闲</span>
-            <span class="console-preview" id="consolePreview"></span>
-          </div>
-          <div class="bar">
-            <label class="console-chk">
-              <input type="checkbox" id="chkLogErrorsOnly"> 仅异常
-            </label>
-            <button type="button" class="console-btn" id="btnClearLogs">清空</button>
-            <button type="button" class="console-toggle" id="btnToggleConsole">展开</button>
-          </div>
-        </div>
-        <div class="console-body" id="poolLogBody">
-          <div class="log-empty">等待采集或巡检事件… 点击「⚡ 一键采集入池」可实时查看每一步日志输出。</div>
-        </div>
-      </section>
-    </section>
+      <!-- 区域 2：系统设置（同页并排紧凑呈现） -->
+      <section class="drawer-section" aria-label="系统设置">
+        <div class="drawer-divider"><span>系统设置</span></div>
 
-    <!-- 视图 3：双栏分组系统设置 -->
-    <section id="view-network" class="hide" aria-label="系统设置">
-      <div class="settings-shell">
-        <nav class="settings-nav" aria-label="设置分组">
-          <button type="button" class="settings-nav-btn active" data-target="policyCard">守护与热备策略</button>
-          <button type="button" class="settings-nav-btn" data-target="proxyCard">网络出口与代理</button>
-          <button type="button" class="settings-nav-btn" data-target="uiUpdateCard">网页更新推送</button>
-          <button type="button" class="settings-nav-btn" data-target="diagCard">域名与系统诊断</button>
-        </nav>
-
-        <div class="settings-main">
+        <div class="drawer-settings-grid">
           <!-- 账号池保底与热备策略 -->
           <section class="card" id="policyCard" aria-label="账号池自动保底策略">
             <div class="card-head">
-              <h2 class="card-title">守护与热备策略</h2>
+              <h3 class="card-title">守护与热备策略</h3>
               <span class="pill ok" id="policyBadge">自动补齐已开启</span>
             </div>
             <div class="policy-form">
@@ -301,10 +306,10 @@
               </label>
               <label class="field-check">
                 <input type="checkbox" id="polAutoReplenish" checked>
-                <span>启用自动保底（账号失效或配额归零后秒级晋升热备并后台补齐）</span>
+                <span>启用自动保底（失效或 0 额度秒级晋升热备并自动补齐）</span>
               </label>
               <div class="bar" style="justify-content:flex-end;margin-top:4px">
-                <button type="button" id="btnSavePolicy">保存策略</button>
+                <button type="button" class="btn-sm" id="btnSavePolicy">保存策略</button>
               </div>
             </div>
           </section>
@@ -312,7 +317,7 @@
           <!-- 代理池与 Clash 出口控制 -->
           <section class="card" id="proxyCard" aria-label="网络出口与代理控制">
             <div class="card-head">
-              <h2 class="card-title">网络出口与代理 <span class="small" id="proxyNote"></span></h2>
+              <h3 class="card-title">网络出口与代理 <span class="small" id="proxyNote"></span></h3>
               <div class="bar">
                 <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer">
                   <input type="checkbox" id="proxyEnabled"> 启用代理
@@ -332,19 +337,19 @@
                 </table>
               </div>
               <div class="bar" style="margin-top:10px">
-                <input type="text" id="proxyUrl" placeholder="http://host.docker.internal:7897" style="flex:1 1 200px">
-                <input type="text" id="proxyLabel" placeholder="备注（可选）" style="flex:0 1 120px">
+                <input type="text" id="proxyUrl" placeholder="http://host.docker.internal:7897" style="flex:1 1 180px">
+                <input type="text" id="proxyLabel" placeholder="备注" style="flex:0 1 100px">
                 <button type="button" class="ghost btn-sm" id="btnAddProxy">添加</button>
               </div>
             </div>
 
             <div id="clashPane" style="display:none">
               <div class="bar" style="margin:0 0 8px">
-                <input type="text" id="clashApi" placeholder="Controller API，如 http://host.docker.internal:9097" style="flex:1 1 200px">
-                <input type="password" id="clashSecret" placeholder="Secret（留空不改）" style="flex:0 1 150px">
+                <input type="text" id="clashApi" placeholder="Controller API，如 http://host.docker.internal:9097" style="flex:1 1 180px">
+                <input type="password" id="clashSecret" placeholder="Secret（留空不改）" style="flex:0 1 140px">
               </div>
               <div class="bar" style="margin:0 0 8px">
-                <input type="text" id="clashProxyUrl" placeholder="代理出口 http://host.docker.internal:7897" style="flex:1 1 200px">
+                <input type="text" id="clashProxyUrl" placeholder="代理出口 http://host.docker.internal:7897" style="flex:1 1 180px">
                 <button type="button" class="ghost btn-sm" id="btnClashGroups">读取分组</button>
                 <select id="clashGroup" aria-label="策略组"><option value="">（未选择）</option></select>
               </div>
@@ -356,8 +361,10 @@
             </div>
             <pre id="proxyOut" class="hide"></pre>
           </section>
+        </div>
 
-          <!-- 折叠卡片 1：网页更新推送与一键更新 -->
+        <!-- 折叠卡片：网页更新推送 & 域名诊断 -->
+        <div class="drawer-folds">
           <details class="fold-card" id="uiUpdateCard">
             <summary class="fold-summary">
               <div class="fold-left">
@@ -386,11 +393,11 @@
 
               <div id="updPaneGithub" class="upd-pane">
                 <div class="upd-fields">
-                  <label class="upd-field" style="flex:1 1 240px">
+                  <label class="upd-field" style="flex:1 1 220px">
                     <span class="hint">GitHub 仓库（owner/repo 或完整 URL）</span>
                     <input type="text" id="updGithubRepo" placeholder="例如 owner/ebook-stack">
                   </label>
-                  <label class="upd-field" style="flex:0 1 150px">
+                  <label class="upd-field" style="flex:0 1 140px">
                     <span class="hint">分支</span>
                     <input type="text" id="updGithubBranch" value="main" placeholder="main">
                   </label>
@@ -408,11 +415,11 @@
 
               <div id="updPaneDirect" class="upd-pane hide">
                 <div class="upd-fields">
-                  <label class="upd-field" style="flex:1 1 240px">
+                  <label class="upd-field" style="flex:1 1 220px">
                     <span class="hint">网关界面直链</span>
                     <input type="text" id="updZwebUrl" placeholder="https://example.com/zweb/static/index.html">
                   </label>
-                  <label class="upd-field" style="flex:1 1 240px">
+                  <label class="upd-field" style="flex:1 1 220px">
                     <span class="hint">门户界面直链</span>
                     <input type="text" id="updLandingUrl" placeholder="https://example.com/landing/index.html">
                   </label>
@@ -420,11 +427,11 @@
               </div>
 
               <div class="upd-fields" style="margin-top:10px">
-                <label class="upd-field" style="flex:1 1 220px">
+                <label class="upd-field" style="flex:1 1 200px">
                   <span class="hint">GitHub 镜像前缀（可选）</span>
                   <input type="text" id="updMirror" placeholder="https://ghproxy.net/">
                 </label>
-                <label class="upd-field" style="flex:1 1 200px">
+                <label class="upd-field" style="flex:1 1 180px">
                   <span class="hint">GitHub Token（可选）</span>
                   <input type="password" id="updToken" placeholder="留空不改" autocomplete="new-password">
                 </label>
@@ -444,7 +451,6 @@
             </div>
           </details>
 
-          <!-- 折叠卡片 2：高级网络与镜像诊断 -->
           <details class="fold-card" id="diagCard">
             <summary class="fold-summary">
               <div class="fold-left">
@@ -458,7 +464,7 @@
                 <div>
                   <div class="small" style="margin-bottom:8px"><strong>单域名连通性探测</strong>（检测 EAPI / Cloudflare 盾 / 拦截）</div>
                   <div class="bar">
-                    <input type="text" id="probeDomainInput" placeholder="输入域名，如 https://z-lib.gd" style="flex:1 1 200px">
+                    <input type="text" id="probeDomainInput" placeholder="输入域名，如 https://z-lib.gd" style="flex:1 1 180px">
                     <button type="button" class="btn-sm" id="btnProbeDomain">开始探测</button>
                   </div>
                   <div id="probeOut" class="probe-result hide"></div>
@@ -476,34 +482,12 @@
             </div>
           </details>
         </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- 移动端底部导航栏 -->
-  <nav class="mobile-tabbar" id="mobileTabbar" aria-label="移动视图切换">
-    <button type="button" class="mob-tab active" data-view="search" id="mob-nav-search">
-      <span class="mob-tab-top">
-        <span>搜书</span>
-        <span class="mob-badge" id="mobJobsBadge">0</span>
-      </span>
-    </button>
-    <button type="button" class="mob-tab" data-view="pool" id="mob-nav-pool">
-      <span class="mob-tab-top">
-        <span>账号池</span>
-        <span class="mob-badge" id="mobPoolBadge">0</span>
-      </span>
-    </button>
-    <button type="button" class="mob-tab" data-view="network" id="mob-nav-network">
-      <span class="mob-tab-top">
-        <span>设置</span>
-        <span class="mob-badge" id="mobProxyBadge">直连</span>
-      </span>
-    </button>
-  </nav>
+      </section>
+    </div>
+  </div>
 </div>
 
-<!-- 居中单弹窗：手动导入账号 / Cookie 登录 -->
+<!-- 居中单弹窗：手动导入账号 / Cookie 登录（层级高于侧滑抽屉） -->
 <div class="modal-backdrop hide" id="loginBackdrop">
   <div class="modal-box" id="loginBox" role="dialog" aria-modal="true" aria-label="手动导入账号与登录">
     <div class="modal-head">

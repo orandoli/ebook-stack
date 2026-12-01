@@ -1,4 +1,4 @@
-import { $, api, appState, esc, showToast } from "./api.js";
+import { $, api, appState, showToast } from "./api.js";
 import { initSearchDl, pollJobs } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
@@ -11,23 +11,48 @@ function applyTheme(t) {
   const btn = $("#btnTheme");
   if (btn) {
     btn.textContent = next === "light" ? "暗色" : "浅色";
-    btn.title = next === "light" ? "切换到石墨暗色主题" : "切换到纯净浅色主题";
+    btn.title = next === "light" ? "切换到墨韵暗色主题" : "切换到宣纸浅色主题";
   }
 }
 
-export function switchView(name) {
-  const target = (name === "pool" || name === "network") ? name : "search";
-  ["search", "pool", "network"].forEach((v) => {
-    const sec = $("#view-" + v);
-    const nav = $("#nav-" + v);
-    const mob = $("#mob-nav-" + v);
-    if (sec) sec.classList.toggle("hide", v !== target);
-    if (nav) nav.classList.toggle("active", v === target);
-    if (mob) mob.classList.toggle("active", v === target);
+export function openAdminDrawer(jumpId) {
+  const bd = $("#adminDrawerBackdrop");
+  if (!bd) return;
+  bd.classList.remove("hide");
+  document.body.style.overflow = "hidden";
+  loadPool();
+  loadPoolPolicy();
+  loadProxies();
+  pollPoolLogs(true);
+  if (jumpId) {
+    setTimeout(() => jumpInDrawer(jumpId), 40);
+  }
+}
+
+export function closeAdminDrawer() {
+  const bd = $("#adminDrawerBackdrop");
+  if (!bd) return;
+  bd.classList.add("hide");
+  document.body.style.overflow = "";
+}
+
+function jumpInDrawer(targetId) {
+  const target = document.getElementById(targetId);
+  if (!target) return;
+  if (target.tagName === "DETAILS") target.open = true;
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelectorAll(".anchor-chip").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-jump") === targetId);
   });
-  if (target === "pool") {
-    loadPool();
-    pollPoolLogs(true);
+}
+
+export function switchView(name) {
+  if (name === "pool") {
+    openAdminDrawer("secPool");
+  } else if (name === "network") {
+    openAdminDrawer("policyCard");
+  } else {
+    closeAdminDrawer();
   }
 }
 
@@ -35,7 +60,6 @@ export function refreshStatus() {
   return api("/api/status").then((s) => {
     if (!s) return;
     appState.lastStatus = s;
-    if ($("#dl")) $("#dl").textContent = s.downloadDir;
     const stEl = $("#state");
     if (stEl) {
       if (s.pool && s.pool.total > 0) {
@@ -88,37 +112,39 @@ function bootstrap() {
   const portalUrl = location.protocol + "//" + host + ":8888/";
   if ($("#portalLink")) $("#portalLink").href = portalUrl;
 
-  document.querySelectorAll(".nav-item[data-view], .mob-tab[data-view]").forEach((btn) => {
-    btn.onclick = () => switchView(btn.getAttribute("data-view"));
-  });
-  if ($("#state")) {
-    $("#state").onclick = () => switchView("pool");
-  }
-
-  document.querySelectorAll(".settings-nav-btn[data-target]").forEach((btn) => {
-    btn.onclick = () => {
-      document.querySelectorAll(".settings-nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
-      const target = document.getElementById(btn.getAttribute("data-target"));
-      if (target) {
-        if (target.tagName === "DETAILS") target.open = true;
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+  if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("secPool");
+  if ($("#state")) $("#state").onclick = () => openAdminDrawer("secPool");
+  if ($("#btnCloseAdmin")) $("#btnCloseAdmin").onclick = closeAdminDrawer;
+  if ($("#adminDrawerBackdrop")) {
+    $("#adminDrawerBackdrop").onclick = (e) => {
+      if (e.target === $("#adminDrawerBackdrop")) closeAdminDrawer();
     };
+  }
+  document.querySelectorAll(".anchor-chip[data-jump]").forEach((btn) => {
+    btn.onclick = () => jumpInDrawer(btn.getAttribute("data-jump"));
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    // Close inner login modal first if open, otherwise close admin drawer
+    if ($("#loginBackdrop") && !$("#loginBackdrop").classList.contains("hide")) return;
+    if ($("#adminDrawerBackdrop") && !$("#adminDrawerBackdrop").classList.contains("hide")) {
+      closeAdminDrawer();
+    }
   });
 
   initTransferTabs();
   initSearchDl();
   initPool({ refreshStatus });
-  initNetwork({ refreshStatus, switchView });
+  initNetwork({ loadPool, refreshStatus });
   initUiUpdate();
 
   refreshStatus();
   loadPool();
   loadPoolPolicy();
-  pollPoolLogs(true);
   loadProxies();
   pollJobs();
-  setInterval(pollJobs, 4000);
+  pollPoolLogs(false);
+  setInterval(pollJobs, 2500);
 }
 
 bootstrap();
