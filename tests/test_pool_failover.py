@@ -347,10 +347,12 @@ def test_v2_pool_grow_policy_and_live_logs(settings, fake_cli):
     app.state.pool.provision_host_account = fake_provision
 
     with TestClient(app) as client:
-        # 1) Policy GET / POST persists dynamically
+        # 1) Policy GET / POST persists dynamically (default minTarget=10, watchdogSec=60)
         pol0 = client.get("/api/pool/policy").json()["policy"]
-        assert pol0["minTarget"] == 3
+        assert pol0["minTarget"] == 10
+        assert pol0["watchdogSec"] == 60
         pol1 = client.post("/api/pool/policy", json={"minTarget": 3, "defaultAddCount": 3, "watchdogSec": 180}).json()["policy"]
+        assert pol1["minTarget"] == 3
         assert pol1["watchdogSec"] == 180
 
         # 2) First grow: 0 -> 3 (slot-1..slot-3)
@@ -383,3 +385,82 @@ def test_v2_pool_grow_policy_and_live_logs(settings, fake_cli):
         # 4) Clear logs works cleanly
         assert client.post("/api/pool/logs/clear").json()["ok"] is True
         assert client.get("/api/pool/logs").json()["logs"] == []
+
+
+def test_shared_pool_watchdog_prunes_zero_quota_and_keeps_10_alive(settings, fake_cli):
+    from dataclasses import replace
+    from unittest.mock import AsyncMock, Mock
+    from zweb.db.connection import Database
+    from zweb.db.schema import initialize_schema
+    from zweb.services.pool_service import PoolService
+    from zweb.services.proxy_service import ProxyService
+    from zweb.services.sync_service import SyncService
+
+    cfg = replace(
+        settings,
+        pool_target_size=10,
+        pool_auto_replenish=True,
+        pool_watchdog_sec=60,
+        prune_grace_sec=300,
+    )
+    db = Database(cfg.db_file)
+    initialize_schema(db)
+    try:
+        proxy = ProxyService(cfg, db, fake_cli)
+        pool = PoolService(cfg, db, proxy)
+        probe = Mock(probe_domain=AsyncMock(return_value={
+            "domain": "https://mirror.example",
+            "host": "mirror.example",
+            "ok": True,
+            "verdict": "eapi",
+        }))
+        batch = [
+            {"host": "mirror.example", "userId": f"900{i}", "userKey": f"key{i:04d}"}
+            for i in range(1, 20)
+        ]
+
+        async def fake_provision(aid, host, accs, per_host=3):
+            chosen = accs[0]
+            sess = pool.account_home(aid) / ".config" / "zlib" / "session.json"
+            sess.parent.mkdir(parents=True, exist_ok=True)
+            sess.write_text("{}", encoding="utf-8")
+            return True, {"daily_remaining": 10, "daily_allowed": 10}, chosen["userId"], ""
+
+        pool.provision_host_account = fake_provision
+        sync = SyncService(cfg, db, probe, pool=pool, proxy=proxy, fetcher=lambda n, w: list(batch))
+        pool.set_on_pool_deficit(sync.request_replenish)
+
+        # Simulate external consumption: slot-1 hits 0/10, slot-2 drops 10->4
+        quota_map = {f"slot-{i}": 10 for i in range(1, 15)}
+
+        async def fake_run_cli(args, timeout=40, account=None, domain=None):
+            aid = account["id"] if isinstance(account, dict) else str(account or "")
+            left = quota_map.get(aid, 10)
+            return 0, json.dumps({"daily_remaining": left, "daily_allowed": 10}), ""
+
+        proxy.run_cli = fake_run_cli
+
+        async def scenario():
+            # 1) Startup sweep fills pool to 10 healthy accounts
+            res1 = await sync.run_watchdog_sweep(first=True)
+            assert res1["alive"] == 10
+            assert pool.healthy_count() == 10
+
+            # 2) External users drain slot-1 to 0/10 and slot-2 to 4/10
+            quota_map["slot-1"] = 0
+            quota_map["slot-2"] = 4
+            rev_before = sync.logs_view()["watchdog"]["poolRevision"]
+            res2 = await sync.run_watchdog_sweep(first=False)
+            # slot-1 pruned immediately (even within grace_sec) and refilled back to 10!
+            assert res2["pruned"] == 1
+            assert res2["drops"] == 1
+            assert res2["replenished"] is True
+            assert res2["alive"] == 10
+            assert pool.healthy_count() == 10
+            lv = sync.logs_view()
+            assert lv["watchdog"]["poolRevision"] > rev_before
+            assert any("外部" in e["message"] for e in lv["logs"])
+
+        asyncio.run(scenario())
+    finally:
+        db.close()

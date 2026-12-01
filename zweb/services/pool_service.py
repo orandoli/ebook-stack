@@ -33,6 +33,10 @@ _AUTH_DEAD_RE = re.compile(
     r"invalid token|login required",
     re.I,
 )
+_QUOTA_DEAD_RE = re.compile(
+    r"quota|daily limit|limit reached|downloads?\s*limit|0\s*remaining",
+    re.I,
+)
 
 
 def safe_account_id(aid: str) -> str:
@@ -82,12 +86,31 @@ class PoolService:
     def set_on_pool_deficit(self, callback: Optional[Any]) -> None:
         self._on_pool_deficit = callback
 
+    def healthy_count(self) -> int:
+        """Count enabled accounts with valid session, no fatal failCount, and daily_remaining > 0 (or unknown)."""
+        cnt = 0
+        for a in self._pool.list(enabled=True):
+            if not self._session_file(a["id"]).is_file():
+                continue
+            fails = int(a.get("failCount") or a.get("fail_count") or 0)
+            if fails > 0:
+                continue
+            rem = a.get("dailyRemaining", a.get("daily_remaining"))
+            if rem is not None:
+                try:
+                    if int(rem) <= 0:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            cnt += 1
+        return cnt
+
     def _notify_deficit_if_needed(self, reason: str) -> None:
         cb = self._on_pool_deficit
         target = int(getattr(self._settings, "pool_target_size", 0) or 0)
         if cb is None or target <= 0 or not getattr(self._settings, "pool_auto_replenish", False):
             return
-        if self.status_counts()["withSession"] < target:
+        if self.healthy_count() < target:
             try:
                 cb(reason)
             except Exception:
@@ -206,13 +229,27 @@ class PoolService:
             return ""
 
         if not ignore_grace:
+            # 0-quota auto accounts must be pruned immediately without waiting for grace period
+            if probed is not None and probed.get("ok"):
+                prof0 = probed.get("profile") or {}
+                left0 = prof0.get("daily_remaining")
+                lbl0 = str(acct.get("label") or "")
+                cs0 = str(acct.get("credSource") or acct.get("cred_source") or "")
+                if (left0 is not None and self._settings.prune_zero_quota
+                        and (lbl0.startswith("harvest:") or lbl0 == "自动入池" or cs0 in ("harvest", "fallback"))):
+                    try:
+                        if int(left0) <= 0:
+                            return "今日配额已用尽(0)"
+                    except (TypeError, ValueError):
+                        pass
             added = float(acct.get("addedAt") or acct.get("added_at") or 0)
             if added and (time.time() - added) < self._settings.prune_grace_sec:
                 return ""
 
         label = str(acct.get("label") or "")
+        cred_source = str(acct.get("credSource") or acct.get("cred_source") or "")
         fails = int(acct.get("failCount") or acct.get("fail_count") or 0)
-        is_harvest = label.startswith("harvest:")
+        is_harvest = label.startswith("harvest:") or label == "自动入池" or cred_source in ("harvest", "fallback")
 
         if probed is not None:
             if probed.get("ok"):
@@ -236,6 +273,8 @@ class PoolService:
             return ""
 
         err = str(acct.get("lastError") or acct.get("last_error") or "")
+        if self._settings.prune_zero_quota and _QUOTA_DEAD_RE.search(err):
+            return "今日配额已用尽(0)"
         if (acct.get("lastOk") or acct.get("last_ok_at")) and _AUTH_DEAD_RE.search(err):
             return "会话已失效"
         if fails >= self._settings.prune_max_fails:

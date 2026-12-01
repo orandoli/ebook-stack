@@ -133,14 +133,19 @@ class SyncService:
         self._cooldown_until: float = 0.0
         self._last_replenish_reason: str = ""
         self._replenish_in_flight: bool = False
+        self._last_seen_quota: dict[str, int] = {}
+        self._pool_revision: int = 1
+        self._last_watchdog_at: float = 0.0
+        self._next_watchdog_at: float = 0.0
+        self._sweep_count: int = 0
 
     def get_policy(self) -> dict[str, Any]:
         defaults = {
-            "minTarget": max(0, int(getattr(self._settings, "pool_target_size", 3) or 0)),
+            "minTarget": max(0, int(getattr(self._settings, "pool_target_size", 10) or 0)),
             "defaultAddCount": 3,
             "maxPoolSize": 30,
             "autoReplenish": bool(getattr(self._settings, "pool_auto_replenish", True)),
-            "watchdogSec": max(15, int(getattr(self._settings, "pool_watchdog_sec", 300) or 300)),
+            "watchdogSec": max(15, int(getattr(self._settings, "pool_watchdog_sec", 60) or 60)),
             "cooldownSec": max(5, int(getattr(self._settings, "pool_replenish_cooldown_sec", 90) or 90)),
         }
         try:
@@ -321,6 +326,8 @@ class SyncService:
     def _active_count(self) -> int:
         if self._pool is None:
             return 0
+        if hasattr(self._pool, "healthy_count"):
+            return int(self._pool.healthy_count())
         return int(self._pool.status_counts().get("withSession", 0))
 
     def _next_slot_id(self, host: str, existing_ids: set[str]) -> str:
@@ -402,6 +409,7 @@ class SyncService:
                         self._pool_repo.upsert(row)
                         break
                 fed.append(aid)
+                self._pool_revision += 1
                 active = self._active_count()
                 uid_tag = f" (uid={str(used_uid)[:4]}***)" if used_uid else ""
                 self._event_log.ok("login", f"入池成功 {aid} ← https://{host}{uid_tag}{rem_txt}（当前 {active}/{target}）")
@@ -679,12 +687,22 @@ class SyncService:
     def logs_view(self, after_id: int = 0, limit: int = 120) -> dict[str, Any]:
         logs, last_id = self._event_log.list_after(after_id=after_id, limit=limit)
         policy = self.get_policy()
+        alive = self._active_count()
         return {
             "ok": True,
             "running": bool(self._state.get("running")),
             "goal": self._state.get("goal", policy["minTarget"]),
-            "alive": self._active_count(),
+            "alive": alive,
             "policy": policy,
+            "watchdog": {
+                "enabled": bool(policy["autoReplenish"]) and int(policy["minTarget"]) > 0,
+                "intervalSec": int(policy["watchdogSec"]),
+                "lastCheckAt": int(self._last_watchdog_at) if self._last_watchdog_at else None,
+                "nextCheckAt": int(self._next_watchdog_at) if self._next_watchdog_at else None,
+                "healthyCount": alive,
+                "minTarget": int(policy["minTarget"]),
+                "poolRevision": self._pool_revision,
+            },
             "logs": logs,
             "lastId": last_id,
         }
@@ -869,32 +887,128 @@ class SyncService:
         self._periodic_task = asyncio.create_task(self.periodic(), name="zweb-harvest-periodic")
         return self._periodic_task
 
+    async def run_watchdog_sweep(self, *, first: bool = False) -> dict[str, Any]:
+        """Run one shared-pool supervision sweep: detect external quota drops, prune 0-quota/dead, refill to minTarget."""
+        policy = self.get_policy()
+        target = int(policy["minTarget"])
+        interval = max(15, int(policy["watchdogSec"]))
+        self._last_watchdog_at = time.time()
+        self._next_watchdog_at = self._last_watchdog_at + interval
+
+        if not policy["autoReplenish"] or target <= 0 or self._pool is None:
+            return {"skipped": True}
+        if self._state.get("running") or self._replenish_in_flight:
+            return {"skipped": True, "busy": True}
+
+        self._sweep_count += 1
+        changed = False
+        pruned: list[dict[str, Any]] = []
+        drops: list[str] = []
+
+        # 1) Probe existing accounts to detect external shared-pool quota consumption
+        accts_before = self._pool.list_accounts(include_disabled=True)
+        if accts_before:
+            for a in accts_before:
+                aid = str(a.get("id") or "")
+                rem = a.get("dailyRemaining", a.get("daily_remaining"))
+                if aid and rem is not None and aid not in self._last_seen_quota:
+                    with suppress(TypeError, ValueError):
+                        self._last_seen_quota[aid] = int(rem)
+
+            pr_res = await self._pool.check_pool(prune=True, ignore_grace=False, concurrency=4)
+            pruned = pr_res.get("pruned") or []
+            probed_accounts = pr_res.get("accounts") or []
+
+            for item in pruned:
+                aid = str(item.get("id") or "")
+                self._last_seen_quota.pop(aid, None)
+                changed = True
+                self._event_log.warn(
+                    "watchdog",
+                    f"外部消耗/失效剔除 {aid}（{item.get('domain', '—')}）：{item.get('reason', '')}",
+                )
+
+            total_quota = 0
+            for a in probed_accounts:
+                aid = str(a.get("id") or "")
+                prof = a.get("profile") or {}
+                rem = prof.get("daily_remaining")
+                if rem is not None:
+                    with suppress(TypeError, ValueError):
+                        rem_i = int(rem)
+                        total_quota += max(0, rem_i)
+                        prev_i = self._last_seen_quota.get(aid)
+                        if prev_i is not None and rem_i < prev_i:
+                            changed = True
+                            drops.append(f"{aid}: {prev_i}→{rem_i}")
+                        self._last_seen_quota[aid] = rem_i
+
+            if drops:
+                self._event_log.warn(
+                    "watchdog",
+                    f"检测到公用池外部配额消耗：{', '.join(drops[:6])}"
+                    + (f" 等 {len(drops)} 个槽位" if len(drops) > 6 else ""),
+                )
+
+            if changed:
+                self._pool_revision += 1
+        else:
+            total_quota = 0
+
+        # 2) Ensure alive healthy accounts >= minTarget (default 10)
+        alive = self._active_count()
+        replenished = False
+        if self._state.get("running") and self._task is not None:
+            replenished = True
+            await self.wait()
+            self._pool_revision += 1
+            alive = self._active_count()
+        elif alive < target:
+            reason = "startup-deficit" if first else "watchdog-deficit"
+            started = self.request_replenish(reason)
+            if started:
+                replenished = True
+                await self.wait()
+                self._pool_revision += 1
+                alive = self._active_count()
+        elif not changed and (first or self._sweep_count % 10 == 0):
+            self._event_log.info(
+                "watchdog",
+                f"实时监督正常：当前存活 {alive}/{target} 个，合计剩余配额 {total_quota} 次（每 {interval}s 巡检）",
+            )
+
+        self._last_watchdog_at = time.time()
+        self._next_watchdog_at = self._last_watchdog_at + interval
+        return {
+            "skipped": False,
+            "alive": alive,
+            "target": target,
+            "pruned": len(pruned),
+            "drops": len(drops),
+            "replenished": replenished,
+        }
+
     async def pool_watchdog(self) -> None:
-        """Keep pool topped up to dynamic minTarget on startup and periodically probe/refill."""
+        """Continuously supervise shared-pool survival & quota and keep >= minTarget accounts alive."""
         if self._pool is None:
             return
         startup_delay = max(0, int(getattr(self._settings, "pool_watchdog_startup_delay_sec", 5)))
         if startup_delay > 0:
+            self._next_watchdog_at = time.time() + startup_delay
             await asyncio.sleep(startup_delay)
         first = True
         while True:
             policy = self.get_policy()
-            target = int(policy["minTarget"])
             interval = max(15, int(policy["watchdogSec"]))
             try:
-                if policy["autoReplenish"] and target > 0 and not self._state.get("running"):
-                    if not first and self._active_count() > 0:
-                        with suppress(Exception):
-                            await self._pool.check_pool(prune=True, ignore_grace=False)
-                    if self._active_count() < target:
-                        started = self.request_replenish("startup-deficit" if first else "watchdog-deficit")
-                        if started:
-                            await self.wait()
+                await self.run_watchdog_sweep(first=first)
                 first = False
             except asyncio.CancelledError:
                 break
-            except Exception:
+            except Exception as exc:
                 first = False
+                self._event_log.warn("watchdog", f"监督巡检异常：{str(exc)[:160]}")
+            self._next_watchdog_at = time.time() + interval
             await asyncio.sleep(interval)
 
     def start_pool_watchdog(self) -> Optional[asyncio.Task[Any]]:

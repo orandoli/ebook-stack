@@ -31,7 +31,7 @@ def test_network_route_contract_cached_status_and_static_headers(app_client, set
     hs = client.get("/api/harvest-state").json()
     assert hs["runs"] == []
     assert hs["state"]["running"] is False
-    assert hs["state"]["targetSize"] == 3
+    assert hs["state"]["targetSize"] == 10
     assert hs["state"]["autoReplenish"] is True
     assert client.get("/healthz").json() == {"ok": True}
 

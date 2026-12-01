@@ -8,12 +8,13 @@ let logCursor = 0;
 let allLogs = [];
 let logTimer = null;
 let wasRunning = false;
+let lastPoolRevision = null;
 let currentPolicy = {
-  minTarget: 3,
+  minTarget: 10,
   defaultAddCount: 3,
   maxPoolSize: 30,
   autoReplenish: true,
-  watchdogSec: 300,
+  watchdogSec: 60,
 };
 
 function fmtClock(ts) {
@@ -282,11 +283,20 @@ export function pollPoolLogs(forceNow) {
     const running = !!d.running;
     if (d.policy) applyPolicyToUI(d.policy, false);
 
+    const wd = d.watchdog || null;
+    if (wd && wd.poolRevision != null) {
+      if (lastPoolRevision !== null && wd.poolRevision !== lastPoolRevision) {
+        loadPool();
+        hooks.refreshStatus();
+      }
+      lastPoolRevision = wd.poolRevision;
+    }
+
     if ($("#liveConsoleDot")) $("#liveConsoleDot").classList.toggle("running", running);
     if ($("#consoleStatusMeta")) {
       $("#consoleStatusMeta").textContent = running
-        ? ("执行中 · 当前 " + (d.alive || 0) + " → 目标 " + (d.goal || 3))
-        : ("空闲 · 在线 " + (d.alive || 0) + " 个");
+        ? ("执行中 · 当前 " + (d.alive || 0) + " → 目标 " + (d.goal || currentPolicy.minTarget))
+        : ("监督中 · 在线 " + (d.alive || 0) + " / 保底 " + (currentPolicy.minTarget || 10));
     }
     if ($("#btnReplenish")) {
       $("#btnReplenish").disabled = running;
@@ -295,7 +305,17 @@ export function pollPoolLogs(forceNow) {
     if ($("#kpiGuardStatus")) {
       $("#kpiGuardStatus").textContent = running
         ? "正在采集补池…"
-        : (currentPolicy.autoReplenish ? "自动守护中" : "仅手动模式");
+        : (currentPolicy.autoReplenish ? ("实时监督 · 每 " + (currentPolicy.watchdogSec || 60) + "s") : "仅手动模式");
+    }
+    if ($("#kpiGuardSub") && wd) {
+      if (!wd.enabled) {
+        $("#kpiGuardSub").textContent = "自动保底监督已暂停";
+      } else {
+        const lastTxt = wd.lastCheckAt ? ("上次巡检 " + fmtClock(wd.lastCheckAt)) : "等待首次巡检";
+        const remainSec = wd.nextCheckAt ? Math.max(0, Math.round(wd.nextCheckAt - Date.now() / 1000)) : null;
+        const nextTxt = remainSec != null ? (" · 下次 " + remainSec + "s 后") : "";
+        $("#kpiGuardSub").textContent = lastTxt + nextTxt;
+      }
     }
 
     if (wasRunning && !running) {
@@ -352,7 +372,7 @@ function applyPolicyToUI(pol, overwriteInputs) {
   if (overwriteInputs) {
     if ($("#polMinTarget")) $("#polMinTarget").value = String(currentPolicy.minTarget);
     if ($("#polAddCount")) $("#polAddCount").value = String(currentPolicy.defaultAddCount);
-    if ($("#polWatchdogMin")) $("#polWatchdogMin").value = String(Math.max(1, Math.round((currentPolicy.watchdogSec || 300) / 60)));
+    if ($("#polWatchdogSec")) $("#polWatchdogSec").value = String(Math.max(15, Number(currentPolicy.watchdogSec || 60)));
     if ($("#polMaxPool")) $("#polMaxPool").value = String(currentPolicy.maxPoolSize || 30);
     if ($("#polAutoReplenish")) $("#polAutoReplenish").checked = !!currentPolicy.autoReplenish;
     if ($("#replenishAddCount")) {
@@ -374,7 +394,7 @@ function savePoolPolicy() {
   const payload = {
     minTarget: parseInt($("#polMinTarget").value, 10) || 0,
     defaultAddCount: parseInt($("#polAddCount").value, 10) || 3,
-    watchdogSec: Math.max(1, parseInt($("#polWatchdogMin").value, 10) || 5) * 60,
+    watchdogSec: Math.max(15, parseInt($("#polWatchdogSec").value, 10) || 60),
     maxPoolSize: parseInt($("#polMaxPool").value, 10) || 30,
     autoReplenish: !!$("#polAutoReplenish").checked,
   };
