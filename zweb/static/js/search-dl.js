@@ -159,7 +159,7 @@ export function doSearch(pageArg) {
   if ($("#view-search")) $("#view-search").classList.remove("is-idle");
   $("#btnSearch").disabled = true;
   $("#resultsMeta").textContent = "正在检索「" + q + "」（第 " + currentPage + " 页）…";
-  $("#results").innerHTML = '<div class="empty-box">搜索中…</div>';
+  $("#results").innerHTML = '<div class="book-skel"></div><div class="book-skel"></div><div class="book-skel"></div><div class="book-skel"></div>';
   const ext = selectedExt ? [selectedExt] : [];
   api("/api/search", { query: q, ext, page: currentPage, count: 20 }).then((d) => {
     $("#btnSearch").disabled = false;
@@ -214,17 +214,17 @@ export function doSearch(pageArg) {
           '</div>'
         : '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>';
       return '<article class="book-card">' +
-        '<div class="book-left">' +
-          thumbHtml +
+        thumbHtml +
+        '<div class="book-body">' +
           '<div class="book-info">' +
             '<div class="book-title">' + esc(title) + '</div>' +
             '<div class="book-author">' + esc(author) + '</div>' +
             (metaParts.length ? '<div class="book-meta">' + metaParts.map((m) => '<span>' + esc(m) + '</span>').join("") + '</div>' : '') +
           '</div>' +
-        '</div>' +
-        '<div class="book-actions">' +
-          '<button type="button" class="ghost btn-sm" data-i="' + i + '">仅入库</button>' +
-          '<button type="button" class="btn-sm" data-dl-local="' + i + '">⬇ 下载到本机</button>' +
+          '<div class="book-actions">' +
+            '<button type="button" class="btn-sm" data-dl-local="' + i + '">⬇ 下载到本机</button>' +
+            '<button type="button" class="ghost btn-sm" data-i="' + i + '">仅入库</button>' +
+          '</div>' +
         '</div>' +
       '</article>';
     }).join("");
