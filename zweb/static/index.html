@@ -19,11 +19,11 @@
 </head>
 <body>
 <div class="app-shell">
-  <!-- 单层 56px 极简顶栏 -->
+  <!-- 统一 56px 毛玻璃顶栏（与 :8888 书库门户同源） -->
   <header class="topbar-v2" aria-label="主导航">
     <div class="brand">
       <span class="brand-icon" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
         </svg>
@@ -71,35 +71,42 @@
       </div>
     </section>
 
-    <!-- 视图 1：搜书下载 -->
-    <section id="view-search" aria-label="搜书下载">
+    <!-- 视图 1：搜书下载（Spotlight 首屏 + 去重格式胶囊 + 历史标签） -->
+    <section id="view-search" class="is-idle" aria-label="搜书下载">
       <section class="card hero-search" aria-label="图书检索">
+        <div class="hero-intro">
+          <div>
+            <h1>检索电子书</h1>
+            <p>支持书名、作者或 ISBN 精准查找，直下本机或一键投递入库</p>
+          </div>
+        </div>
         <div class="search-bar-row">
-          <input type="text" id="q" placeholder="输入书名 / 作者 / ISBN，按回车搜索…">
-          <select id="ext" aria-label="文件格式">
-            <option value="">全部格式</option>
-            <option value="epub">epub</option>
-            <option value="pdf">pdf</option>
-            <option value="mobi">mobi</option>
-            <option value="azw3">azw3</option>
-            <option value="txt">txt</option>
-          </select>
+          <div class="search-input-wrap">
+            <span class="search-input-ico" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+            </span>
+            <input type="text" id="q" placeholder="输入书名、作者或 ISBN，按回车开始搜索…" autocomplete="off">
+            <kbd class="search-kbd" aria-hidden="true">/</kbd>
+          </div>
           <button type="button" id="btnSearch">搜索</button>
         </div>
         <div class="search-sub-row">
           <div class="chip-row" id="extChips" aria-label="格式快捷筛选">
-            <button type="button" class="chip active" data-ext="">全部</button>
+            <button type="button" class="chip active" data-ext="">全部格式</button>
             <button type="button" class="chip" data-ext="epub">EPUB</button>
             <button type="button" class="chip" data-ext="pdf">PDF</button>
             <button type="button" class="chip" data-ext="mobi">MOBI</button>
             <button type="button" class="chip" data-ext="azw3">AZW3</button>
             <button type="button" class="chip" data-ext="txt">TXT</button>
           </div>
-          <label class="small ingest-toggle">
+          <label class="ingest-toggle">
             <input type="checkbox" id="chkAlsoIngest">
             <span>下载本机时同步自动入库</span>
           </label>
         </div>
+        <div class="recent-row hide" id="recentRow" aria-label="最近搜索"></div>
       </section>
 
       <div class="search-layout">
@@ -110,7 +117,16 @@
           </div>
 
           <div id="results" class="book-list">
-            <div class="empty-box">还没有搜索结果，输入书名、作者或 ISBN 试一下。</div>
+            <div class="empty-box">
+              <div class="empty-box-ico" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+              </div>
+              <div>输入书名、作者或 ISBN 即可开始找书</div>
+              <div class="empty-box-sub">按 <kbd>/</kbd> 快速聚焦搜索框，点击上方格式标签可即时筛选</div>
+            </div>
           </div>
 
           <div class="pager hide" id="searchPager">
@@ -120,7 +136,7 @@
           </div>
         </div>
 
-        <!-- 合并后的统一传输中心 -->
+        <!-- 精简传输中心 -->
         <aside class="search-rail" aria-label="传输中心">
           <section class="card transfer-card">
             <div class="card-head">
@@ -139,7 +155,7 @@
               <div class="table-wrap">
                 <table class="rail-table">
                   <tbody id="jobs">
-                    <tr><td class="small">暂无下载任务</td></tr>
+                    <tr><td class="rail-empty">暂无进行中的下载任务</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -148,42 +164,54 @@
               <div class="table-wrap">
                 <table class="rail-table">
                   <tbody id="files">
-                    <tr><td class="small">暂无可下载文件</td></tr>
+                    <tr><td class="rail-empty">暂无已下载文件</td></tr>
                   </tbody>
                 </table>
               </div>
-            </div>
-            <div class="rail-foot">
-              <span class="hint">投递箱：<code id="dl">/downloads</code></span>
             </div>
           </section>
         </aside>
       </div>
     </section>
 
-    <!-- 视图 2：账号池 + 实时控制台日志（不再单独列采集域名表） -->
+    <!-- 视图 2：账号池 + 紧凑 4 格指标条 + 可折叠实时控制台 -->
     <section id="view-pool" class="hide" aria-label="账号池管理">
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">在线可用账号</div>
-          <div class="kpi-val num" id="kpiOkAcc">0</div>
-          <div class="kpi-sub" id="kpiMinTargetSub">自动保底基线 ≥ 10 个</div>
+      <div class="telemetry-strip">
+        <div class="tele-item">
+          <div class="tele-top">
+            <span class="tele-label">活跃池在线</span>
+            <span class="dot ok" aria-hidden="true"></span>
+          </div>
+          <div class="tele-val num" id="kpiOkAcc">0 / 0</div>
+          <div class="tele-sub" id="kpiMinTargetSub">自动保底基线 ≥ 10 个</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">今日合计剩余配额</div>
-          <div class="kpi-val num" id="kpiTotalQuota">—</div>
-          <div class="kpi-sub">所有可用槽位剩余下载次数之和</div>
+        <div class="tele-item tele-standby">
+          <div class="tele-top">
+            <span class="tele-label">后台热备池</span>
+            <span class="dot acc" aria-hidden="true"></span>
+          </div>
+          <div class="tele-val num" id="kpiStandbyAcc">—</div>
+          <div class="tele-sub" id="kpiStandbySub">缺口时 &lt;10ms 秒级晋升</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">后台实时监督</div>
-          <div class="kpi-val kpi-val-sm" id="kpiGuardStatus">实时监督中</div>
-          <div class="kpi-sub" id="kpiGuardSub">每 60 秒巡检外部消耗，0 额度即清并补满 10 个</div>
+        <div class="tele-item">
+          <div class="tele-top">
+            <span class="tele-label">今日剩余配额</span>
+          </div>
+          <div class="tele-val num" id="kpiTotalQuota">—</div>
+          <div class="tele-sub">活跃槽位剩余次数合计</div>
+        </div>
+        <div class="tele-item">
+          <div class="tele-top">
+            <span class="tele-label">后台实时监督</span>
+          </div>
+          <div class="tele-val tele-val-sm" id="kpiGuardStatus">实时监督中</div>
+          <div class="tele-sub" id="kpiGuardSub">每 60 秒巡检外部消耗</div>
         </div>
       </div>
 
       <section class="card" aria-label="账号池列表">
         <div class="card-head">
-          <h2 class="card-title">账号池 <span class="small" id="poolNote"></span></h2>
+          <h2 class="card-title">活跃账号池 <span class="small" id="poolNote"></span></h2>
           <div class="bar">
             <button type="button" class="ghost btn-sm" id="btnCheckPool">巡检刷新</button>
             <button type="button" class="ghost btn-sm" id="btnOpenImport">+ 手动导入</button>
@@ -199,7 +227,7 @@
           </div>
         </div>
         <div class="table-wrap">
-          <table class="mobile-cards">
+          <table class="mobile-cards pool-table">
             <thead>
               <tr><th>槽位</th><th>绑定镜像域名</th><th>今日配额</th><th>状态</th><th class="act">操作</th></tr>
             </thead>
@@ -210,19 +238,21 @@
         </div>
       </section>
 
-      <!-- 采集与巡检实时控制台日志 -->
-      <section class="console-box" aria-label="采集与巡检实时日志">
+      <!-- 可折叠采集与巡检实时控制台（空闲收起为单行，运行时自动展开） -->
+      <section class="console-box is-collapsed" id="poolConsoleBox" aria-label="采集与巡检实时日志">
         <div class="console-head">
-          <div class="console-title">
+          <div class="console-title" id="consoleHeaderToggle" role="button" tabindex="0" aria-expanded="false">
             <span class="live-dot" id="liveConsoleDot"></span>
-            <span>采集与巡检实时日志 (Live Console)</span>
+            <span>实时日志</span>
             <span class="console-meta" id="consoleStatusMeta">空闲</span>
+            <span class="console-preview" id="consolePreview"></span>
           </div>
           <div class="bar">
             <label class="console-chk">
-              <input type="checkbox" id="chkLogErrorsOnly"> 仅看警告/异常
+              <input type="checkbox" id="chkLogErrorsOnly"> 仅异常
             </label>
             <button type="button" class="console-btn" id="btnClearLogs">清空</button>
+            <button type="button" class="console-toggle" id="btnToggleConsole">展开</button>
           </div>
         </div>
         <div class="console-body" id="poolLogBody">
@@ -231,213 +261,222 @@
       </section>
     </section>
 
-    <!-- 视图 3：系统设置（高频策略与代理置顶，低频更新与诊断折叠） -->
+    <!-- 视图 3：双栏分组系统设置 -->
     <section id="view-network" class="hide" aria-label="系统设置">
-      <div class="settings-grid">
-        <!-- 账号池保底与扩容策略 -->
-        <section class="card" id="policyCard" aria-label="账号池自动保底策略">
-          <div class="card-head">
-            <h2 class="card-title">账号池保底与扩容策略</h2>
-            <span class="pill ok" id="policyBadge">自动补齐已开启</span>
-          </div>
-          <div class="policy-form">
-            <label class="field-row">
-              <span>自动保底最少账号数</span>
-              <input type="number" id="polMinTarget" min="0" max="30" value="10">
-            </label>
-            <label class="field-row">
-              <span>后台热备池预热数</span>
-              <input type="number" id="polStandbyTarget" min="0" max="20" value="5">
-            </label>
-            <label class="field-row">
-              <span>点击一键采集默认新增数</span>
-              <input type="number" id="polAddCount" min="1" max="15" value="3">
-            </label>
-            <label class="field-row">
-              <span>实时监督巡检间隔（秒）</span>
-              <input type="number" id="polWatchdogSec" min="15" max="3600" value="60">
-            </label>
-            <label class="field-row">
-              <span>池最大容量上限</span>
-              <input type="number" id="polMaxPool" min="3" max="50" value="30">
-            </label>
-            <label class="field-check">
-              <input type="checkbox" id="polAutoReplenish" checked>
-              <span>启用自动保底（启动缺口、账号失效或配额归零后立即自动补齐）</span>
-            </label>
-            <div class="bar" style="justify-content:flex-end;margin-top:4px">
-              <button type="button" id="btnSavePolicy">保存策略</button>
-            </div>
-          </div>
-        </section>
+      <div class="settings-shell">
+        <nav class="settings-nav" aria-label="设置分组">
+          <button type="button" class="settings-nav-btn active" data-target="policyCard">守护与热备策略</button>
+          <button type="button" class="settings-nav-btn" data-target="proxyCard">网络出口与代理</button>
+          <button type="button" class="settings-nav-btn" data-target="uiUpdateCard">网页更新推送</button>
+          <button type="button" class="settings-nav-btn" data-target="diagCard">域名与系统诊断</button>
+        </nav>
 
-        <!-- 代理池与 Clash 出口控制 -->
-        <section class="card" id="proxyCard" aria-label="网络出口与代理控制">
-          <div class="card-head">
-            <h2 class="card-title">网络出口与代理 <span class="small" id="proxyNote"></span></h2>
-            <div class="bar">
-              <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="checkbox" id="proxyEnabled"> 启用代理
+        <div class="settings-main">
+          <!-- 账号池保底与热备策略 -->
+          <section class="card" id="policyCard" aria-label="账号池自动保底策略">
+            <div class="card-head">
+              <h2 class="card-title">守护与热备策略</h2>
+              <span class="pill ok" id="policyBadge">自动补齐已开启</span>
+            </div>
+            <div class="policy-form">
+              <label class="field-row">
+                <span>活跃池保底最少账号数</span>
+                <input type="number" id="polMinTarget" min="0" max="30" value="10">
               </label>
-              <select id="proxyMode" aria-label="代理模式">
-                <option value="pool">静态代理池</option>
-                <option value="clash">Clash 自动切节点</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="poolPane">
-            <div class="table-wrap">
-              <table class="mobile-cards">
-                <thead><tr><th>标识</th><th>地址</th><th>状态</th><th class="num">失败</th><th class="act"></th></tr></thead>
-                <tbody id="proxyRows"><tr><td colspan="5" class="small">还没有代理。</td></tr></tbody>
-              </table>
-            </div>
-            <div class="bar" style="margin-top:10px">
-              <input type="text" id="proxyUrl" placeholder="http://host.docker.internal:7897" style="flex:1 1 200px">
-              <input type="text" id="proxyLabel" placeholder="备注（可选）" style="flex:0 1 120px">
-              <button type="button" class="ghost btn-sm" id="btnAddProxy">添加</button>
-            </div>
-          </div>
-
-          <div id="clashPane" style="display:none">
-            <div class="bar" style="margin:0 0 8px">
-              <input type="text" id="clashApi" placeholder="Controller API，如 http://host.docker.internal:9097" style="flex:1 1 200px">
-              <input type="password" id="clashSecret" placeholder="Secret（留空不改）" style="flex:0 1 150px">
-            </div>
-            <div class="bar" style="margin:0 0 8px">
-              <input type="text" id="clashProxyUrl" placeholder="代理出口 http://host.docker.internal:7897" style="flex:1 1 200px">
-              <button type="button" class="ghost btn-sm" id="btnClashGroups">读取分组</button>
-              <select id="clashGroup" aria-label="策略组"><option value="">（未选择）</option></select>
-            </div>
-          </div>
-
-          <div class="bar" style="justify-content:flex-end;margin-top:12px">
-            <button type="button" class="ghost btn-sm" id="btnTestProxy">测速</button>
-            <button type="button" class="btn-sm" id="btnSaveProxy">保存代理设置</button>
-          </div>
-          <pre id="proxyOut" class="hide"></pre>
-        </section>
-      </div>
-
-      <!-- 折叠卡片 1：网页更新推送与一键更新 -->
-      <details class="fold-card" id="uiUpdateCard">
-        <summary class="fold-summary">
-          <div class="fold-left">
-            <span class="card-title">网页更新推送与一键更新</span>
-            <span class="pill" id="updNote">未配置</span>
-          </div>
-          <span class="hint">点击展开源配置 ▾</span>
-        </summary>
-        <div class="fold-body">
-          <div class="bar" style="margin-bottom:12px;justify-content:space-between">
-            <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-              <input type="checkbox" id="updEnabled"> 启用自动推送检测
-            </label>
-            <div class="bar">
-              <label class="small" style="display:flex;align-items:center;gap:6px">
-                <span>间隔(分)</span>
-                <input type="number" id="updInterval" min="5" max="1440" value="30" style="width:72px">
+              <label class="field-row">
+                <span>后台热备池预热数</span>
+                <input type="number" id="polStandbyTarget" min="0" max="20" value="5">
               </label>
-              <select id="updSourceType" aria-label="更新源类型">
-                <option value="github">GitHub 仓库</option>
-                <option value="manifest">Manifest JSON 清单</option>
-                <option value="direct">直链 HTML 地址</option>
-              </select>
+              <label class="field-row">
+                <span>一键采集默认新增数</span>
+                <input type="number" id="polAddCount" min="1" max="15" value="3">
+              </label>
+              <label class="field-row">
+                <span>实时监督巡检间隔（秒）</span>
+                <input type="number" id="polWatchdogSec" min="15" max="3600" value="60">
+              </label>
+              <label class="field-row">
+                <span>池最大容量上限</span>
+                <input type="number" id="polMaxPool" min="3" max="50" value="30">
+              </label>
+              <label class="field-check">
+                <input type="checkbox" id="polAutoReplenish" checked>
+                <span>启用自动保底（账号失效或配额归零后秒级晋升热备并后台补齐）</span>
+              </label>
+              <div class="bar" style="justify-content:flex-end;margin-top:4px">
+                <button type="button" id="btnSavePolicy">保存策略</button>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div id="updPaneGithub" class="upd-pane">
-            <div class="upd-fields">
-              <label class="upd-field" style="flex:1 1 240px">
-                <span class="hint">GitHub 仓库（owner/repo 或完整 URL）</span>
-                <input type="text" id="updGithubRepo" placeholder="例如 owner/ebook-stack">
-              </label>
-              <label class="upd-field" style="flex:0 1 150px">
-                <span class="hint">分支</span>
-                <input type="text" id="updGithubBranch" value="main" placeholder="main">
-              </label>
-            </div>
-          </div>
-
-          <div id="updPaneManifest" class="upd-pane hide">
-            <div class="upd-fields">
-              <label class="upd-field" style="flex:1 1 100%">
-                <span class="hint">Manifest JSON 清单地址</span>
-                <input type="text" id="updManifestUrl" placeholder="https://example.com/ui-manifest.json">
-              </label>
-            </div>
-          </div>
-
-          <div id="updPaneDirect" class="upd-pane hide">
-            <div class="upd-fields">
-              <label class="upd-field" style="flex:1 1 240px">
-                <span class="hint">网关界面直链</span>
-                <input type="text" id="updZwebUrl" placeholder="https://example.com/zweb/static/index.html">
-              </label>
-              <label class="upd-field" style="flex:1 1 240px">
-                <span class="hint">门户界面直链</span>
-                <input type="text" id="updLandingUrl" placeholder="https://example.com/landing/index.html">
-              </label>
-            </div>
-          </div>
-
-          <div class="upd-fields" style="margin-top:10px">
-            <label class="upd-field" style="flex:1 1 220px">
-              <span class="hint">GitHub 镜像前缀（可选）</span>
-              <input type="text" id="updMirror" placeholder="https://ghproxy.net/">
-            </label>
-            <label class="upd-field" style="flex:1 1 200px">
-              <span class="hint">GitHub Token（可选）</span>
-              <input type="password" id="updToken" placeholder="留空不改" autocomplete="new-password">
-            </label>
-          </div>
-
-          <div id="updLocalInfo">
-            <div class="small" style="margin-top:12px">正在读取本地界面指纹…</div>
-          </div>
-
-          <div class="bar" style="margin-top:12px">
-            <button type="button" class="btn-sm" id="btnSaveUpd">保存配置</button>
-            <button type="button" class="ghost btn-sm" id="btnCheckUpd">立即检查</button>
-            <button type="button" class="ghost btn-sm" id="btnApplyUpd">立即一键更新</button>
-            <button type="button" class="ghost btn-sm" id="btnRollbackUpd">回滚上一版</button>
-          </div>
-          <pre id="updOut" class="hide"></pre>
-        </div>
-      </details>
-
-      <!-- 折叠卡片 2：高级网络与镜像诊断 -->
-      <details class="fold-card">
-        <summary class="fold-summary">
-          <div class="fold-left">
-            <span class="card-title">高级网络与镜像诊断</span>
-            <span class="hint">单域名测速 · CLI Doctor</span>
-          </div>
-          <span class="hint">点击展开排障工具 ▾</span>
-        </summary>
-        <div class="fold-body">
-          <div class="net-grid">
-            <div>
-              <div class="small" style="margin-bottom:8px"><strong>单域名连通性探测</strong>（检测 EAPI / Cloudflare 盾 / 拦截）</div>
+          <!-- 代理池与 Clash 出口控制 -->
+          <section class="card" id="proxyCard" aria-label="网络出口与代理控制">
+            <div class="card-head">
+              <h2 class="card-title">网络出口与代理 <span class="small" id="proxyNote"></span></h2>
               <div class="bar">
-                <input type="text" id="probeDomainInput" placeholder="输入域名，如 https://z-lib.gd" style="flex:1 1 200px">
-                <button type="button" class="btn-sm" id="btnProbeDomain">开始探测</button>
-              </div>
-              <div id="probeOut" class="probe-result hide"></div>
-            </div>
-            <div>
-              <div class="bar" style="justify-content:space-between;margin-bottom:8px">
-                <span class="small"><strong>系统自检（zlib doctor）</strong></span>
-                <button type="button" class="ghost btn-sm" id="btnDoctor">运行自检</button>
-              </div>
-              <div id="doctorBox" class="hide">
-                <pre id="doctorOut"></pre>
+                <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="proxyEnabled"> 启用代理
+                </label>
+                <select id="proxyMode" aria-label="代理模式">
+                  <option value="pool">静态代理池</option>
+                  <option value="clash">Clash 自动切节点</option>
+                </select>
               </div>
             </div>
-          </div>
+
+            <div id="poolPane">
+              <div class="table-wrap">
+                <table class="mobile-cards">
+                  <thead><tr><th>标识</th><th>地址</th><th>状态</th><th class="num">失败</th><th class="act"></th></tr></thead>
+                  <tbody id="proxyRows"><tr><td colspan="5" class="small">还没有代理。</td></tr></tbody>
+                </table>
+              </div>
+              <div class="bar" style="margin-top:10px">
+                <input type="text" id="proxyUrl" placeholder="http://host.docker.internal:7897" style="flex:1 1 200px">
+                <input type="text" id="proxyLabel" placeholder="备注（可选）" style="flex:0 1 120px">
+                <button type="button" class="ghost btn-sm" id="btnAddProxy">添加</button>
+              </div>
+            </div>
+
+            <div id="clashPane" style="display:none">
+              <div class="bar" style="margin:0 0 8px">
+                <input type="text" id="clashApi" placeholder="Controller API，如 http://host.docker.internal:9097" style="flex:1 1 200px">
+                <input type="password" id="clashSecret" placeholder="Secret（留空不改）" style="flex:0 1 150px">
+              </div>
+              <div class="bar" style="margin:0 0 8px">
+                <input type="text" id="clashProxyUrl" placeholder="代理出口 http://host.docker.internal:7897" style="flex:1 1 200px">
+                <button type="button" class="ghost btn-sm" id="btnClashGroups">读取分组</button>
+                <select id="clashGroup" aria-label="策略组"><option value="">（未选择）</option></select>
+              </div>
+            </div>
+
+            <div class="bar" style="justify-content:flex-end;margin-top:12px">
+              <button type="button" class="ghost btn-sm" id="btnTestProxy">测速</button>
+              <button type="button" class="btn-sm" id="btnSaveProxy">保存代理设置</button>
+            </div>
+            <pre id="proxyOut" class="hide"></pre>
+          </section>
+
+          <!-- 折叠卡片 1：网页更新推送与一键更新 -->
+          <details class="fold-card" id="uiUpdateCard">
+            <summary class="fold-summary">
+              <div class="fold-left">
+                <span class="card-title">网页更新推送与一键更新</span>
+                <span class="pill" id="updNote">未配置</span>
+              </div>
+              <span class="hint">展开配置 ▾</span>
+            </summary>
+            <div class="fold-body">
+              <div class="bar" style="margin-bottom:12px;justify-content:space-between">
+                <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="updEnabled"> 启用自动推送检测
+                </label>
+                <div class="bar">
+                  <label class="small" style="display:flex;align-items:center;gap:6px">
+                    <span>间隔(分)</span>
+                    <input type="number" id="updInterval" min="5" max="1440" value="30" style="width:72px">
+                  </label>
+                  <select id="updSourceType" aria-label="更新源类型">
+                    <option value="github">GitHub 仓库</option>
+                    <option value="manifest">Manifest JSON 清单</option>
+                    <option value="direct">直链 HTML 地址</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="updPaneGithub" class="upd-pane">
+                <div class="upd-fields">
+                  <label class="upd-field" style="flex:1 1 240px">
+                    <span class="hint">GitHub 仓库（owner/repo 或完整 URL）</span>
+                    <input type="text" id="updGithubRepo" placeholder="例如 owner/ebook-stack">
+                  </label>
+                  <label class="upd-field" style="flex:0 1 150px">
+                    <span class="hint">分支</span>
+                    <input type="text" id="updGithubBranch" value="main" placeholder="main">
+                  </label>
+                </div>
+              </div>
+
+              <div id="updPaneManifest" class="upd-pane hide">
+                <div class="upd-fields">
+                  <label class="upd-field" style="flex:1 1 100%">
+                    <span class="hint">Manifest JSON 清单地址</span>
+                    <input type="text" id="updManifestUrl" placeholder="https://example.com/ui-manifest.json">
+                  </label>
+                </div>
+              </div>
+
+              <div id="updPaneDirect" class="upd-pane hide">
+                <div class="upd-fields">
+                  <label class="upd-field" style="flex:1 1 240px">
+                    <span class="hint">网关界面直链</span>
+                    <input type="text" id="updZwebUrl" placeholder="https://example.com/zweb/static/index.html">
+                  </label>
+                  <label class="upd-field" style="flex:1 1 240px">
+                    <span class="hint">门户界面直链</span>
+                    <input type="text" id="updLandingUrl" placeholder="https://example.com/landing/index.html">
+                  </label>
+                </div>
+              </div>
+
+              <div class="upd-fields" style="margin-top:10px">
+                <label class="upd-field" style="flex:1 1 220px">
+                  <span class="hint">GitHub 镜像前缀（可选）</span>
+                  <input type="text" id="updMirror" placeholder="https://ghproxy.net/">
+                </label>
+                <label class="upd-field" style="flex:1 1 200px">
+                  <span class="hint">GitHub Token（可选）</span>
+                  <input type="password" id="updToken" placeholder="留空不改" autocomplete="new-password">
+                </label>
+              </div>
+
+              <div id="updLocalInfo">
+                <div class="small" style="margin-top:12px">正在读取本地界面指纹…</div>
+              </div>
+
+              <div class="bar" style="margin-top:12px">
+                <button type="button" class="btn-sm" id="btnSaveUpd">保存配置</button>
+                <button type="button" class="ghost btn-sm" id="btnCheckUpd">立即检查</button>
+                <button type="button" class="ghost btn-sm" id="btnApplyUpd">立即一键更新</button>
+                <button type="button" class="ghost btn-sm" id="btnRollbackUpd">回滚上一版</button>
+              </div>
+              <pre id="updOut" class="hide"></pre>
+            </div>
+          </details>
+
+          <!-- 折叠卡片 2：高级网络与镜像诊断 -->
+          <details class="fold-card" id="diagCard">
+            <summary class="fold-summary">
+              <div class="fold-left">
+                <span class="card-title">域名与系统诊断</span>
+                <span class="hint">单域名测速 · CLI Doctor</span>
+              </div>
+              <span class="hint">展开工具 ▾</span>
+            </summary>
+            <div class="fold-body">
+              <div class="net-grid">
+                <div>
+                  <div class="small" style="margin-bottom:8px"><strong>单域名连通性探测</strong>（检测 EAPI / Cloudflare 盾 / 拦截）</div>
+                  <div class="bar">
+                    <input type="text" id="probeDomainInput" placeholder="输入域名，如 https://z-lib.gd" style="flex:1 1 200px">
+                    <button type="button" class="btn-sm" id="btnProbeDomain">开始探测</button>
+                  </div>
+                  <div id="probeOut" class="probe-result hide"></div>
+                </div>
+                <div>
+                  <div class="bar" style="justify-content:space-between;margin-bottom:8px">
+                    <span class="small"><strong>系统自检（zlib doctor）</strong></span>
+                    <button type="button" class="ghost btn-sm" id="btnDoctor">运行自检</button>
+                  </div>
+                  <div id="doctorBox" class="hide">
+                    <pre id="doctorOut"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
-      </details>
+      </div>
     </section>
   </main>
 

@@ -80,7 +80,7 @@ function bootstrap() {
       const cur = document.documentElement.getAttribute("data-theme") || "dark";
       const next = cur === "light" ? "dark" : "light";
       applyTheme(next);
-      showToast(next === "light" ? "已切换为纯净浅色主题" : "已切换为石墨暗色主题", "ok");
+      showToast(next === "light" ? "已切换为宣纸浅色主题" : "已切换为墨韵暗色主题", "ok");
     };
   }
 
@@ -94,6 +94,17 @@ function bootstrap() {
   if ($("#state")) {
     $("#state").onclick = () => switchView("pool");
   }
+
+  document.querySelectorAll(".settings-nav-btn[data-target]").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".settings-nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      const target = document.getElementById(btn.getAttribute("data-target"));
+      if (target) {
+        if (target.tagName === "DETAILS") target.open = true;
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+  });
 
   initTransferTabs();
   initSearchDl();

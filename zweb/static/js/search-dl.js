@@ -3,11 +3,60 @@ import { $, api, esc, fmt, showToast } from "./api.js";
 let lastResults = [];
 let currentPage = 1;
 let lastQuery = "";
+let selectedExt = "";
+const RECENT_KEY = "ebook_zweb_recent_q";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
 
+function loadRecentQueries() {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x.trim()).slice(0, 8) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveRecentQuery(q) {
+  const clean = String(q || "").trim();
+  if (!clean) return;
+  const next = [clean].concat(loadRecentQueries().filter((x) => x !== clean)).slice(0, 8);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (_) { }
+  renderRecentQueries();
+}
+
+function renderRecentQueries() {
+  const row = $("#recentRow");
+  if (!row) return;
+  const list = loadRecentQueries();
+  if (!list.length) {
+    row.classList.add("hide");
+    row.innerHTML = "";
+    return;
+  }
+  row.classList.remove("hide");
+  row.innerHTML = '<span class="recent-label">最近搜索</span>' +
+    list.map((item) => '<button type="button" class="hist-chip" data-hq="' + esc(item) + '">' + esc(item) + "</button>").join("") +
+    '<button type="button" class="ghost hist-clear" id="btnClearRecent">清空</button>';
+  row.querySelectorAll(".hist-chip").forEach((btn) => {
+    btn.onclick = () => {
+      $("#q").value = btn.getAttribute("data-hq") || "";
+      doSearch(1);
+    };
+  });
+  const clr = $("#btnClearRecent");
+  if (clr) {
+    clr.onclick = () => {
+      try { localStorage.removeItem(RECENT_KEY); } catch (_) { }
+      renderRecentQueries();
+    };
+  }
+}
+
 export function syncExtChips(val) {
   const v = String(val || "").toLowerCase();
+  selectedExt = v;
   document.querySelectorAll("#extChips .chip").forEach((c) => {
     c.classList.toggle("active", (c.getAttribute("data-ext") || "") === v);
   });
@@ -106,10 +155,12 @@ export function doSearch(pageArg) {
     currentPage = 1;
   }
   lastQuery = q;
+  saveRecentQuery(q);
+  if ($("#view-search")) $("#view-search").classList.remove("is-idle");
   $("#btnSearch").disabled = true;
   $("#resultsMeta").textContent = "正在检索「" + q + "」（第 " + currentPage + " 页）…";
   $("#results").innerHTML = '<div class="empty-box">搜索中…</div>';
-  const ext = $("#ext").value ? [$("#ext").value] : [];
+  const ext = selectedExt ? [selectedExt] : [];
   api("/api/search", { query: q, ext, page: currentPage, count: 20 }).then((d) => {
     $("#btnSearch").disabled = false;
     if (!d) {
@@ -207,7 +258,7 @@ export function pollJobs() {
       }
     });
     if (!jobs.length) {
-      $("#jobs").innerHTML = '<tr><td class="small">空</td></tr>';
+      $("#jobs").innerHTML = '<tr><td class="rail-empty">暂无进行中的下载任务</td></tr>';
     } else {
       $("#jobs").innerHTML = jobs.map((j) => {
         const cls = j.status === "done"
@@ -260,7 +311,7 @@ export function pollJobs() {
     const all = lf.concat(inf);
     if ($("#filesCountPill")) $("#filesCountPill").textContent = String(all.length);
     if (!all.length) {
-      $("#files").innerHTML = '<tr><td class="small">空（已入库文件可在 :8083 书库阅读或下载）</td></tr>';
+      $("#files").innerHTML = '<tr><td class="rail-empty">暂无已下载文件</td></tr>';
       return;
     }
     $("#files").innerHTML = all.map((x) => {
@@ -291,23 +342,31 @@ export function pollJobs() {
 }
 
 export function initSearchDl() {
+  renderRecentQueries();
+
   document.querySelectorAll("#extChips .chip").forEach((c) => {
     c.onclick = () => {
       const v = c.getAttribute("data-ext") || "";
-      $("#ext").value = v;
       syncExtChips(v);
       if ($("#q").value.trim()) doSearch(1);
     };
   });
 
-  $("#ext").addEventListener("change", () => {
-    syncExtChips($("#ext").value);
-    if ($("#q").value.trim()) doSearch(1);
-  });
-
   $("#btnSearch").onclick = () => { doSearch(1); };
   $("#q").addEventListener("keydown", (e) => {
     if (e.key === "Enter") doSearch(1);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    const view = $("#view-search");
+    if (view && !view.classList.contains("hide") && $("#q")) {
+      e.preventDefault();
+      $("#q").focus();
+      $("#q").select();
+    }
   });
 
   $("#btnPrevPage").onclick = () => {
@@ -333,7 +392,6 @@ export function initSearchDl() {
   const e0 = p.get("ext");
   const p0 = parseInt(p.get("page"), 10) || 1;
   if (e0) {
-    $("#ext").value = e0;
     syncExtChips(e0);
   }
   if (q0) {

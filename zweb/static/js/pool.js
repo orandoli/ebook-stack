@@ -118,11 +118,14 @@ export function renderPool(d) {
 
   const prunedList = (d && d.pruned) || [];
   const sbReady = d && d.standbyReady != null ? Number(d.standbyReady) : null;
-  const sbTarget = currentPolicy.standbyTarget || 0;
+  const sbTarget = currentPolicy.standbyTarget != null ? Number(currentPolicy.standbyTarget) : 5;
   if ($("#poolNote")) {
-    const sbTxt = (sbReady != null && sbTarget > 0) ? (" · 热备 " + sbReady + "/" + sbTarget + " 就绪") : "";
+    const sbTxt = (sbReady != null && sbTarget > 0) ? (" · 热备 " + sbReady + "/" + sbTarget) : "";
     $("#poolNote").textContent = (acc.length ? "(" + acc.length + " 个" + sbTxt + ")" : "(空" + sbTxt + ")") +
       (prunedList.length ? " · 已清理 " + prunedList.length + " 个失效号" : "");
+  }
+  if (sbReady != null) {
+    updateStandbyCard(sbReady, sbTarget, wasRunning);
   }
 
   if (!acc.length) {
@@ -162,11 +165,11 @@ export function renderPool(d) {
         '<td class="small mono" data-label="镜像域名">' + esc(a.domain || "—") + '</td>' +
         '<td data-label="今日配额">' + quotaHtml + '</td>' +
         '<td data-label="状态"><div><span class="pill ' + cls + '">' + label + "</span>" + tip + '</div></td>' +
-        '<td class="act" data-label="操作">' +
+        '<td class="act" data-label="操作"><div class="row-actions">' +
           '<button type="button" class="ghost btn-sm" data-login="' + esc(a.id) + '" data-dom="' + esc(a.domain || "") + '">' +
-          (needLogin ? "补登" : "换绑") + "</button> " +
-          '<button type="button" class="ghost btn-sm" data-rm="' + esc(a.id) + '">移除</button>' +
-        '</td></tr>';
+          (needLogin ? "补登" : "换绑") + "</button>" +
+          '<button type="button" class="ghost btn-sm act-del" data-rm="' + esc(a.id) + '">移除</button>' +
+        '</div></td></tr>';
     }).join("");
   }
 
@@ -231,11 +234,47 @@ export function checkPool() {
   });
 }
 
+function updateStandbyCard(ready, target, running) {
+  const valEl = $("#kpiStandbyAcc");
+  const subEl = $("#kpiStandbySub");
+  if (!valEl) return;
+  if (!target || target <= 0) {
+    valEl.textContent = "已关闭";
+    if (subEl) subEl.textContent = "可在系统设置中开启预热";
+    return;
+  }
+  valEl.textContent = ready + " / " + target;
+  if (subEl) {
+    if (ready >= target) {
+      subEl.textContent = "已满额待命 · 缺口 <10ms 秒级晋升";
+    } else if (running) {
+      subEl.textContent = "正在后台预热补齐中…";
+    } else {
+      subEl.textContent = "下轮巡检将自动后台补齐";
+    }
+  }
+}
+
+function setConsoleExpanded(expanded) {
+  const box = $("#poolConsoleBox");
+  const btn = $("#btnToggleConsole");
+  const hdr = $("#consoleHeaderToggle");
+  if (!box) return;
+  box.classList.toggle("is-collapsed", !expanded);
+  if (btn) btn.textContent = expanded ? "收起" : "展开";
+  if (hdr) hdr.setAttribute("aria-expanded", String(!!expanded));
+}
+
 function renderLogs() {
   const body = $("#poolLogBody");
   if (!body) return;
   const errOnly = $("#chkLogErrorsOnly") && $("#chkLogErrorsOnly").checked;
   const filtered = errOnly ? allLogs.filter((x) => x.level === "warn" || x.level === "error") : allLogs;
+  const prevEl = $("#consolePreview");
+  if (prevEl) {
+    const latest = allLogs.length ? allLogs[allLogs.length - 1] : null;
+    prevEl.textContent = latest ? ("· " + fmtClock(latest.ts) + " " + (latest.message || "")) : "";
+  }
   if (!filtered.length) {
     body.innerHTML = '<div class="log-empty">' +
       (errOnly ? "暂无警告或异常日志。" : "等待采集或巡检事件… 点击「⚡ 一键采集入池」可实时查看每一步日志输出。") +
@@ -297,6 +336,10 @@ export function pollPoolLogs(forceNow) {
     }
 
     if ($("#liveConsoleDot")) $("#liveConsoleDot").classList.toggle("running", running);
+    if (running) setConsoleExpanded(true);
+    if (wd && wd.standbyReady != null) {
+      updateStandbyCard(Number(wd.standbyReady), Number(wd.standbyTarget != null ? wd.standbyTarget : currentPolicy.standbyTarget), running);
+    }
     if ($("#consoleStatusMeta")) {
       $("#consoleStatusMeta").textContent = running
         ? ("执行中 · 当前 " + (d.alive || 0) + " → 目标 " + (d.goal || currentPolicy.minTarget))
@@ -533,6 +576,21 @@ export function initPool(nextHooks) {
         renderLogs();
         showToast("已清空控制台日志", "ok");
       });
+    };
+  }
+  const toggleConsole = () => {
+    const box = $("#poolConsoleBox");
+    if (!box) return;
+    setConsoleExpanded(box.classList.contains("is-collapsed"));
+  };
+  if ($("#btnToggleConsole")) $("#btnToggleConsole").onclick = toggleConsole;
+  if ($("#consoleHeaderToggle")) {
+    $("#consoleHeaderToggle").onclick = toggleConsole;
+    $("#consoleHeaderToggle").onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleConsole();
+      }
     };
   }
   if ($("#btnSavePolicy")) $("#btnSavePolicy").onclick = savePoolPolicy;

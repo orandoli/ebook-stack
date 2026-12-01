@@ -38,17 +38,16 @@ const items = [
 ];
 
 const CAT_TITLES = {
-  all: "全部服务",
+  all: "个人数字书房",
   core: "核心服务",
-  extra: "按需与维护",
-  clients: "客户端接入"
+  extra: "维护与扩展",
+  clients: "客户端与投递箱接入"
 };
 
 let activeCat = "all";
 let filterQuery = "";
 
 const g = document.getElementById("g");
-const flowBanner = document.getElementById("flowBanner");
 const clientPanel = document.getElementById("clientPanel");
 const viewTitle = document.getElementById("viewTitle");
 const matchCount = document.getElementById("matchCount");
@@ -128,11 +127,11 @@ function matchesFilter(it, q) {
 }
 
 function updateNavUI() {
-  const btns = document.querySelectorAll("#catNav .nav-btn");
+  const btns = document.querySelectorAll("#catNav .nav-item");
   btns.forEach(btn => {
     btn.classList.toggle("active", btn.getAttribute("data-cat") === activeCat);
   });
-  if (viewTitle) viewTitle.textContent = CAT_TITLES[activeCat] || "全部服务";
+  if (viewTitle) viewTitle.textContent = CAT_TITLES[activeCat] || "个人数字书房";
 }
 
 function render() {
@@ -147,6 +146,9 @@ function render() {
   if (cntCoreEl) cntCoreEl.textContent = String(coreAll.length);
   if (cntExtraEl) cntExtraEl.textContent = String(extraAll.length);
 
+  const zwebLink = document.getElementById("zwebQuickLink");
+  if (zwebLink) zwebLink.href = `http://${h}:${P.ZWEB}/`;
+
   document.getElementById("kout").textContent = `http://${h}:${P.CWA}/kosync`;
   document.getElementById("opdsout").textContent = `http://${h}:${P.CWA}/opds`;
 
@@ -154,24 +156,16 @@ function render() {
   g.innerHTML = "";
 
   if (activeCat === "clients" && !q) {
-    flowBanner.classList.remove("hide");
     g.classList.add("hide");
     clientPanel.classList.remove("hide");
-    clientPanel.classList.add("is-solo");
     matchCount.textContent = "3 项接入配置";
     return;
   }
 
   g.classList.remove("hide");
-  clientPanel.classList.remove("is-solo");
-  if (activeCat === "all" && !q) {
-    flowBanner.classList.remove("hide");
-    clientPanel.classList.remove("hide");
-  } else if (activeCat === "all") {
-    flowBanner.classList.add("hide");
+  if (activeCat === "all") {
     clientPanel.classList.remove("hide");
   } else {
-    flowBanner.classList.add("hide");
     clientPanel.classList.add("hide");
   }
 
@@ -215,7 +209,7 @@ function fallbackCopy(text) {
 document.getElementById("btnTheme").addEventListener("click", toggleTheme);
 
 document.getElementById("catNav").addEventListener("click", ev => {
-  const btn = ev.target.closest(".nav-btn");
+  const btn = ev.target.closest(".nav-item");
   if (!btn) return;
   activeCat = btn.getAttribute("data-cat") || "all";
   render();
