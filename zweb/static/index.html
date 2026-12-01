@@ -19,9 +19,9 @@
 </head>
 <body>
 <div class="app-shell">
-  <!-- 极简单层顶栏：搜书为主页，账号池与系统设置合成抽屉一键打开 -->
+  <!-- 极简单层顶栏 -->
   <header class="topbar-v2 topbar-single" aria-label="主导航">
-    <div class="brand">
+    <a class="brand brand-home" href="/" id="brandHome" title="返回搜索首页">
       <span class="brand-icon" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
@@ -29,9 +29,54 @@
         </svg>
       </span>
       <span class="brand-title">Z-Library 工作台</span>
-    </div>
+    </a>
 
     <div class="tb-right">
+      <!-- 按需弹出的传输中心按钮（不再常驻挤压主屏） -->
+      <div class="transfer-pop-anchor">
+        <button type="button" class="ghost icon-btn drawer-trigger" id="btnToggleTransfer" aria-expanded="false" title="查看下载队列与已下文件">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>传输</span>
+          <span class="nav-badge" id="navJobsBadge">0</span>
+        </button>
+
+        <!-- 传输中心悬浮面板 -->
+        <section class="transfer-popover hide" id="transferPopover" aria-label="传输中心">
+          <div class="card-head" style="margin-bottom:10px">
+            <h3 class="card-title">传输中心</h3>
+            <button type="button" class="ghost btn-sm" id="btnCloseTransfer" aria-label="关闭传输中心">关闭</button>
+          </div>
+          <div class="rail-tabs" role="tablist">
+            <button type="button" class="rail-tab active" id="tabRailJobs" role="tab" aria-selected="true">
+              下载队列 <span class="tab-cnt" id="jobsCountPill">0</span>
+            </button>
+            <button type="button" class="rail-tab" id="tabRailFiles" role="tab" aria-selected="false">
+              已下文件 <span class="tab-cnt" id="filesCountPill">0</span>
+            </button>
+          </div>
+          <div class="rail-pane" id="paneRailJobs">
+            <div class="table-wrap">
+              <table class="rail-table">
+                <tbody id="jobs">
+                  <tr><td class="rail-empty">暂无进行中的下载任务</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="rail-pane hide" id="paneRailFiles">
+            <div class="table-wrap">
+              <table class="rail-table">
+                <tbody id="files">
+                  <tr><td class="rail-empty">暂无已下载文件</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
       <button type="button" class="status-pill" id="state" title="打开账号池与系统设置">
         <span class="dot"></span><span>检查中…</span>
       </button>
@@ -39,7 +84,7 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
-        <span>账号池与设置</span>
+        <span class="hide-sm">账号池与设置</span>
         <span class="nav-badge" id="navProxyBadge">直连</span>
       </button>
       <a class="tb-link hide-sm" id="portalLink" href="http://127.0.0.1:8888/" target="_self" title="返回书库门户">门户</a>
@@ -63,112 +108,66 @@
       </div>
     </section>
 
-    <!-- 主视图：搜书下载 -->
+    <!-- 主视图：未搜书居中聚焦舞台 / 搜书后全宽双列书架网格 -->
     <section id="view-search" class="is-idle" aria-label="搜书下载">
-      <section class="card hero-search" aria-label="图书检索">
-        <div class="hero-intro">
-          <div>
-            <h1>检索电子书</h1>
-            <p>支持书名、作者或 ISBN 精准查找，直下本机或一键投递入库</p>
-          </div>
+      <div class="search-stage">
+        <div class="stage-heading">
+          <h1>检索你的下一本书</h1>
+          <p class="stage-sub">输入书名、作者或 ISBN · <span class="num" id="quotaTotalPill">今日余量 —</span></p>
         </div>
-        <div class="search-bar-row">
-          <div class="search-input-wrap">
-            <span class="search-input-ico" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-              </svg>
-            </span>
-            <input type="text" id="q" placeholder="输入书名、作者或 ISBN，按回车开始搜索…" autocomplete="off">
-            <kbd class="search-kbd" aria-hidden="true">/</kbd>
-          </div>
-          <button type="button" id="btnSearch">搜索</button>
-        </div>
-        <div class="search-sub-row">
-          <div class="chip-row" id="extChips" aria-label="格式快捷筛选">
-            <button type="button" class="chip active" data-ext="">全部格式</button>
-            <button type="button" class="chip" data-ext="epub">EPUB</button>
-            <button type="button" class="chip" data-ext="pdf">PDF</button>
-            <button type="button" class="chip" data-ext="mobi">MOBI</button>
-            <button type="button" class="chip" data-ext="azw3">AZW3</button>
-            <button type="button" class="chip" data-ext="txt">TXT</button>
-          </div>
-          <label class="ingest-toggle">
-            <input type="checkbox" id="chkAlsoIngest">
-            <span>下载本机时同步自动入库</span>
-          </label>
-        </div>
-        <div class="recent-row hide" id="recentRow" aria-label="最近搜索"></div>
-      </section>
 
-      <div class="search-layout">
-        <div class="search-main">
-          <div class="results-meta">
-            <span id="resultsMeta">输入关键词开始检索图书</span>
-            <span class="small num" id="quotaTotalPill">今日余量 —</span>
-          </div>
-
-          <div id="results" class="book-list">
-            <div class="empty-box">
-              <div class="empty-box-ico" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        <section class="search-box-shell" aria-label="图书检索">
+          <div class="search-bar-row">
+            <div class="search-input-wrap">
+              <span class="search-input-ico" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                 </svg>
-              </div>
-              <div>输入书名、作者或 ISBN 即可开始找书</div>
-              <div class="empty-box-sub">按 <kbd>/</kbd> 快速聚焦搜索框，点击右上「账号池与设置」管理池子与代理</div>
+              </span>
+              <input type="text" id="q" placeholder="搜索书名、作者或 ISBN…" autocomplete="off">
+              <kbd class="search-kbd" aria-hidden="true">/</kbd>
             </div>
+            <button type="button" id="btnSearch">搜索</button>
           </div>
 
-          <div class="pager hide" id="searchPager">
-            <button type="button" class="ghost btn-sm" id="btnPrevPage">← 上一页</button>
-            <span class="small num" id="pageInfo">第 1 页</span>
-            <button type="button" class="ghost btn-sm" id="btnNextPage">下一页 →</button>
+          <div class="search-sub-row">
+            <div class="chip-row" id="extChips" aria-label="格式快捷筛选">
+              <button type="button" class="chip active" data-ext="">全部格式</button>
+              <button type="button" class="chip" data-ext="epub">EPUB</button>
+              <button type="button" class="chip" data-ext="pdf">PDF</button>
+              <button type="button" class="chip" data-ext="mobi">MOBI</button>
+              <button type="button" class="chip" data-ext="azw3">AZW3</button>
+              <button type="button" class="chip" data-ext="txt">TXT</button>
+            </div>
+            <label class="ingest-toggle">
+              <input type="checkbox" id="chkAlsoIngest">
+              <span>下载同时入库</span>
+            </label>
           </div>
+          <div class="recent-row hide" id="recentRow" aria-label="最近搜索"></div>
+        </section>
+      </div>
+
+      <!-- 结果区（空闲态自动隐藏，避免空盒子堆叠） -->
+      <div class="results-section" id="resultsSection">
+        <div class="results-meta">
+          <span id="resultsMeta"></span>
+          <button type="button" class="ghost btn-sm" id="btnResetSearch">清空结果</button>
         </div>
 
-        <!-- 精简传输中心 -->
-        <aside class="search-rail" aria-label="传输中心">
-          <section class="card transfer-card">
-            <div class="card-head">
-              <h3 class="card-title">传输中心</h3>
-              <span class="hint">队列与本机文件</span>
-            </div>
-            <div class="rail-tabs" role="tablist">
-              <button type="button" class="rail-tab active" id="tabRailJobs" role="tab" aria-selected="true">
-                下载队列 <span class="tab-cnt" id="jobsCountPill">0</span>
-              </button>
-              <button type="button" class="rail-tab" id="tabRailFiles" role="tab" aria-selected="false">
-                已下文件 <span class="tab-cnt" id="filesCountPill">0</span>
-              </button>
-            </div>
-            <div class="rail-pane" id="paneRailJobs">
-              <div class="table-wrap">
-                <table class="rail-table">
-                  <tbody id="jobs">
-                    <tr><td class="rail-empty">暂无进行中的下载任务</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div class="rail-pane hide" id="paneRailFiles">
-              <div class="table-wrap">
-                <table class="rail-table">
-                  <tbody id="files">
-                    <tr><td class="rail-empty">暂无已下载文件</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        </aside>
+        <div id="results" class="book-grid"></div>
+
+        <div class="pager hide" id="searchPager">
+          <button type="button" class="ghost btn-sm" id="btnPrevPage">← 上一页</button>
+          <span class="small num" id="pageInfo">第 1 页</span>
+          <button type="button" class="ghost btn-sm" id="btnNextPage">下一页 →</button>
+        </div>
       </div>
     </section>
   </main>
 </div>
 
-<!-- 合并后的「账号池与系统设置」侧滑抽屉页（点击搜书页顶部按钮打开） -->
+<!-- 合并后的「账号池与系统设置」侧滑抽屉页 -->
 <div class="drawer-backdrop hide" id="adminDrawerBackdrop">
   <div class="drawer-panel" id="adminDrawer" role="dialog" aria-modal="true" aria-label="账号池与系统设置">
     <div class="drawer-head">
@@ -272,12 +271,11 @@
         </section>
       </section>
 
-      <!-- 区域 2：系统设置（同页并排紧凑呈现） -->
+      <!-- 区域 2：系统设置 -->
       <section class="drawer-section" aria-label="系统设置">
         <div class="drawer-divider"><span>系统设置</span></div>
 
         <div class="drawer-settings-grid">
-          <!-- 账号池保底与热备策略 -->
           <section class="card" id="policyCard" aria-label="账号池自动保底策略">
             <div class="card-head">
               <h3 class="card-title">守护与热备策略</h3>
@@ -314,7 +312,6 @@
             </div>
           </section>
 
-          <!-- 代理池与 Clash 出口控制 -->
           <section class="card" id="proxyCard" aria-label="网络出口与代理控制">
             <div class="card-head">
               <h3 class="card-title">网络出口与代理 <span class="small" id="proxyNote"></span></h3>
@@ -363,7 +360,6 @@
           </section>
         </div>
 
-        <!-- 折叠卡片：网页更新推送 & 域名诊断 -->
         <div class="drawer-folds">
           <details class="fold-card" id="uiUpdateCard">
             <summary class="fold-summary">
@@ -487,7 +483,7 @@
   </div>
 </div>
 
-<!-- 居中单弹窗：手动导入账号 / Cookie 登录（层级高于侧滑抽屉） -->
+<!-- 居中单弹窗：手动导入账号 / Cookie 登录 -->
 <div class="modal-backdrop hide" id="loginBackdrop">
   <div class="modal-box" id="loginBox" role="dialog" aria-modal="true" aria-label="手动导入账号与登录">
     <div class="modal-head">

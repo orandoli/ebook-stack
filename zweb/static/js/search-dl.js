@@ -395,6 +395,26 @@ export function initSearchDl() {
   $("#btnNextPage").onclick = () => {
     doSearch(currentPage + 1);
   };
+  const resetSearch = () => {
+    lastQuery = "";
+    lastResults = [];
+    currentPage = 1;
+    if ($("#q")) $("#q").value = "";
+    if ($("#results")) $("#results").innerHTML = "";
+    if ($("#resultsMeta")) $("#resultsMeta").textContent = "";
+    if ($("#searchPager")) $("#searchPager").classList.add("hide");
+    if ($("#view-search")) $("#view-search").classList.add("is-idle");
+    if ($("#q")) $("#q").focus();
+  };
+  if ($("#btnResetSearch")) $("#btnResetSearch").onclick = resetSearch;
+  if ($("#brandHome")) {
+    $("#brandHome").onclick = (e) => {
+      if ($("#view-search") && !$("#view-search").classList.contains("is-idle")) {
+        e.preventDefault();
+        resetSearch();
+      }
+    };
+  }
 
   const chk = $("#chkAlsoIngest");
   if (chk) {

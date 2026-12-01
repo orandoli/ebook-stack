@@ -77,6 +77,34 @@ export function refreshStatus() {
   });
 }
 
+function initTransferPopover() {
+  const btn = $("#btnToggleTransfer");
+  const pop = $("#transferPopover");
+  const closeBtn = $("#btnCloseTransfer");
+  if (!btn || !pop) return;
+  const setOpen = (open) => {
+    pop.classList.toggle("hide", !open);
+    btn.setAttribute("aria-expanded", String(!!open));
+    if (open) pollJobs();
+  };
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    setOpen(pop.classList.contains("hide"));
+  };
+  if (closeBtn) closeBtn.onclick = () => setOpen(false);
+  document.addEventListener("click", (e) => {
+    if (pop.classList.contains("hide")) return;
+    if (!pop.contains(e.target) && !btn.contains(e.target)) {
+      setOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.classList.contains("hide")) {
+      setOpen(false);
+    }
+  });
+}
+
 function initTransferTabs() {
   const tabJobs = $("#tabRailJobs");
   const tabFiles = $("#tabRailFiles");
@@ -132,6 +160,7 @@ function bootstrap() {
     }
   });
 
+  initTransferPopover();
   initTransferTabs();
   initSearchDl();
   initPool({ refreshStatus });
