@@ -229,12 +229,12 @@ button.nav-item.active:focus-visible {
 
 /* Idle State: True Centered Spotlight Stage (no double boxes!) */
 #view-search.is-idle {
-  min-height: calc(100vh - 130px);
+  min-height: calc(100vh - 150px);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding-bottom: 10vh;
+  padding-bottom: 6vh;
 }
 #view-search.is-idle .search-stage {
   width: min(680px, 100%);

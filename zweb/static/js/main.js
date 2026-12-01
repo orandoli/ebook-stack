@@ -39,6 +39,10 @@ export function closeAdminDrawer() {
 function jumpInDrawer(targetId) {
   const target = document.getElementById(targetId);
   if (!target) return;
+  if (targetId === "diagCard") {
+    const upd = document.getElementById("uiUpdateCard");
+    if (upd && upd.tagName === "DETAILS") upd.open = true;
+  }
   if (target.tagName === "DETAILS") target.open = true;
   target.scrollIntoView({ behavior: "smooth", block: "start" });
   document.querySelectorAll(".anchor-chip").forEach((b) => {
