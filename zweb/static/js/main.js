@@ -140,10 +140,6 @@ function bootstrap() {
     };
   }
 
-  const host = location.hostname || "127.0.0.1";
-  const portalUrl = location.protocol + "//" + host + ":8888/";
-  if ($("#portalLink")) $("#portalLink").href = portalUrl;
-
   if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("secPool");
   if ($("#btnCloseAdmin")) $("#btnCloseAdmin").onclick = closeAdminDrawer;
   if ($("#adminDrawerBackdrop")) {

@@ -9,8 +9,9 @@ name: ebook-stack
 # ============================================================
 
 services:
-  # ---------- 总入口：一个首页列出所有服务 ----------
+  # ---------- 可选门户入口（默认不启动，需 --profile portal 开启） ----------
   landing:
+    profiles: ["portal"]
     image: nginx:alpine
     container_name: ebook-landing
     environment:
