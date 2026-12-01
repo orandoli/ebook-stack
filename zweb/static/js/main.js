@@ -2,6 +2,7 @@ import { $, api, appState, showToast } from "./api.js";
 import { initSearchDl, pollJobs } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
+import { initUiUpdate } from "./ui-update.js";
 
 function applyTheme(t) {
   const next = t === "light" ? "light" : "dark";
@@ -147,6 +148,7 @@ function bootstrap() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if ($("#updateModalBackdrop") && !$("#updateModalBackdrop").classList.contains("hide")) return;
     // Close inner login modal first if open, otherwise close admin drawer
     if ($("#loginBackdrop") && !$("#loginBackdrop").classList.contains("hide")) return;
     if ($("#adminDrawerBackdrop") && !$("#adminDrawerBackdrop").classList.contains("hide")) {
@@ -159,6 +161,7 @@ function bootstrap() {
   initSearchDl();
   initPool({ refreshStatus });
   initNetwork({ loadPool, refreshStatus });
+  initUiUpdate();
 
   refreshStatus();
   loadPool();

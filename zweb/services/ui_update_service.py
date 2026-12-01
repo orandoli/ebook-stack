@@ -33,7 +33,20 @@ else:
 _MAX_MANIFEST_BYTES = 256 * 1024
 _MAX_HTML_BYTES = 2 * 1024 * 1024
 _MAX_ASSET_BYTES = 2 * 1024 * 1024
-_FAKE_IP_NET = ipaddress.ip_network("198.18.0.0/15")
+_FAKE_IP_NETS = (
+    ipaddress.ip_network("198.18.0.0/15"),
+    ipaddress.ip_network("2001:2::/48"),
+)
+_ZWEB_STATIC_ASSETS = (
+    "css/tokens.css",
+    "css/workstation.css",
+    "js/api.js",
+    "js/main.js",
+    "js/search-dl.js",
+    "js/pool.js",
+    "js/network.js",
+    "js/ui-update.js",
+)
 
 _MIRROR_HOSTS = ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com")
 _GITHUB_HOSTS = ("github.com", "api.github.com", "raw.githubusercontent.com", "gist.githubusercontent.com")
@@ -312,7 +325,7 @@ class UiUpdateService:
             for item in infos:
                 ip_str = str(item[4][0]).split("%")[0]
                 ip_obj = ipaddress.ip_address(ip_str)
-                if ip_obj in _FAKE_IP_NET:
+                if any(ip_obj.version == net.version and ip_obj in net for net in _FAKE_IP_NETS):
                     continue
                 if (
                     ip_obj.is_loopback
@@ -429,16 +442,15 @@ class UiUpdateService:
                         or (c_obj.get("author") or {}).get("date")
                         or ""
                     )
+                    raw_base = f"https://raw.githubusercontent.com/{owner_repo}/{q_branch}/zweb/static"
                     remote_files = {
                         "zweb": {
-                            "url": f"https://raw.githubusercontent.com/{owner_repo}/{q_branch}/zweb/static/index.html",
+                            "url": f"{raw_base}/index.html",
                             "sha256": "",
-                            "assets": [],
-                        },
-                        "landing": {
-                            "url": f"https://raw.githubusercontent.com/{owner_repo}/{q_branch}/landing/index.html",
-                            "sha256": "",
-                            "assets": [],
+                            "assets": [
+                                {"path": rel, "url": f"{raw_base}/{rel}", "sha256": ""}
+                                for rel in _ZWEB_STATIC_ASSETS
+                            ],
                         },
                     }
 

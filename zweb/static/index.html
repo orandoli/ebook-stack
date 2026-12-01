@@ -40,6 +40,7 @@
           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
         <span class="hide-sm">设置</span>
+        <span class="upd-dot hide" id="updTopDot" title="发现新版本可用"></span>
       </button>
 
       <!-- 按需弹出的传输中心按钮 -->
@@ -157,7 +158,7 @@
           <button type="button" class="anchor-chip active" data-jump="secPool">账号池</button>
           <button type="button" class="anchor-chip" data-jump="policyCard">守护策略</button>
           <button type="button" class="anchor-chip" data-jump="proxyCard">网络代理</button>
-          <button type="button" class="anchor-chip" data-jump="diagCard">诊断工具</button>
+          <button type="button" class="anchor-chip" data-jump="updCard">版本更新</button>
         </nav>
       </div>
       <button type="button" class="ghost btn-sm" id="btnCloseAdmin" aria-label="关闭抽屉">关闭 <kbd>Esc</kbd></button>
@@ -341,6 +342,56 @@
         </div>
 
         <div class="drawer-folds">
+          <!-- 极简前端版本更新设置卡片（类似客户端自动更新风格） -->
+          <section class="card upd-settings-card" id="updCard" aria-label="前端版本更新">
+            <div class="card-head" style="margin-bottom:14px">
+              <h3 class="card-title">前端自动更新</h3>
+              <span class="pill" id="updNote">未配置仓库</span>
+            </div>
+
+            <div class="upd-setting-list">
+              <div class="upd-setting-row">
+                <div>
+                  <div class="upd-row-title">自动检查更新</div>
+                  <div class="upd-row-desc">打开工作台时自动检测 GitHub 新版本并弹窗提醒</div>
+                </div>
+                <label class="switch" aria-label="自动检查更新">
+                  <input type="checkbox" id="updEnabled">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <div class="upd-setting-row">
+                <div>
+                  <div class="upd-row-title">检查间隔（小时）</div>
+                  <div class="upd-row-desc">后台自动检查的时间间隔（1–168 小时）</div>
+                </div>
+                <input type="number" id="updIntervalHours" min="1" max="168" value="24" style="width:82px;text-align:right">
+              </div>
+
+              <div class="upd-setting-row upd-setting-repo">
+                <div style="flex:1 1 240px;min-width:0">
+                  <div class="upd-row-title">GitHub 仓库</div>
+                  <div class="bar" style="margin-top:6px">
+                    <input type="text" id="updGithubRepo" placeholder="例如 yourname/ebook-stack" style="flex:1 1 200px">
+                    <input type="text" id="updGithubBranch" value="master" placeholder="分支 (master)" style="width:104px">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="upd-card-foot">
+              <div class="small">
+                当前版本：<code class="mono" id="updCurVer">—</code>
+                <button type="button" class="ghost btn-sm hide" id="btnRollbackUpd" style="margin-left:8px">回滚上一版</button>
+              </div>
+              <div class="bar">
+                <button type="button" class="ghost btn-sm" id="btnSaveUpd">保存</button>
+                <button type="button" class="btn-sm" id="btnCheckUpd">检查更新</button>
+              </div>
+            </div>
+          </section>
+
           <details class="fold-card" id="diagCard">
             <summary class="fold-summary">
               <div class="fold-left">
@@ -404,6 +455,37 @@
     <div class="modal-foot">
       <button type="button" class="ghost" id="btnDomain">仅用域名自动试登</button>
       <button type="button" id="btnCookies">导入并登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- 居中「发现新版本可用」更新确认弹窗 -->
+<div class="modal-backdrop hide" id="updateModalBackdrop">
+  <div class="upd-modal" id="updateModal" role="dialog" aria-modal="true" aria-label="发现新版本可用">
+    <div class="upd-modal-ico" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2"/>
+      </svg>
+    </div>
+    <h2 class="upd-modal-title" id="updModalTitle">发现新版本可用</h2>
+    <p class="upd-modal-desc" id="updModalDesc">检测到有新版本发布，是否立即下载更新？完成后将自动刷新页面生效。</p>
+    <div class="upd-ver-box">
+      <div class="upd-ver-row">
+        <span class="upd-ver-k">当前版本：</span>
+        <span class="upd-ver-v mono" id="updModalCur">—</span>
+      </div>
+      <div class="upd-ver-row">
+        <span class="upd-ver-k">最新版本：</span>
+        <span class="upd-ver-v upd-ver-new mono">
+          <span id="updModalNew">—</span>
+          <span class="upd-ver-tag">NEW</span>
+        </span>
+      </div>
+      <div class="upd-ver-src" id="updModalSrc">via GitHub</div>
+    </div>
+    <div class="upd-modal-actions">
+      <button type="button" class="ghost upd-btn-cancel" id="btnUpdModalCancel">取消</button>
+      <button type="button" class="upd-btn-apply" id="btnUpdModalApply">立即下载并更新</button>
     </div>
   </div>
 </div>

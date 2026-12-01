@@ -1,24 +1,17 @@
-import { $, esc, fmt, fmtTime, showToast } from "./api.js";
+import { $, showToast } from "./api.js";
 
-let updBootSha = "";
-let updBootShaReady = false;
-let updFormLoaded = false;
-let updLastData = null;
-let updBannerMode = "";
-let updDismissedRemoteVer = "";
-let updDismissedLocalSha = "";
+let bootSha = "";
+let bootReady = false;
+let formLoaded = false;
+let dismissedKey = "";
+let modalMode = ""; // "apply" | "reload"
+let modalKey = "";
+let applying = false;
 
 function hardReloadUi() {
   const sp = new URLSearchParams(location.search);
   sp.set("_ui", String(Date.now()));
   location.replace(location.pathname + "?" + sp.toString() + (location.hash || ""));
-}
-
-function showUpdOut(text) {
-  const el = $("#updOut");
-  if (!el) return;
-  el.classList.remove("hide");
-  el.textContent = String(text || "");
 }
 
 function updReq(path, body, silent) {
@@ -31,369 +24,274 @@ function updReq(path, body, silent) {
         cache: "no-store",
       };
   return fetch(path, opt).then((r) => {
-    if (r.status === 401) {
-      if (silent) return null;
-      const stateEl = $("#state");
-      if (stateEl) {
-        stateEl.innerHTML = '<span class="dot"></span>需要 HTTP 认证，检查 ZWEB_USER / ZWEB_PASS';
-      }
-      return { ok: false, detail: "HTTP 401 需要认证" };
-    }
     return r.json().catch(() => null).then((d) => {
       if (silent) return r.ok ? d : null;
       if (!r.ok) {
-        const errMsg = (d && (d.detail || d.error)) || ("HTTP " + r.status);
-        return { ok: false, detail: errMsg, raw: d };
+        return { ok: false, detail: (d && (d.detail || d.error)) || ("HTTP " + r.status), raw: d };
       }
       return d;
     });
   }).catch((err) => {
     if (silent) return null;
-    return { ok: false, detail: (err && err.message) || String(err || "网络错误") };
+    return { ok: false, detail: (err && err.message) || "网络错误" };
   });
 }
 
-function syncUpdPanes() {
-  const st = $("#updSourceType") ? $("#updSourceType").value : "github";
-  if ($("#updPaneGithub")) $("#updPaneGithub").classList.toggle("hide", st !== "github");
-  if ($("#updPaneManifest")) $("#updPaneManifest").classList.toggle("hide", st !== "manifest");
-  if ($("#updPaneDirect")) $("#updPaneDirect").classList.toggle("hide", st !== "direct");
-}
-
-function targetDisplayName(t) {
-  if (t === "zweb") return "网关 (:8090)";
-  if (t === "landing") return "门户 (:8888)";
-  return String(t || "");
-}
-
-function renderLocalBox(label, info) {
-  const i = info || {};
-  const statusCls = !i.exists ? "bad" : (i.writable ? "ok" : "run");
-  const statusTxt = !i.exists ? "文件缺失" : (i.writable ? "可写" : "只读");
-  const bakCls = i.hasBackup ? "ok" : "";
-  const bakTxt = i.hasBackup ? "有 .bak" : "无";
-  return '<div class="upd-target-box">' +
-    '<div class="upd-target-head">' +
-      '<strong style="font-size:13px">' + esc(label) + '</strong>' +
-      '<span class="pill ' + statusCls + '">' + esc(statusTxt) + '</span>' +
-    '</div>' +
-    '<div class="small">指纹：<code class="mono">' + esc(i.shortSha || "—") + '</code>' +
-      ' · 大小：<span class="num">' + esc(i.size ? fmt(i.size) : "—") + '</span>' +
-    '</div>' +
-    '<div class="small" style="margin-top:4px">回滚点：<span class="pill ' + bakCls + '">' + esc(bakTxt) + '</span>' +
-      (i.mtime ? ' · 修改于 <span class="num">' + esc(fmtTime(i.mtime)) + '</span>' : '') +
-    '</div>' +
-  '</div>';
-}
-
-function renderUpdBanner(local, cached) {
-  const banner = $("#uiUpdateBanner");
-  if (!banner) return;
-  const zSha = (local && local.zweb && local.zweb.shortSha) || "";
-
-  if (zSha && updBootSha && zSha !== updBootSha) {
-    if (updDismissedLocalSha === zSha) {
-      banner.classList.add("hide");
-      return;
-    }
-    updBannerMode = "local";
-    $("#updBannerBadge").textContent = "本地已更新";
-    $("#updBannerTitle").textContent = "本地网关界面已更新";
-    $("#updBannerDesc").textContent = "本地网关页面已更新（新指纹 " + zSha + "），刷新即可应用最新界面。";
-    $("#btnBannerApply").textContent = "立即刷新";
-    $("#btnBannerApply").disabled = false;
-    banner.classList.remove("hide");
-    return;
+function openUpdateModal({ mode, key, currentVer, latestVer, sourceText, title, desc, applyLabel }) {
+  const bd = $("#updateModalBackdrop");
+  if (!bd) return;
+  modalMode = mode;
+  modalKey = key;
+  if ($("#updModalTitle")) $("#updModalTitle").textContent = title || "发现新版本可用";
+  if ($("#updModalDesc")) {
+    $("#updModalDesc").textContent = desc || "检测到 GitHub 仓库有新版本发布，是否立即下载更新？完成后将自动刷新页面生效。";
   }
-
-  if (cached && cached.hasUpdate === true) {
-    const verKey = String(cached.remoteVersion || "__update__");
-    if (updDismissedRemoteVer === verKey) {
-      banner.classList.add("hide");
-      return;
-    }
-    updBannerMode = "remote";
-    $("#updBannerBadge").textContent = "发现新版本";
-    $("#updBannerTitle").textContent = "发现网页新版本" + (cached.remoteVersion ? " " + cached.remoteVersion : "");
-    const targets = (cached.changedTargets || []).map(targetDisplayName).filter(Boolean);
-    const parts = [];
-    if (cached.notes) parts.push(String(cached.notes));
-    if (targets.length) parts.push("涉及页面：" + targets.join("、"));
-    $("#updBannerDesc").textContent = parts.join(" · ") || "点击右侧「一键更新」即可应用最新界面。";
-    $("#btnBannerApply").textContent = "一键更新";
-    $("#btnBannerApply").disabled = false;
-    banner.classList.remove("hide");
-    return;
+  if ($("#updModalCur")) $("#updModalCur").textContent = currentVer || "—";
+  if ($("#updModalNew")) $("#updModalNew").textContent = latestVer || "new";
+  if ($("#updModalSrc")) $("#updModalSrc").textContent = sourceText || "via GitHub";
+  if ($("#btnUpdModalApply")) {
+    $("#btnUpdModalApply").disabled = false;
+    $("#btnUpdModalApply").textContent = applyLabel || "立即下载并更新";
   }
-
-  updBannerMode = "";
-  banner.classList.add("hide");
+  bd.classList.remove("hide");
 }
 
-function renderUpdState(d, syncForm) {
+export function closeUpdateModal(rememberDismiss) {
+  const bd = $("#updateModalBackdrop");
+  if (bd) bd.classList.add("hide");
+  if (rememberDismiss && modalKey) {
+    dismissedKey = modalKey;
+  }
+}
+
+function renderUpdState(d, syncForm, forceOpenModal) {
   if (!d) return;
-  updLastData = d;
   const cfg = d.config || {};
-  const local = d.local || {};
+  const local = (d.local && d.local.zweb) || {};
   const cached = d.cached || {};
-  const zSha = (local.zweb && local.zweb.shortSha) || "";
 
-  if (!updBootShaReady && zSha) {
-    updBootSha = zSha;
-    updBootShaReady = true;
+  if (!bootReady && local.shortSha) {
+    bootSha = local.shortSha;
+    bootReady = true;
   }
 
-  if (syncForm || !updFormLoaded) {
-    updFormLoaded = true;
+  const curVer = cached.lastAppliedVersion || local.shortSha || "local";
+  if ($("#updCurVer")) $("#updCurVer").textContent = curVer;
+  if ($("#btnRollbackUpd")) $("#btnRollbackUpd").classList.toggle("hide", !local.hasBackup);
+
+  if (syncForm || !formLoaded) {
+    formLoaded = true;
     if ($("#updEnabled")) $("#updEnabled").checked = !!cfg.enabled;
-    if ($("#updInterval")) $("#updInterval").value = String(Math.max(5, Number(cfg.autoCheckMinutes) || 30));
-    if ($("#updSourceType")) $("#updSourceType").value = cfg.sourceType || "github";
-    if ($("#updGithubRepo")) $("#updGithubRepo").value = cfg.githubRepo || "";
-    if ($("#updGithubBranch")) $("#updGithubBranch").value = cfg.githubBranch || "main";
-    if ($("#updManifestUrl")) $("#updManifestUrl").value = cfg.manifestUrl || "";
-    if ($("#updZwebUrl")) $("#updZwebUrl").value = cfg.zwebUrl || "";
-    if ($("#updLandingUrl")) $("#updLandingUrl").value = cfg.landingUrl || "";
-    if ($("#updMirror")) $("#updMirror").value = cfg.mirrorPrefix || "";
-    if ($("#updToken")) {
-      $("#updToken").value = "";
-      $("#updToken").placeholder = cfg.hasToken ? "已设置，留空保留原值" : "GitHub Token（可选，留空不改）";
+    if ($("#updIntervalHours")) {
+      const hrs = Math.max(1, Math.min(168, Math.round((Number(cfg.autoCheckMinutes) || 1440) / 60)));
+      $("#updIntervalHours").value = String(hrs);
     }
-    syncUpdPanes();
+    if ($("#updGithubRepo")) $("#updGithubRepo").value = cfg.githubRepo || "";
+    if ($("#updGithubBranch")) $("#updGithubBranch").value = cfg.githubBranch || "master";
   }
+
+  const hasRepo = !!(cfg.githubRepo || cfg.manifestUrl || cfg.zwebUrl);
+  const localChanged = !!(bootReady && local.shortSha && bootSha && local.shortSha !== bootSha);
+  const hasRemoteUpdate = !!(hasRepo && cached.hasUpdate && !cached.error);
 
   const noteEl = $("#updNote");
   if (noteEl) {
-    const hasSource = !!(cfg.githubRepo || cfg.manifestUrl || cfg.zwebUrl || cfg.landingUrl);
     noteEl.className = "pill";
-    if (cached.error) {
-      noteEl.classList.add("bad");
-      noteEl.textContent = "检查异常";
-    } else if (cached.hasUpdate) {
-      noteEl.classList.add("run");
-      noteEl.textContent = "有新版本" + (cached.remoteVersion ? " " + cached.remoteVersion : "");
-    } else if (hasSource) {
+    if (!hasRepo) {
+      noteEl.textContent = "未配置仓库";
+    } else if (hasRemoteUpdate || localChanged) {
       noteEl.classList.add("ok");
-      noteEl.textContent = cfg.enabled
-        ? ("自动检测 · " + (cfg.autoCheckMinutes || 30) + " 分钟")
-        : "已配置";
+      noteEl.textContent = "发现新版本";
+    } else if (cached.error) {
+      noteEl.classList.add("warn");
+      noteEl.textContent = "检测未完成";
+    } else if (cached.checkedAt) {
+      noteEl.classList.add("ok");
+      noteEl.textContent = "已是最新";
     } else {
-      noteEl.textContent = "未配置";
+      noteEl.textContent = "已配置";
     }
   }
 
-  const infoEl = $("#updLocalInfo");
-  if (infoEl) {
-    let html = '<div class="upd-local-grid">' +
-      renderLocalBox("网关界面 zweb (:8090)", local.zweb) +
-      renderLocalBox("门户界面 landing (:8888)", local.landing) +
-    '</div>' +
-    '<div class="hint" style="margin-top:8px">' +
-      '最近检查：<span class="num">' + esc(fmtTime(cached.checkedAt)) + '</span>' +
-      ' · 最近应用：<span class="num">' + esc(fmtTime(cached.lastAppliedAt)) + '</span>' +
-      (cached.lastAppliedVersion ? '（版本 <code class="mono">' + esc(cached.lastAppliedVersion) + '</code>）' : '') +
-    '</div>';
-    if (cached.error) {
-      html += '<div class="hint" style="margin-top:5px;color:var(--bad)">上次检查错误：' + esc(cached.error) + '</div>';
-    }
-    infoEl.innerHTML = html;
+  if ($("#updTopDot")) {
+    $("#updTopDot").classList.toggle("hide", !(hasRemoteUpdate || localChanged));
   }
 
-  renderUpdBanner(local, cached);
+  if (localChanged) {
+    const key = "local:" + local.shortSha;
+    if (forceOpenModal || dismissedKey !== key) {
+      openUpdateModal({
+        mode: "reload",
+        key,
+        currentVer: bootSha,
+        latestVer: local.shortSha,
+        sourceText: "本地静态文件已更新",
+        title: "界面已有新版本",
+        desc: "检测到工作台前端资源已更新，立即刷新即可启用最新界面。",
+        applyLabel: "立即刷新应用",
+      });
+    }
+    return;
+  }
+
+  if (hasRemoteUpdate) {
+    const ver = cached.remoteVersion || "new";
+    const key = "remote:" + ver;
+    if (forceOpenModal || dismissedKey !== key) {
+      const noteLine = cached.notes ? (cached.notes + " · ") : "";
+      const repoLine = cfg.githubRepo ? ("via GitHub (" + cfg.githubRepo + ")") : "via Remote";
+      openUpdateModal({
+        mode: "apply",
+        key,
+        currentVer: curVer,
+        latestVer: ver,
+        sourceText: noteLine + repoLine,
+        title: "发现新版本可用",
+        desc: "检测到有新版本发布，是否立即下载更新？完成后页面将自动刷新应用更新。",
+        applyLabel: "立即下载并更新",
+      });
+    }
+  }
 }
 
-function pollUiUpdateStatus(syncForm) {
-  return updReq("/api/ui-update/status", undefined, true).then((d) => {
-    if (d) renderUpdState(d, !!syncForm);
+function buildConfigPayload() {
+  const hrs = Math.max(1, Math.min(168, parseInt($("#updIntervalHours") ? $("#updIntervalHours").value : "24", 10) || 24));
+  const repo = ($("#updGithubRepo") ? $("#updGithubRepo").value : "").trim();
+  const branch = ($("#updGithubBranch") ? $("#updGithubBranch").value : "").trim() || "master";
+  return {
+    enabled: !!($("#updEnabled") && $("#updEnabled").checked),
+    autoCheckMinutes: hrs * 60,
+    sourceType: "github",
+    githubRepo: repo,
+    githubBranch: branch,
+  };
+}
+
+function saveConfig(silentToast) {
+  const payload = buildConfigPayload();
+  const btn = $("#btnSaveUpd");
+  if (btn) btn.disabled = true;
+  return updReq("/api/ui-update/config", payload, false).then((d) => {
+    if (btn) btn.disabled = false;
+    if (!d || d.ok === false) {
+      showToast("保存更新设置失败：" + ((d && d.detail) || "未知错误"), "bad");
+      return null;
+    }
+    renderUpdState(d, true, false);
+    if (!silentToast) showToast("前端更新设置已保存", "ok");
     return d;
   });
 }
 
-function doSaveUpdConfig() {
-  const btn = $("#btnSaveUpd");
-  btn.disabled = true;
-  let mins = parseInt($("#updInterval").value, 10);
-  if (!isFinite(mins) || mins < 5) mins = 30;
-  const payload = {
-    enabled: $("#updEnabled").checked,
-    autoCheckMinutes: mins,
-    sourceType: $("#updSourceType").value,
-    githubRepo: $("#updGithubRepo").value.trim(),
-    githubBranch: $("#updGithubBranch").value.trim() || "main",
-    manifestUrl: $("#updManifestUrl").value.trim(),
-    zwebUrl: $("#updZwebUrl").value.trim(),
-    landingUrl: $("#updLandingUrl").value.trim(),
-    mirrorPrefix: $("#updMirror").value.trim(),
-    githubToken: $("#updToken").value,
-  };
-  updReq("/api/ui-update/config", payload, false).then((r) => {
-    btn.disabled = false;
-    if (r && r.ok !== false) {
-      renderUpdState(r, true);
-      showUpdOut("更新配置已保存");
-      showToast("更新配置已保存", "ok");
-    } else {
-      const msg = (r && r.detail) || JSON.stringify(r);
-      showUpdOut("保存失败：" + msg);
-      showToast("保存更新配置失败", "bad");
-    }
-  });
-}
-
-function doCheckUpd() {
-  const btn = $("#btnCheckUpd");
-  btn.disabled = true;
-  showUpdOut("正在检查远端更新…");
-  updReq("/api/ui-update/check", {}, false).then((r) => {
-    btn.disabled = false;
-    if (!r) {
-      showUpdOut("检查失败：无响应");
-      showToast("检查更新失败", "bad");
-      return;
-    }
-    if (r.config || r.local || r.cached) {
-      if (r.cached && r.cached.hasUpdate) updDismissedRemoteVer = "";
-      renderUpdState(r, false);
-    }
-    const cached = r.cached || {};
-    if (r.ok === false || cached.error) {
-      const err = cached.error || r.detail || "检查失败";
-      showUpdOut("检查失败：" + err);
-      showToast("检查更新失败：" + err, "bad");
-      return;
-    }
-    if (cached.hasUpdate) {
-      const targets = (cached.changedTargets || []).join(", ") || "—";
-      showUpdOut("发现新版本：" + (cached.remoteVersion || "—") +
-        "\n涉及目标：" + targets +
-        (cached.notes ? "\n更新说明：" + cached.notes : ""));
-      showToast("发现新版本 " + (cached.remoteVersion || ""), "ok");
-    } else {
-      showUpdOut("当前已是最新版本" + (cached.remoteVersion ? "（远端版本 " + cached.remoteVersion + "）" : ""));
-      showToast("当前已是最新版本", "ok");
-    }
-  });
-}
-
-function doApplyUiUpdate(triggerBtn, forceReloadAfter) {
-  if (triggerBtn) triggerBtn.disabled = true;
-  const origText = triggerBtn ? triggerBtn.textContent : "";
-  if (triggerBtn) triggerBtn.textContent = "更新中…";
-  showUpdOut("正在拉取并校验新界面…");
-  updReq("/api/ui-update/apply", {}, false).then((r) => {
-    if (triggerBtn) {
-      triggerBtn.disabled = false;
-      triggerBtn.textContent = origText;
-    }
-    if (!r || r.ok === false) {
-      const err = (r && (r.detail || r.error)) || JSON.stringify(r);
-      showUpdOut("更新失败：" + err);
-      showToast("更新失败：" + err, "bad");
-      return;
-    }
-    if (r.config || r.local || r.cached) {
-      renderUpdState(r, false);
-    }
-    const applied = r.applied || [];
-    showUpdOut("更新成功：已应用 " + (applied.join(", ") || "无变更") +
-      (r.version ? " · 版本 " + r.version : ""));
-    showToast("界面更新成功，正在刷新…", "ok");
-    if (forceReloadAfter || applied.indexOf("zweb") !== -1) {
-      setTimeout(hardReloadUi, 500);
-    }
-  });
-}
-
-function doRollbackUpd() {
-  const btn = $("#btnRollbackUpd");
-  btn.disabled = true;
-  showUpdOut("正在从 .bak 回滚上一版本…");
-  updReq("/api/ui-update/rollback", {}, false).then((r) => {
-    btn.disabled = false;
-    if (!r || r.ok === false) {
-      const err = (r && (r.detail || r.error)) || JSON.stringify(r);
-      showUpdOut("回滚失败：" + err);
-      showToast("回滚失败：" + err, "bad");
-      return;
-    }
-    if (r.config || r.local || r.cached) {
-      renderUpdState(r, false);
-    }
-    const restored = r.restored || [];
-    if (!restored.length) {
-      showUpdOut("没有可回滚的 .bak 备份文件");
-      showToast("没有可用的 .bak 回滚点", "warn");
-      return;
-    }
-    showUpdOut("回滚成功：已恢复 " + restored.join(", "));
-    showToast("已回滚到上一版本", "ok");
-    if (restored.indexOf("zweb") !== -1) {
-      setTimeout(hardReloadUi, 600);
-    }
-  });
-}
-
-function fallbackCopy(txt) {
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = txt;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-    showToast("已复制 ui-manifest.json 模板", "ok");
-  } catch (_) {
-    showToast("复制失败，请手动选中复制", "warn");
+function checkNow() {
+  const payload = buildConfigPayload();
+  if (!payload.githubRepo) {
+    showToast("请先填写你的 GitHub 仓库（如 用户名/仓库名）", "warn");
+    if ($("#updGithubRepo")) $("#updGithubRepo").focus();
+    return;
   }
+  const btn = $("#btnCheckUpd");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "检查中…";
+  }
+  // Always save current repo/branch/toggle before checking so 1 click just works
+  updReq("/api/ui-update/config", payload, false)
+    .then(() => updReq("/api/ui-update/check", {}, false))
+    .then((d) => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "检查更新";
+      }
+      if (!d) {
+        showToast("检查更新失败", "bad");
+        return;
+      }
+      const err = (d.cached && d.cached.error) || d.detail;
+      if (err) {
+        renderUpdState(d, false, false);
+        showToast("检查失败：" + err, "warn");
+        return;
+      }
+      renderUpdState(d, false, true);
+      if (!(d.cached && d.cached.hasUpdate)) {
+        showToast("当前已是最新版本", "ok");
+      }
+    });
+}
+
+function applyNow() {
+  if (modalMode === "reload") {
+    hardReloadUi();
+    return;
+  }
+  if (applying) return;
+  applying = true;
+  const btn = $("#btnUpdModalApply");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "正在下载并更新…";
+  }
+  updReq("/api/ui-update/apply", { targets: ["zweb"] }, false).then((d) => {
+    applying = false;
+    if (!d || d.ok === false) {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "重试更新";
+      }
+      showToast("更新失败：" + ((d && d.detail) || "请稍后重试"), "bad");
+      return;
+    }
+    showToast("前端更新成功，正在自动刷新…", "ok");
+    setTimeout(hardReloadUi, 450);
+  });
+}
+
+function rollbackNow() {
+  const btn = $("#btnRollbackUpd");
+  if (btn) btn.disabled = true;
+  updReq("/api/ui-update/rollback", { targets: ["zweb"] }, false).then((d) => {
+    if (btn) btn.disabled = false;
+    if (!d || d.ok === false) {
+      showToast("回滚失败：" + ((d && d.detail) || "无可用备份"), "bad");
+      return;
+    }
+    showToast("已回滚到上一版，正在刷新…", "ok");
+    setTimeout(hardReloadUi, 450);
+  });
+}
+
+function pollStatus(syncForm) {
+  return updReq("/api/ui-update/status", undefined, true).then((d) => {
+    if (d) renderUpdState(d, !!syncForm, false);
+  });
 }
 
 export function initUiUpdate() {
-  if ($("#updSourceType")) $("#updSourceType").onchange = syncUpdPanes;
-  if ($("#btnSaveUpd")) $("#btnSaveUpd").onclick = doSaveUpdConfig;
-  if ($("#btnCheckUpd")) $("#btnCheckUpd").onclick = doCheckUpd;
-  if ($("#btnApplyUpd")) $("#btnApplyUpd").onclick = () => { doApplyUiUpdate($("#btnApplyUpd"), false); };
-  if ($("#btnRollbackUpd")) $("#btnRollbackUpd").onclick = doRollbackUpd;
-
-  if ($("#btnBannerApply")) {
-    $("#btnBannerApply").onclick = () => {
-      if (updBannerMode === "local") {
-        hardReloadUi();
-      } else {
-        doApplyUiUpdate($("#btnBannerApply"), true);
-      }
-    };
+  if ($("#btnSaveUpd")) $("#btnSaveUpd").onclick = () => saveConfig(false);
+  if ($("#btnCheckUpd")) $("#btnCheckUpd").onclick = checkNow;
+  if ($("#btnRollbackUpd")) $("#btnRollbackUpd").onclick = rollbackNow;
+  if ($("#updEnabled")) {
+    $("#updEnabled").onchange = () => saveConfig(true);
   }
 
-  if ($("#btnBannerDismiss")) {
-    $("#btnBannerDismiss").onclick = () => {
-      const local = updLastData && updLastData.local;
-      const cached = updLastData && updLastData.cached;
-      if (updBannerMode === "local") {
-        updDismissedLocalSha = (local && local.zweb && local.zweb.shortSha) || "";
-      } else {
-        updDismissedRemoteVer = String((cached && cached.remoteVersion) || "__update__");
-      }
-      if ($("#uiUpdateBanner")) $("#uiUpdateBanner").classList.add("hide");
+  if ($("#btnUpdModalCancel")) {
+    $("#btnUpdModalCancel").onclick = () => closeUpdateModal(true);
+  }
+  if ($("#btnUpdModalApply")) {
+    $("#btnUpdModalApply").onclick = applyNow;
+  }
+  if ($("#updateModalBackdrop")) {
+    $("#updateModalBackdrop").onclick = (e) => {
+      if (e.target === $("#updateModalBackdrop")) closeUpdateModal(true);
     };
   }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("#updateModalBackdrop") && !$("#updateModalBackdrop").classList.contains("hide")) {
+      closeUpdateModal(true);
+    }
+  });
 
-  if ($("#btnCopyManifestTpl")) {
-    $("#btnCopyManifestTpl").onclick = () => {
-      const txt = $("#updManifestTpl") ? $("#updManifestTpl").textContent : "";
-      if (!txt) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(() => {
-          showToast("已复制 ui-manifest.json 模板", "ok");
-        }).catch(() => {
-          fallbackCopy(txt);
-        });
-      } else {
-        fallbackCopy(txt);
-      }
-    };
-  }
-
-  pollUiUpdateStatus(true);
-  setInterval(() => { pollUiUpdateStatus(false); }, 60000);
+  pollStatus(true);
+  setInterval(() => pollStatus(false), 60000);
 }
