@@ -338,6 +338,15 @@ class SyncService:
                 return int(self._pool.healthy_count())
         return int(self._pool.status_counts().get("withSession", 0))
 
+    def _standby_total(self) -> int:
+        if self._pool is None:
+            return 0
+        return sum(
+            1
+            for a in self._pool.list_accounts(include_disabled=True)
+            if str(a.get("tier") or "").strip().lower() == "standby"
+        )
+
     def _next_slot_id(self, host: str, existing_ids: set[str], *, tier: str = "active") -> str:
         del host
         prefix = "standby-" if tier == "standby" else "slot-"
@@ -380,7 +389,7 @@ class SyncService:
         if not valid_hosts:
             return fed, failed
 
-        active = self._active_count(tier=tier)
+        active = self._standby_total() if tier == "standby" else self._active_count(tier=tier)
         host_idx = 0
         max_attempts = max(len(valid_hosts) * 2, (target - active) * 4 + 2)
         attempts = 0
@@ -423,7 +432,7 @@ class SyncService:
                         break
                 fed.append(aid)
                 self._pool_revision += 1
-                active = self._active_count(tier=tier)
+                active = self._standby_total() if tier == "standby" else self._active_count(tier=tier)
                 uid_tag = f" (uid={str(used_uid)[:4]}***)" if used_uid else ""
                 verb = "预热热备成功" if tier == "standby" else "入池成功"
                 self._event_log.ok("login", f"{verb} {aid} ← https://{host}{uid_tag}{rem_txt}（当前 {active}/{target}）")
@@ -476,9 +485,9 @@ class SyncService:
         async def _orchestrate() -> None:
             t0 = time.time()
             try:
-                # 1) Prune dead/0-quota accounts first (skip probe during warm_standby since watchdog just probed)
+                # 1) Prune dead/0-quota accounts first on manual grow (ensure_min/warm_standby follow watchdog/prune)
                 pruned: list[dict[str, Any]] = []
-                if clean_mode != "warm_standby" and self._active_count(tier="active") > 0:
+                if clean_mode == "grow" and self._active_count(tier="active") > 0:
                     self._event_log.info("probe", "开始巡检存量账号，自动清理失效或 0 配额槽位…")
                     with suppress(Exception):
                         pr_res = await self._pool.check_pool(prune=True, ignore_grace=False)
@@ -498,7 +507,8 @@ class SyncService:
                     )
                 elif clean_mode == "warm_standby":
                     goal = standby_target
-                    if alive_before >= goal:
+                    sb_total = self._standby_total()
+                    if alive_before >= goal or sb_total >= goal:
                         self._state.update({"running": False, "lastAt": int(time.time()), "goal": goal})
                         return
                     self._event_log.info(
@@ -1041,7 +1051,9 @@ class SyncService:
         # 3) Silently pre-warm standby pool back to standbyTarget (default 5) when active is healthy
         standby_target = int(policy.get("standbyTarget") or 0)
         standby_ready = self._active_count(tier="standby")
+        standby_total = self._standby_total()
         if (standby_target > 0 and alive >= target and standby_ready < standby_target
+                and standby_total < standby_target
                 and not self._state.get("running") and not self._replenish_in_flight
                 and time.time() >= self._cooldown_until):
             res_sb = self.start_replenish(mode="warm_standby", reason="watchdog-standby")

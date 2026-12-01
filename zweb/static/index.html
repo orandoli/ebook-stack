@@ -93,21 +93,6 @@
   </header>
 
   <main class="content">
-    <!-- 全局界面更新推送横幅 -->
-    <section id="uiUpdateBanner" class="upd-banner hide" role="status" aria-live="polite">
-      <div class="upd-banner-info">
-        <div class="upd-banner-head">
-          <span class="pill acc" id="updBannerBadge">界面更新</span>
-          <strong class="upd-banner-title" id="updBannerTitle">发现界面更新</strong>
-        </div>
-        <div class="upd-banner-desc" id="updBannerDesc"></div>
-      </div>
-      <div class="upd-banner-actions">
-        <button type="button" class="btn-sm" id="btnBannerApply">一键更新</button>
-        <button type="button" class="ghost btn-sm" id="btnBannerDismiss">稍后</button>
-      </div>
-    </section>
-
     <!-- 主视图：未搜书居中聚焦舞台 / 搜书后全宽双列书架网格 -->
     <section id="view-search" class="is-idle" aria-label="搜书下载">
       <div class="search-stage">
@@ -172,7 +157,7 @@
           <button type="button" class="anchor-chip active" data-jump="secPool">账号池</button>
           <button type="button" class="anchor-chip" data-jump="policyCard">守护策略</button>
           <button type="button" class="anchor-chip" data-jump="proxyCard">网络代理</button>
-          <button type="button" class="anchor-chip" data-jump="diagCard">更新与诊断</button>
+          <button type="button" class="anchor-chip" data-jump="diagCard">诊断工具</button>
         </nav>
       </div>
       <button type="button" class="ghost btn-sm" id="btnCloseAdmin" aria-label="关闭抽屉">关闭 <kbd>Esc</kbd></button>
@@ -356,92 +341,6 @@
         </div>
 
         <div class="drawer-folds">
-          <details class="fold-card" id="uiUpdateCard">
-            <summary class="fold-summary">
-              <div class="fold-left">
-                <span class="card-title">网页更新推送与一键更新</span>
-                <span class="pill" id="updNote">未配置</span>
-              </div>
-              <span class="hint">展开配置 ▾</span>
-            </summary>
-            <div class="fold-body">
-              <div class="bar" style="margin-bottom:12px;justify-content:space-between">
-                <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="updEnabled"> 启用自动推送检测
-                </label>
-                <div class="bar">
-                  <label class="small" style="display:flex;align-items:center;gap:6px">
-                    <span>间隔(分)</span>
-                    <input type="number" id="updInterval" min="5" max="1440" value="30" style="width:72px">
-                  </label>
-                  <select id="updSourceType" aria-label="更新源类型">
-                    <option value="github">GitHub 仓库</option>
-                    <option value="manifest">Manifest JSON 清单</option>
-                    <option value="direct">直链 HTML 地址</option>
-                  </select>
-                </div>
-              </div>
-
-              <div id="updPaneGithub" class="upd-pane">
-                <div class="upd-fields">
-                  <label class="upd-field" style="flex:1 1 220px">
-                    <span class="hint">GitHub 仓库（owner/repo 或完整 URL）</span>
-                    <input type="text" id="updGithubRepo" placeholder="例如 owner/ebook-stack">
-                  </label>
-                  <label class="upd-field" style="flex:0 1 140px">
-                    <span class="hint">分支</span>
-                    <input type="text" id="updGithubBranch" value="main" placeholder="main">
-                  </label>
-                </div>
-              </div>
-
-              <div id="updPaneManifest" class="upd-pane hide">
-                <div class="upd-fields">
-                  <label class="upd-field" style="flex:1 1 100%">
-                    <span class="hint">Manifest JSON 清单地址</span>
-                    <input type="text" id="updManifestUrl" placeholder="https://example.com/ui-manifest.json">
-                  </label>
-                </div>
-              </div>
-
-              <div id="updPaneDirect" class="upd-pane hide">
-                <div class="upd-fields">
-                  <label class="upd-field" style="flex:1 1 220px">
-                    <span class="hint">网关界面直链</span>
-                    <input type="text" id="updZwebUrl" placeholder="https://example.com/zweb/static/index.html">
-                  </label>
-                  <label class="upd-field" style="flex:1 1 220px">
-                    <span class="hint">门户界面直链</span>
-                    <input type="text" id="updLandingUrl" placeholder="https://example.com/landing/index.html">
-                  </label>
-                </div>
-              </div>
-
-              <div class="upd-fields" style="margin-top:10px">
-                <label class="upd-field" style="flex:1 1 200px">
-                  <span class="hint">GitHub 镜像前缀（可选）</span>
-                  <input type="text" id="updMirror" placeholder="https://ghproxy.net/">
-                </label>
-                <label class="upd-field" style="flex:1 1 180px">
-                  <span class="hint">GitHub Token（可选）</span>
-                  <input type="password" id="updToken" placeholder="留空不改" autocomplete="new-password">
-                </label>
-              </div>
-
-              <div id="updLocalInfo">
-                <div class="small" style="margin-top:12px">正在读取本地界面指纹…</div>
-              </div>
-
-              <div class="bar" style="margin-top:12px">
-                <button type="button" class="btn-sm" id="btnSaveUpd">保存配置</button>
-                <button type="button" class="ghost btn-sm" id="btnCheckUpd">立即检查</button>
-                <button type="button" class="ghost btn-sm" id="btnApplyUpd">立即一键更新</button>
-                <button type="button" class="ghost btn-sm" id="btnRollbackUpd">回滚上一版</button>
-              </div>
-              <pre id="updOut" class="hide"></pre>
-            </div>
-          </details>
-
           <details class="fold-card" id="diagCard">
             <summary class="fold-summary">
               <div class="fold-left">

@@ -2,7 +2,6 @@ import { $, api, appState, showToast } from "./api.js";
 import { initSearchDl, pollJobs } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
-import { initUiUpdate } from "./ui-update.js";
 
 function applyTheme(t) {
   const next = t === "light" ? "light" : "dark";
@@ -39,10 +38,6 @@ export function closeAdminDrawer() {
 function jumpInDrawer(targetId) {
   const target = document.getElementById(targetId);
   if (!target) return;
-  if (targetId === "diagCard") {
-    const upd = document.getElementById("uiUpdateCard");
-    if (upd && upd.tagName === "DETAILS") upd.open = true;
-  }
   if (target.tagName === "DETAILS") target.open = true;
   target.scrollIntoView({ behavior: "smooth", block: "start" });
   document.querySelectorAll(".anchor-chip").forEach((b) => {
@@ -164,7 +159,6 @@ function bootstrap() {
   initSearchDl();
   initPool({ refreshStatus });
   initNetwork({ loadPool, refreshStatus });
-  initUiUpdate();
 
   refreshStatus();
   loadPool();

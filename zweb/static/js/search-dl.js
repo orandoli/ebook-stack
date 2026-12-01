@@ -100,23 +100,30 @@ function dl(i, btnEl, mode) {
     btnEl.textContent = "排队中…";
   }
   api("/api/download", { id, mode: dlMode }).then((r) => {
-    if (btnEl) {
-      btnEl.disabled = false;
-      btnEl.textContent = dlMode === "ingest" ? "已入库队列" : "已开始下载";
+    if (!r || !r.job) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = origText || (dlMode === "ingest" ? "仅入库" : "⬇ 下载到本机");
+      }
+      showToast((r && (r.detail || r.error)) || "提交下载失败", "bad");
+      return;
     }
-    if (r && r.job) {
-      if (btnEl && (dlMode === "local" || dlMode === "both")) {
+    if (btnEl) {
+      if (dlMode === "local" || dlMode === "both") {
         jobButtonMap[r.job] = btnEl;
         btnEl.disabled = true;
         btnEl.textContent = "服务器拉取中…";
-      }
-      if (dlMode === "local" || dlMode === "both") {
-        autoSaveJobs[r.job] = true;
-        showToast("已开始拉取：" + (b.title || b.name || id) + "，完成后自动保存", "ok");
-        setTimeout(pollJobs, 1200);
       } else {
-        showToast("已加入投递箱入库队列：" + (b.title || b.name || id), "ok");
+        btnEl.disabled = false;
+        btnEl.textContent = "已入库队列";
       }
+    }
+    if (dlMode === "local" || dlMode === "both") {
+      autoSaveJobs[r.job] = true;
+      showToast("已开始拉取：" + (b.title || b.name || id) + "，完成后自动保存", "ok");
+      setTimeout(pollJobs, 1200);
+    } else {
+      showToast("已加入投递箱入库队列：" + (b.title || b.name || id), "ok");
     }
     pollJobs();
   }).catch(() => {
@@ -136,6 +143,12 @@ function cancelJob(jobId, btnEl) {
   }
   api("/api/jobs/" + encodeURIComponent(jobId) + "/cancel", {}).then((r) => {
     delete autoSaveJobs[jobId];
+    const cardBtn = jobButtonMap[jobId];
+    if (cardBtn) {
+      cardBtn.disabled = false;
+      cardBtn.textContent = "⬇ 下载到本机";
+      delete jobButtonMap[jobId];
+    }
     if (r && r.ok !== false) {
       showToast("已请求取消下载任务", "warn");
     } else {
@@ -286,8 +299,8 @@ export function pollJobs() {
         }
         triggerBrowserSave(j.downloadUrl, j.fileName || "");
         showToast("已就绪，正保存到本机（如手机未弹出可再点「保存文件」或顶栏「传输」）", "ok");
-      } else if ((j.status === "error" || j.status === "cancelled") && autoSaveJobs[j.id]) {
-        delete autoSaveJobs[j.id];
+      } else if (j.status === "error" || j.status === "cancelled") {
+        if (autoSaveJobs[j.id]) delete autoSaveJobs[j.id];
         const cardBtn = jobButtonMap[j.id];
         if (cardBtn) {
           cardBtn.disabled = false;
