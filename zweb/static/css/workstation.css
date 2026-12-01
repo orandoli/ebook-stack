@@ -306,7 +306,7 @@ button.nav-item.active:focus-visible {
     0 14px 32px -16px rgba(28, 25, 23, .14);
 }
 .search-bar-unified:hover {
-  border-color: rgba(217, 155, 67, .38);
+  border-color: var(--acc-bd);
 }
 .search-bar-unified:focus-within {
   border-color: var(--acc);
@@ -531,9 +531,9 @@ button.nav-item.active:focus-visible {
   backdrop-filter: blur(4px);
 }
 .cover-ext.fmt-epub { color: #34d399; }
-.cover-ext.fmt-pdf { color: #f87171; }
-.cover-ext.fmt-mobi, .cover-ext.fmt-azw3 { color: #e6ac58; }
-.cover-ext.fmt-txt { color: #fbbf24; }
+.cover-ext.fmt-pdf { color: #fb7185; }
+.cover-ext.fmt-mobi, .cover-ext.fmt-azw3 { color: #a5b4fc; }
+.cover-ext.fmt-txt { color: #7dd3fc; }
 
 .book-body {
   display: flex;
@@ -872,10 +872,10 @@ tbody tr:focus-within .row-actions {
 .log-line { display: flex; gap: 8px; align-items: baseline; padding: 1px 0; word-break: break-word; }
 .log-ts { color: #6e6a62; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .log-lvl { flex: 0 0 auto; font-weight: 700; min-width: 50px; }
-.log-info .log-lvl { color: #d99b43; }
+.log-info .log-lvl { color: #818cf8; }
 .log-ok .log-lvl { color: #34d399; }
-.log-warn .log-lvl { color: #fbbf24; }
-.log-error .log-lvl { color: #f87171; }
+.log-warn .log-lvl { color: #38bdf8; }
+.log-error .log-lvl { color: #fb7185; }
 .log-msg { flex: 1 1 auto; color: #e2ddd4; }
 
 /* ================= View 3: 2-Column Grouped Settings ================= */
