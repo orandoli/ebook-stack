@@ -168,7 +168,7 @@ button {
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease, opacity .15s ease;
 }
 
-button:not(.nav-item):not(.chip):not(.ghost):not(.mob-tab):not(.rail-tab):not(.status-pill):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.settings-nav-btn):not(.anchor-chip):hover:not(:disabled) {
+button:not(.nav-item):not(.chip):not(.ghost):not(.mob-tab):not(.rail-tab):not(.status-pill):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.settings-nav-btn):not(.anchor-chip):not(.tb-btn):hover:not(:disabled) {
   background: var(--acc-hover);
 }
 button:active:not(:disabled) { transform: translateY(1px); }

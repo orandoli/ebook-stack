@@ -32,14 +32,24 @@
     </a>
 
     <div class="tb-right">
-      <!-- 按需弹出的传输中心按钮（不再常驻挤压主屏） -->
+      <!-- 合并后的统一「状态 + 账号池与设置」按钮 -->
+      <button type="button" class="tb-btn tb-btn-status" id="btnOpenAdmin" title="打开账号池与系统设置">
+        <span class="tb-status-inner" id="state"><span class="dot"></span><span>检查中…</span></span>
+        <span class="tb-inner-sep" aria-hidden="true"></span>
+        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span class="hide-sm">设置</span>
+      </button>
+
+      <!-- 按需弹出的传输中心按钮 -->
       <div class="transfer-pop-anchor">
-        <button type="button" class="ghost icon-btn drawer-trigger" id="btnToggleTransfer" aria-expanded="false" title="查看下载队列与已下文件">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" class="tb-btn" id="btnToggleTransfer" aria-expanded="false" title="查看下载队列与已下文件">
+          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
           <span>传输</span>
-          <span class="nav-badge" id="navJobsBadge">0</span>
+          <span class="tb-cnt" id="navJobsBadge">0</span>
         </button>
 
         <!-- 传输中心悬浮面板 -->
@@ -77,18 +87,9 @@
         </section>
       </div>
 
-      <button type="button" class="status-pill" id="state" title="打开账号池与系统设置">
-        <span class="dot"></span><span>检查中…</span>
-      </button>
-      <button type="button" class="ghost icon-btn drawer-trigger" id="btnOpenAdmin" title="打开账号池与系统设置">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-        </svg>
-        <span class="hide-sm">账号池与设置</span>
-        <span class="nav-badge" id="navProxyBadge">直连</span>
-      </button>
-      <a class="tb-link hide-sm" id="portalLink" href="http://127.0.0.1:8888/" target="_self" title="返回书库门户">门户</a>
-      <button type="button" class="ghost icon-btn" id="btnTheme" title="切换浅色/暗色主题">浅色</button>
+      <span class="tb-divider hide-sm" aria-hidden="true"></span>
+      <a class="tb-btn tb-btn-ghost hide-sm" id="portalLink" href="http://127.0.0.1:8888/" target="_self" title="返回书库门户">门户</a>
+      <button type="button" class="tb-btn tb-btn-ghost" id="btnTheme" title="切换浅色/暗色主题">浅色</button>
     </div>
   </header>
 

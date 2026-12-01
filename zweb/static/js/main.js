@@ -141,7 +141,6 @@ function bootstrap() {
   if ($("#portalLink")) $("#portalLink").href = portalUrl;
 
   if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("secPool");
-  if ($("#state")) $("#state").onclick = () => openAdminDrawer("secPool");
   if ($("#btnCloseAdmin")) $("#btnCloseAdmin").onclick = closeAdminDrawer;
   if ($("#adminDrawerBackdrop")) {
     $("#adminDrawerBackdrop").onclick = (e) => {
