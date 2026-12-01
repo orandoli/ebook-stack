@@ -465,6 +465,9 @@ button.nav-item.active:focus-visible {
   align-items: stretch;
   gap: 14px;
   padding: 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 13px;
@@ -1187,48 +1190,57 @@ tbody tr:focus-within .row-actions {
 }
 
 @media (max-width: 780px) {
-  .stage-heading h1 { font-size: 24px; }
+  .stage-heading h1 { font-size: 26px; }
   .topbar-v2 {
     grid-template-columns: auto 1fr;
-    padding: 0 14px;
+    padding: 0 12px;
+    gap: 8px;
   }
   .seg-nav { display: none; }
-  .hide-sm { display: none; }
-  .content { padding: 14px 14px 80px; }
-  .book-card { flex-direction: column; align-items: stretch; }
-  .book-actions { justify-content: flex-end; }
+  .hide-sm { display: none !important; }
+  .content { padding: 14px 12px 48px; }
+  .book-card {
+    gap: 11px;
+    padding: 12px;
+  }
+  .book-cover-wrap, .fmt-badge {
+    flex: 0 0 54px;
+    width: 54px;
+    height: 78px;
+  }
+  .book-title {
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
+  }
+  .book-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
   .row-actions { opacity: 1; }
   .console-preview { display: none !important; }
-  .mobile-tabbar {
+  .transfer-popover {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 80;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    background: var(--topbar-bg);
-    backdrop-filter: blur(16px);
-    border-top: 1px solid var(--line);
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    top: 62px;
+    left: 12px;
+    right: 12px;
+    width: auto;
   }
-  .mob-tab {
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    padding: 7px 4px;
-    color: var(--muted);
-    font-size: 12.5px;
-    font-weight: 560;
+  .drawer-panel {
+    width: 100vw;
   }
-  .mob-tab.active { background: var(--acc-soft); color: var(--acc); font-weight: 660; }
-  .mob-tab-top { display: inline-flex; align-items: center; gap: 5px; }
-  .mob-badge {
-    font-size: 10.5px;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--muted);
+  .drawer-head {
+    padding: 0 14px;
   }
-  .mob-tab.active .mob-badge { background: var(--acc); color: var(--acc-fg); }
+  .drawer-body {
+    padding: 14px 14px 28px;
+  }
+}
+
+@media (max-width: 560px) {
+  .brand-title { display: none; }
+  .tb-btn { padding: 0 9px; font-size: 12px; gap: 5px; }
+  .tb-inner-sep { display: none; }
+  .search-kbd { display: none; }
+  .search-bar-unified { padding: 5px 5px 5px 12px; }
+  .search-bar-unified #btnSearch { height: 36px; padding: 0 16px; }
 }
