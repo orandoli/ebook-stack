@@ -7,6 +7,7 @@ let selectedExt = "";
 const RECENT_KEY = "ebook_zweb_recent_q";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
+const jobButtonMap = {};
 
 function loadRecentQueries() {
   try {
@@ -104,9 +105,14 @@ function dl(i, btnEl, mode) {
       btnEl.textContent = dlMode === "ingest" ? "已入库队列" : "已开始下载";
     }
     if (r && r.job) {
+      if (btnEl && (dlMode === "local" || dlMode === "both")) {
+        jobButtonMap[r.job] = btnEl;
+        btnEl.disabled = true;
+        btnEl.textContent = "服务器拉取中…";
+      }
       if (dlMode === "local" || dlMode === "both") {
         autoSaveJobs[r.job] = true;
-        showToast("已开始下载到本机：" + (b.title || b.name || id) + "，完成后将自动弹出保存", "ok");
+        showToast("已开始拉取：" + (b.title || b.name || id) + "，完成后自动保存", "ok");
         setTimeout(pollJobs, 1200);
       } else {
         showToast("已加入投递箱入库队列：" + (b.title || b.name || id), "ok");
@@ -271,10 +277,23 @@ export function pollJobs() {
       if (j.status === "done" && j.downloadUrl && autoSaveJobs[j.id] && !triggeredSaveJobs[j.id]) {
         triggeredSaveJobs[j.id] = true;
         delete autoSaveJobs[j.id];
+        const cardBtn = jobButtonMap[j.id];
+        if (cardBtn) {
+          cardBtn.disabled = false;
+          cardBtn.textContent = "⬇ 保存文件";
+          cardBtn.onclick = () => triggerBrowserSave(j.downloadUrl, j.fileName || "");
+          delete jobButtonMap[j.id];
+        }
         triggerBrowserSave(j.downloadUrl, j.fileName || "");
-        showToast("下载完成，正保存到本机（如被拦截可点右侧「保存文件」）", "ok");
+        showToast("已就绪，正保存到本机（如手机未弹出可再点「保存文件」或顶栏「传输」）", "ok");
       } else if ((j.status === "error" || j.status === "cancelled") && autoSaveJobs[j.id]) {
         delete autoSaveJobs[j.id];
+        const cardBtn = jobButtonMap[j.id];
+        if (cardBtn) {
+          cardBtn.disabled = false;
+          cardBtn.textContent = "⬇ 下载到本机";
+          delete jobButtonMap[j.id];
+        }
       }
     });
     if (!jobs.length) {
