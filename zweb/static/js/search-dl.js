@@ -205,9 +205,17 @@ export function doSearch(pageArg) {
       if (pub) metaParts.push(pub);
       if (lang) metaParts.push(lang);
       if (isbn) metaParts.push("ISBN " + isbn);
+      const coverUrl = String(b.cover || b.coverUrl || "").trim();
+      const thumbHtml = (coverUrl && /^https?:\/\//i.test(coverUrl))
+        ? '<div class="book-cover-wrap">' +
+            '<img class="book-cover" src="/api/cover?url=' + encodeURIComponent(coverUrl) + '" alt="" loading="lazy">' +
+            '<div class="fmt-badge ' + fmtCls + ' book-cover-fb hide">' + esc(ext2 || "FILE") + '</div>' +
+            '<span class="cover-ext ' + fmtCls + '">' + esc(ext2 || "FILE") + '</span>' +
+          '</div>'
+        : '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>';
       return '<article class="book-card">' +
         '<div class="book-left">' +
-          '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>' +
+          thumbHtml +
           '<div class="book-info">' +
             '<div class="book-title">' + esc(title) + '</div>' +
             '<div class="book-author">' + esc(author) + '</div>' +
@@ -220,6 +228,18 @@ export function doSearch(pageArg) {
         '</div>' +
       '</article>';
     }).join("");
+    document.querySelectorAll("#results img.book-cover").forEach((img) => {
+      img.onerror = () => {
+        img.classList.add("hide");
+        const wrap = img.parentElement;
+        if (wrap) {
+          const fb = wrap.querySelector(".book-cover-fb");
+          const tag = wrap.querySelector(".cover-ext");
+          if (fb) fb.classList.remove("hide");
+          if (tag) tag.classList.add("hide");
+        }
+      };
+    });
     document.querySelectorAll("#results button[data-dl-local]").forEach((btn) => {
       btn.onclick = () => {
         const mode = ($("#chkAlsoIngest") && $("#chkAlsoIngest").checked) ? "both" : "local";

@@ -3,9 +3,87 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import asyncio
+import ipaddress
+import socket
+import ssl
+import urllib.parse
+import urllib.request
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
+
+_FAKE_IP_NETS = (
+    ipaddress.ip_network("198.18.0.0/15"),
+    ipaddress.ip_network("2001:2::/48"),
+)
+_MAX_COVER_BYTES = 2 * 1024 * 1024
+
+
+def _is_forbidden_cover_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    for net in _FAKE_IP_NETS:
+        if ip_obj.version == net.version and ip_obj in net:
+            return False
+    return bool(
+        ip_obj.is_loopback
+        or ip_obj.is_private
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_unspecified
+        or ip_obj.is_reserved
+    )
+
+
+def _fetch_cover_sync(url: str, proxy_url: str = "") -> tuple[bytes, str]:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="invalid cover url")
+    host = parsed.hostname.strip("[]")
+    try:
+        literal_ip = ipaddress.ip_address(host)
+    except ValueError:
+        literal_ip = None
+    if literal_ip is not None:
+        if _is_forbidden_cover_ip(literal_ip):
+            raise HTTPException(status_code=403, detail="forbidden cover host")
+    else:
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except OSError as exc:
+            raise HTTPException(status_code=502, detail=f"dns failed: {exc}") from exc
+        for item in infos:
+            ip_str = str(item[4][0]).split("%")[0]
+            if _is_forbidden_cover_ip(ipaddress.ip_address(ip_str)):
+                raise HTTPException(status_code=403, detail="forbidden cover host")
+
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    handlers: list[urllib.request.BaseHandler] = [urllib.request.HTTPSHandler(context=ctx)]
+    if proxy_url:
+        handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+    opener = urllib.request.build_opener(*handlers)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        },
+    )
+    try:
+        with opener.open(req, timeout=8.0) as resp:
+            ctype = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
+            if not ctype.startswith("image/"):
+                raise HTTPException(status_code=502, detail="upstream did not return an image")
+            data = resp.read(_MAX_COVER_BYTES + 1)
+            if len(data) > _MAX_COVER_BYTES:
+                raise HTTPException(status_code=502, detail="cover image too large")
+            return data, ctype
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)[:160]) from exc
 
 
 class SearchReq(BaseModel):
@@ -38,6 +116,22 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
             count=req.count,
             ext=req.ext,
             account=req.account,
+        )
+
+    @router.get("/api/cover", dependencies=auth)
+    async def cover(request: Request, url: str = Query(..., min_length=8, max_length=1200)):
+        proxy_url = ""
+        proxy_svc = getattr(request.app.state, "proxy", None)
+        if proxy_svc is not None and hasattr(proxy_svc, "active_url"):
+            try:
+                proxy_url = str(proxy_svc.active_url() or "")
+            except Exception:
+                proxy_url = ""
+        data, ctype = await asyncio.to_thread(_fetch_cover_sync, url, proxy_url)
+        return Response(
+            content=data,
+            media_type=ctype,
+            headers={"Cache-Control": "public, max-age=86400"},
         )
 
     @router.post("/api/download", dependencies=auth)

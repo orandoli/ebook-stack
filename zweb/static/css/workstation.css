@@ -381,9 +381,9 @@ button.nav-item.active:focus-visible {
 }
 
 .fmt-badge {
-  flex: 0 0 46px;
-  height: 46px;
-  border-radius: 10px;
+  flex: 0 0 52px;
+  height: 74px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -397,6 +397,46 @@ button.nav-item.active:focus-visible {
 .fmt-badge.fmt-pdf { background: var(--bad-soft); color: var(--bad); border-color: var(--bad-bd); }
 .fmt-badge.fmt-mobi, .fmt-badge.fmt-azw3 { background: var(--acc-soft); color: var(--acc); border-color: var(--acc-bd); }
 .fmt-badge.fmt-txt { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-bd); }
+
+.book-cover-wrap {
+  position: relative;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 74px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .24);
+}
+.book-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.book-cover-fb {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.cover-ext {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font: 700 9.5px/1 var(--mono);
+  background: rgba(14, 15, 18, .82);
+  color: #edece8;
+  border: 1px solid rgba(255, 248, 235, .18);
+  backdrop-filter: blur(4px);
+}
+.cover-ext.fmt-epub { color: #34d399; }
+.cover-ext.fmt-pdf { color: #f87171; }
+.cover-ext.fmt-mobi, .cover-ext.fmt-azw3 { color: #e6ac58; }
+.cover-ext.fmt-txt { color: #fbbf24; }
 
 .book-info { min-width: 0; flex: 1 1 auto; }
 .book-title {
