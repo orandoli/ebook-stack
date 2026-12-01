@@ -316,3 +316,70 @@ def test_pool_auto_replenish_keeps_three_accounts_and_refills_on_prune(settings,
         asyncio.run(scenario())
     finally:
         db.close()
+
+
+def test_v2_pool_grow_policy_and_live_logs(settings, fake_cli):
+    from fastapi.testclient import TestClient
+    from unittest.mock import AsyncMock, Mock
+    from zweb.app import create_app
+
+    app = create_app(settings, cli=fake_cli)
+    batch = [
+        {"host": "mirror.example", "userId": f"200{i}", "userKey": f"key{i:04d}"}
+        for i in range(1, 12)
+    ]
+    app.state.probe = Mock(probe_domain=AsyncMock(return_value={
+        "domain": "https://mirror.example",
+        "host": "mirror.example",
+        "ok": True,
+        "verdict": "eapi",
+    }))
+    app.state.sync._probe = app.state.probe
+    app.state.sync._fetcher = lambda n, w: list(batch)
+
+    async def fake_provision(aid, host, accs, per_host=3):
+        chosen = accs[0]
+        sess = app.state.pool.account_home(aid) / ".config" / "zlib" / "session.json"
+        sess.parent.mkdir(parents=True, exist_ok=True)
+        sess.write_text("{}", encoding="utf-8")
+        return True, {"daily_remaining": 10, "daily_allowed": 10}, chosen["userId"], ""
+
+    app.state.pool.provision_host_account = fake_provision
+
+    with TestClient(app) as client:
+        # 1) Policy GET / POST persists dynamically
+        pol0 = client.get("/api/pool/policy").json()["policy"]
+        assert pol0["minTarget"] == 3
+        pol1 = client.post("/api/pool/policy", json={"minTarget": 3, "defaultAddCount": 3, "watchdogSec": 180}).json()["policy"]
+        assert pol1["watchdogSec"] == 180
+
+        # 2) First grow: 0 -> 3 (slot-1..slot-3)
+        r1 = client.post("/api/pool/replenish", json={"mode": "grow", "addCount": 3}).json()
+        assert r1["ok"] is True and r1["started"] is True
+        for _ in range(50):
+            lv = client.get("/api/pool/logs").json()
+            if not lv["running"]:
+                break
+            time.sleep(0.05)
+        assert lv["alive"] == 3
+        assert len(lv["logs"]) >= 4
+        cursor = lv["lastId"]
+        ids1 = {a["id"] for a in client.get("/api/pool").json()["accounts"]}
+        assert ids1 == {"slot-1", "slot-2", "slot-3"}
+
+        # 3) Second grow when already at 3 -> expands to 6 (slot-1..slot-6)
+        r2 = client.post("/api/pool/replenish", json={"mode": "grow", "addCount": 3}).json()
+        assert r2["ok"] is True and r2["started"] is True
+        for _ in range(50):
+            lv2 = client.get(f"/api/pool/logs?after_id={cursor}").json()
+            if not lv2["running"]:
+                break
+            time.sleep(0.05)
+        assert lv2["alive"] == 6
+        assert len(lv2["logs"]) >= 3
+        ids2 = {a["id"] for a in client.get("/api/pool").json()["accounts"]}
+        assert ids2 == {"slot-1", "slot-2", "slot-3", "slot-4", "slot-5", "slot-6"}
+
+        # 4) Clear logs works cleanly
+        assert client.post("/api/pool/logs/clear").json()["ok"] is True
+        assert client.get("/api/pool/logs").json()["logs"] == []

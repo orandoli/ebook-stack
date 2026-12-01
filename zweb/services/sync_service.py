@@ -19,10 +19,12 @@ if __package__ == "services":
     from core.config import Settings
     from db.connection import Database
     from db.repositories import CredentialRepo, DomainRepo, KvRepo, PoolRepo
+    from services.event_log import PoolEventLogger
 else:
     from ..core.config import Settings
     from ..db.connection import Database
     from ..db.repositories import CredentialRepo, DomainRepo, KvRepo, PoolRepo
+    from .event_log import PoolEventLogger
 
 
 UA = (
@@ -108,6 +110,7 @@ class SyncService:
         pool: Any = None,
         proxy: Any = None,
         *,
+        event_log: Optional[PoolEventLogger] = None,
         fetcher: Optional[Callable[[int, int], list[dict[str, str]]]] = None,
     ):
         self._settings = settings
@@ -115,6 +118,7 @@ class SyncService:
         self._probe = probe
         self._pool = pool
         self._proxy = proxy
+        self._event_log = event_log if event_log is not None else PoolEventLogger(db)
         self._fetcher = fetcher
         self._domains_repo = DomainRepo(db)
         self._creds_repo = CredentialRepo(db)
@@ -128,6 +132,59 @@ class SyncService:
         self._watchdog_task: Optional[asyncio.Task[Any]] = None
         self._cooldown_until: float = 0.0
         self._last_replenish_reason: str = ""
+        self._replenish_in_flight: bool = False
+
+    def get_policy(self) -> dict[str, Any]:
+        defaults = {
+            "minTarget": max(0, int(getattr(self._settings, "pool_target_size", 3) or 0)),
+            "defaultAddCount": 3,
+            "maxPoolSize": 30,
+            "autoReplenish": bool(getattr(self._settings, "pool_auto_replenish", True)),
+            "watchdogSec": max(15, int(getattr(self._settings, "pool_watchdog_sec", 300) or 300)),
+            "cooldownSec": max(5, int(getattr(self._settings, "pool_replenish_cooldown_sec", 90) or 90)),
+        }
+        try:
+            saved = self._kv.get("pool_policy")
+        except Exception:
+            saved = None
+        if isinstance(saved, dict):
+            out = dict(defaults)
+            if "minTarget" in saved:
+                out["minTarget"] = max(0, min(int(saved["minTarget"]), 30))
+            if "defaultAddCount" in saved:
+                out["defaultAddCount"] = max(1, min(int(saved["defaultAddCount"]), 15))
+            if "maxPoolSize" in saved:
+                out["maxPoolSize"] = max(max(1, out["minTarget"]), min(int(saved["maxPoolSize"]), 50))
+            if "autoReplenish" in saved:
+                out["autoReplenish"] = bool(saved["autoReplenish"])
+            if "watchdogSec" in saved:
+                out["watchdogSec"] = max(15, min(int(saved["watchdogSec"]), 86400))
+            if "cooldownSec" in saved:
+                out["cooldownSec"] = max(5, min(int(saved["cooldownSec"]), 3600))
+            return out
+        return defaults
+
+    def update_policy(self, updates: dict[str, Any]) -> dict[str, Any]:
+        cur = self.get_policy()
+        if "minTarget" in updates and updates["minTarget"] is not None:
+            cur["minTarget"] = max(0, min(int(updates["minTarget"]), 30))
+        if "defaultAddCount" in updates and updates["defaultAddCount"] is not None:
+            cur["defaultAddCount"] = max(1, min(int(updates["defaultAddCount"]), 15))
+        if "maxPoolSize" in updates and updates["maxPoolSize"] is not None:
+            cur["maxPoolSize"] = max(max(1, cur["minTarget"]), min(int(updates["maxPoolSize"]), 50))
+        if "autoReplenish" in updates and updates["autoReplenish"] is not None:
+            cur["autoReplenish"] = bool(updates["autoReplenish"])
+        if "watchdogSec" in updates and updates["watchdogSec"] is not None:
+            cur["watchdogSec"] = max(15, min(int(updates["watchdogSec"]), 86400))
+        if "cooldownSec" in updates and updates["cooldownSec"] is not None:
+            cur["cooldownSec"] = max(5, min(int(updates["cooldownSec"]), 3600))
+        self._kv.set("pool_policy", cur)
+        self._event_log.info(
+            "policy",
+            f"已更新池策略：保底 {cur['minTarget']} 个 · 每次扩充 +{cur['defaultAddCount']} · "
+            f"自动补齐={'开' if cur['autoReplenish'] else '关'} · 巡检间隔 {cur['watchdogSec']}s",
+        )
+        return cur
 
     def _active_proxy(self) -> str:
         if self._proxy is not None and hasattr(self._proxy, "active_proxy_url"):
@@ -267,24 +324,25 @@ class SyncService:
         return int(self._pool.status_counts().get("withSession", 0))
 
     def _next_slot_id(self, host: str, existing_ids: set[str]) -> str:
-        base = _pool_id(host)
-        if base not in existing_ids:
-            return base
-        for idx in range(2, 50):
-            cand = f"{base[:34]}-{idx}"
+        del host
+        for idx in range(1, 200):
+            cand = f"slot-{idx}"
             if cand not in existing_ids:
                 return cand
-        return f"{base[:30]}-{int(time.time()) % 10000}"
+        return f"slot-{int(time.time()) % 100000}"
 
     async def _provision_to_target(
         self,
         ok_hosts: set[str],
         by_host: dict[str, list[dict[str, str]]],
+        *,
+        goal: Optional[int] = None,
     ) -> tuple[list[str], list[dict[str, Any]]]:
-        """Provision distinct healthy accounts until active pool reaches target_size (default 3)."""
+        """Provision distinct healthy accounts until active pool reaches goal (default policy minTarget)."""
         if self._pool is None:
             return [], []
-        target = max(1, int(getattr(self._settings, "pool_target_size", 3) or 3))
+        policy = self.get_policy()
+        target = max(1, int(goal if goal is not None else (policy["minTarget"] or 3)))
         fed: list[str] = []
         failed: list[dict[str, Any]] = []
 
@@ -306,7 +364,7 @@ class SyncService:
 
         active = self._active_count()
         host_idx = 0
-        max_attempts = max(len(valid_hosts), target * 2)
+        max_attempts = max(len(valid_hosts) * 2, (target - active) * 4 + 2)
         attempts = 0
         while active < target and attempts < max_attempts:
             host = valid_hosts[host_idx % len(valid_hosts)]
@@ -318,6 +376,7 @@ class SyncService:
                     break
                 continue
             aid = self._next_slot_id(host, existing_ids)
+            self._event_log.info("login", f"正在试登 {aid} ← https://{host}（候选 {len(candidates)} 组）")
             ok, prof, used_uid, reason = await self._pool.provision_host_account(
                 aid, host, candidates, per_host=self._settings.harvest_per_host,
             )
@@ -325,7 +384,8 @@ class SyncService:
                 existing_ids.add(aid)
                 if used_uid:
                     used_uids.add(str(used_uid))
-                self._pool.add_account(aid, domain="https://" + host, label="harvest:" + host, enabled=True)
+                self._pool.add_account(aid, domain="https://" + host, label="自动入池", enabled=True)
+                rem_txt = ""
                 acct = self._pool.list_accounts(include_disabled=True)
                 for row in acct:
                     if row.get("id") == aid:
@@ -337,54 +397,108 @@ class SyncService:
                                 row["dailyRemaining"] = int(prof["daily_remaining"])
                             if prof.get("daily_allowed") is not None:
                                 row["dailyAllowed"] = int(prof["daily_allowed"])
+                            if prof.get("daily_remaining") is not None and prof.get("daily_allowed") is not None:
+                                rem_txt = f" · 余量 {prof['daily_remaining']}/{prof['daily_allowed']}"
                         self._pool_repo.upsert(row)
                         break
                 fed.append(aid)
                 active = self._active_count()
+                uid_tag = f" (uid={str(used_uid)[:4]}***)" if used_uid else ""
+                self._event_log.ok("login", f"入池成功 {aid} ← https://{host}{uid_tag}{rem_txt}（当前 {active}/{target}）")
             else:
                 failed.append({"host": host, "reason": reason})
-                # Avoid retrying the same failing host endlessly in one cycle
+                self._event_log.warn("login", f"跳过 https://{host}：{reason}")
                 valid_hosts = [h for h in valid_hosts if h != host]
                 if not valid_hosts:
                     break
 
         return fed, failed
 
-    def request_replenish(self, reason: str = "deficit") -> bool:
-        """Event-driven replenish: immediately top up pool back to target_size on expiry/prune."""
-        target = int(getattr(self._settings, "pool_target_size", 0) or 0)
-        if target <= 0 or not getattr(self._settings, "pool_auto_replenish", False):
-            return False
-        if self._pool is None or self._state.get("running"):
-            return False
-        if self._active_count() >= target:
-            return False
-        now = time.time()
-        if now < self._cooldown_until:
-            return False
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            return False
+    def start_replenish(
+        self,
+        *,
+        mode: str = "grow",
+        add_count: Optional[int] = None,
+        reason: str = "manual",
+    ) -> dict[str, Any]:
+        """Unified one-click replenish/grow orchestrator with real-time event logging."""
+        if self._pool is None:
+            return {"ok": False, "error": "账号池服务未就绪"}
+        if self._state.get("running") or self._replenish_in_flight:
+            return {
+                "ok": False,
+                "error": "上一轮采集/补池正在进行中",
+                "since": self._state.get("since"),
+            }
 
+        policy = self.get_policy()
+        clean_mode = "ensure_min" if mode == "ensure_min" else "grow"
+        step_add = max(1, min(int(add_count if add_count is not None else policy["defaultAddCount"]), 15))
+        min_target = int(policy["minTarget"])
+        max_pool = int(policy["maxPoolSize"])
+
+        now = time.time()
+        self._replenish_in_flight = True
         self._last_replenish_reason = reason
         self._state.pop("error", None)
         self._state.update({
             "running": True,
             "since": int(now),
-            "trigger": f"auto-replenish:{reason}",
-            "targetSize": target,
+            "trigger": f"{clean_mode}:{reason}",
+            "mode": clean_mode,
+            "addCount": step_add,
         })
 
-        async def _replenish() -> None:
+        async def _orchestrate() -> None:
+            t0 = time.time()
             try:
-                fed_cache: list[str] = []
-                # 1) Fast-path: try already-cached ok domains + unused credentials in SQLite
+                # 1) Prune dead/0-quota accounts first (replenish_in_flight blocks recursive ensure_min)
+                pruned: list[dict[str, Any]] = []
+                if self._active_count() > 0:
+                    self._event_log.info("probe", "开始巡检存量账号，自动清理失效或 0 配额槽位…")
+                    with suppress(Exception):
+                        pr_res = await self._pool.check_pool(prune=True, ignore_grace=False)
+                        pruned = pr_res.get("pruned") or []
+                    for item in pruned:
+                        self._event_log.warn(
+                            "prune",
+                            f"已清理失效账号 {item.get('id')}（{item.get('domain', '—')}）：{item.get('reason', '')}",
+                        )
+
+                alive_before = self._active_count()
+                if clean_mode == "grow":
+                    goal = min(max_pool, max(min_target, alive_before + step_add))
+                    self._event_log.info(
+                        "harvest",
+                        f"触发一键采集扩容（当前 {alive_before} 个 → 目标 {goal} 个，计划新增 +{max(0, goal - alive_before)} 个）",
+                    )
+                else:
+                    goal = min_target
+                    if alive_before >= goal:
+                        self._event_log.ok("watchdog", f"当前可用 {alive_before} 个，已满足保底目标 {goal} 个")
+                        self._state.update({"running": False, "lastAt": int(time.time()), "goal": goal})
+                        return
+                    self._event_log.info(
+                        "watchdog",
+                        f"触发自动保底补齐（原因：{reason}，当前 {alive_before} 个 → 保底 {goal} 个）",
+                    )
+
+                self._state["goal"] = goal
+                if alive_before >= goal:
+                    self._event_log.warn("harvest", f"已达池容量上限 {max_pool} 个，无需继续扩容")
+                    self._state.update({"running": False, "lastAt": int(time.time()), "goal": goal})
+                    return
+
+                fed_all: list[str] = []
+                failed_all: list[dict[str, Any]] = []
+
+                # 2) Fast-path from cached verified domains + unused credentials in SQLite
                 ok_domains = [d for d in self._domains_repo.list() if d.get("ok")]
                 ok_hosts = {_host_from_domain(str(d.get("host") or d.get("domain") or "")) for d in ok_domains}
                 ok_hosts.discard("")
                 if ok_hosts:
                     by_host: dict[str, list[dict[str, str]]] = {}
+                    total_cached = 0
                     for host in ok_hosts:
                         creds = [
                             {
@@ -397,71 +511,183 @@ class SyncService:
                         ]
                         if creds:
                             by_host[host] = creds
+                            total_cached += len(creds)
                     if by_host:
-                        fed_cache, _ = await self._provision_to_target(ok_hosts, by_host)
+                        self._event_log.info(
+                            "harvest",
+                            f"优先检查本地凭据缓存：命中 {len(by_host)} 个可用域名、{total_cached} 组候选凭据",
+                        )
+                        fed_c, fail_c = await self._provision_to_target(ok_hosts, by_host, goal=goal)
+                        fed_all.extend(fed_c)
+                        failed_all.extend(fail_c)
 
-                # 2) If still below target, run a fresh harvest round
-                if self._active_count() < target:
-                    deficit = max(1, target - self._active_count())
-                    count = max(self._settings.harvest_count, deficit * 6)
-                    out = await self.run_harvest_once(count, self._settings.harvest_workers)
-                    res = out["result"]
-                    self._state.update({
-                        "running": False,
-                        "lastAt": int(time.time()),
-                        "accounts": res["accountCount"],
-                        "yieldRate": res["yieldRate"],
-                        "ok": res["ok"],
-                        "store": out["store"],
-                        "fed": fed_cache + out["fed"],
-                        "provisionFailed": out["provisionFailed"],
-                        "pruned": out["pruned"],
-                    })
-                    self._runs.append({
-                        "at": int(time.time()),
-                        "code": 0,
-                        "trigger": f"auto-replenish:{reason}",
-                        "ok": res["ok"],
-                        "accounts": res["accountCount"],
-                        "fed": fed_cache + out["fed"],
-                        "failed": len(out["provisionFailed"]),
-                        "pruned": len(out["pruned"]),
-                    })
+                # 3) If still below goal, harvest fresh hop batch + probe EAPI domains + provision
+                res_summary: dict[str, Any] = {}
+                if self._active_count() < goal:
+                    deficit = max(1, goal - self._active_count())
+                    req_n = max(self._settings.harvest_count, min(80, deficit * 8))
+                    self._event_log.info(
+                        "harvest",
+                        f"本地缓存尚缺 {deficit} 个，开始抓取跳板新凭据（{req_n} 轮 / {self._settings.harvest_workers} 线程）…",
+                    )
+                    if self._fetcher is not None:
+                        accounts = await asyncio.to_thread(self._fetcher, req_n, self._settings.harvest_workers)
+                    else:
+                        accounts = await asyncio.to_thread(self._collect_accounts_sync, req_n, self._settings.harvest_workers)
+                    self._event_log.info("harvest", f"跳板抓取完成：拿到 {len(accounts)} 组去重凭据")
+
+                    pu = self._active_proxy()
+                    entries: dict[str, dict[str, Any]] = {}
+                    for a in accounts:
+                        ent = entries.setdefault(a["host"], {"host": a["host"], "accounts": []})
+                        ent["accounts"].append({"userId": a["userId"], "userKey": a["userKey"]})
+
+                    official: list[str] = []
+                    for host in list(entries.keys()):
+                        doms = await asyncio.to_thread(fetch_official_domains, host, proxy_url=pu)
+                        entries[host]["officialDomains"] = doms
+                        for d in doms:
+                            if d not in official:
+                                official.append(d)
+
+                    candidate_hosts = list(entries.keys()) + official
+                    checked: list[dict[str, Any]] = []
+                    seen_h: set[str] = set()
+                    for host in candidate_hosts:
+                        ch = _host_from_domain(host)
+                        if not ch or ch in seen_h:
+                            continue
+                        seen_h.add(ch)
+                        try:
+                            pr = await self._probe.probe_domain("https://" + ch)
+                        except Exception as exc:
+                            pr = {"domain": "https://" + ch, "host": ch, "verdict": "unknown", "ok": False, "detail": str(exc)[:120]}
+                        checked.append(pr)
+                        if pr.get("ok"):
+                            self._event_log.ok("probe", f"域名体检通过 https://{ch} ({pr.get('verdict', 'eapi')})")
+                        else:
+                            self._event_log.warn("probe", f"域名不可用 https://{ch}：{pr.get('verdict', '?')} {pr.get('detail', '')[:80]}")
+
+                    ok_list = [c["domain"] for c in checked if c.get("ok")]
+                    res_summary = {
+                        "startedAt": int(t0),
+                        "finishedAt": int(time.time()),
+                        "durationSec": round(time.time() - t0, 1),
+                        "asked": req_n,
+                        "workers": self._settings.harvest_workers,
+                        "accounts": accounts,
+                        "accountCount": len(accounts),
+                        "yieldRate": round(len(accounts) / req_n * 100, 1) if req_n else 0.0,
+                        "entries": entries,
+                        "officialDomains": official,
+                        "checked": checked,
+                        "ok": ok_list,
+                        "errors": [],
+                    }
+                    store_info = self._save_results(res_summary)
+                    ok_hosts_fresh = {_host_from_domain(d) for d in ok_list}
+                    by_host_fresh: dict[str, list[dict[str, str]]] = {}
+                    for a in accounts:
+                        by_host_fresh.setdefault(a["host"], []).append(a)
+                    fed_f, fail_f = await self._provision_to_target(ok_hosts_fresh, by_host_fresh, goal=goal)
+                    fed_all.extend(fed_f)
+                    failed_all.extend(fail_f)
                 else:
-                    self._state.update({
-                        "running": False,
-                        "lastAt": int(time.time()),
-                        "fed": fed_cache,
-                        "provisionFailed": [],
-                        "pruned": [],
-                    })
-                    self._runs.append({
-                        "at": int(time.time()),
-                        "code": 0,
-                        "trigger": f"auto-replenish-cache:{reason}",
-                        "fed": fed_cache,
-                        "failed": 0,
-                        "pruned": 0,
-                    })
+                    store_info = {"accountsTotal": len(self._creds_repo.list()), "accountsAdded": 0}
 
-                if self._active_count() < target:
-                    self._cooldown_until = time.time() + float(self._settings.pool_replenish_cooldown_sec)
+                alive_after = self._active_count()
+                elapsed = round(time.time() - t0, 1)
+                if alive_after >= goal:
+                    self._event_log.ok(
+                        "harvest",
+                        f"补池完成：本次新增 {len(fed_all)} 个，当前在线 {alive_after} 个（耗时 {elapsed}s）",
+                    )
+                else:
+                    self._cooldown_until = time.time() + float(policy["cooldownSec"])
+                    self._event_log.warn(
+                        "harvest",
+                        f"本轮结束：新增 {len(fed_all)} 个，当前在线 {alive_after}/{goal} 个（耗时 {elapsed}s；"
+                        f"若直连受阻请检查代理设置）",
+                    )
+
+                self._state.update({
+                    "running": False,
+                    "lastAt": int(time.time()),
+                    "goal": goal,
+                    "accounts": res_summary.get("accountCount", 0),
+                    "yieldRate": res_summary.get("yieldRate", 0.0),
+                    "ok": res_summary.get("ok", []),
+                    "store": store_info,
+                    "fed": fed_all,
+                    "provisionFailed": failed_all,
+                    "pruned": pruned,
+                })
+                self._runs.append({
+                    "at": int(time.time()),
+                    "code": 0,
+                    "trigger": f"{clean_mode}:{reason}",
+                    "fed": fed_all,
+                    "failed": len(failed_all),
+                    "pruned": len(pruned),
+                })
             except asyncio.CancelledError:
                 self._state["running"] = False
+                self._event_log.warn("harvest", "补池任务已取消")
                 raise
             except Exception as exc:
-                self._cooldown_until = time.time() + float(self._settings.pool_replenish_cooldown_sec)
+                self._cooldown_until = time.time() + float(policy["cooldownSec"])
                 self._state.update({"running": False, "error": str(exc)[:300]})
+                self._event_log.error("harvest", f"补池异常：{str(exc)[:240]}")
                 self._runs.append({
                     "at": int(time.time()),
                     "code": 1,
-                    "trigger": f"auto-replenish:{reason}",
+                    "trigger": f"{clean_mode}:{reason}",
                     "error": str(exc)[:300],
                 })
-            del self._runs[:-20]
+            finally:
+                self._replenish_in_flight = False
+                del self._runs[:-20]
 
-        self._task = asyncio.create_task(_replenish(), name="zweb-pool-replenish")
-        return True
+        self._task = asyncio.create_task(_orchestrate(), name="zweb-pool-replenish")
+        return {
+            "ok": True,
+            "started": True,
+            "mode": clean_mode,
+            "addCount": step_add,
+            "poll": "/api/pool/logs",
+        }
+
+    def request_replenish(self, reason: str = "deficit") -> bool:
+        """Event-driven auto-replenish: top up pool back to minTarget on expiry/prune."""
+        policy = self.get_policy()
+        target = int(policy["minTarget"])
+        if target <= 0 or not policy["autoReplenish"]:
+            return False
+        if self._pool is None or self._state.get("running") or self._replenish_in_flight:
+            return False
+        if self._active_count() >= target:
+            return False
+        if time.time() < self._cooldown_until:
+            return False
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return False
+        res = self.start_replenish(mode="ensure_min", reason=reason)
+        return bool(res.get("started"))
+
+    def logs_view(self, after_id: int = 0, limit: int = 120) -> dict[str, Any]:
+        logs, last_id = self._event_log.list_after(after_id=after_id, limit=limit)
+        policy = self.get_policy()
+        return {
+            "ok": True,
+            "running": bool(self._state.get("running")),
+            "goal": self._state.get("goal", policy["minTarget"]),
+            "alive": self._active_count(),
+            "policy": policy,
+            "logs": logs,
+            "lastId": last_id,
+        }
 
     def _save_results(self, res: dict[str, Any]) -> dict[str, Any]:
         now = int(time.time())
@@ -644,18 +870,19 @@ class SyncService:
         return self._periodic_task
 
     async def pool_watchdog(self) -> None:
-        """Keep pool topped up to pool_target_size on startup and periodically probe/refill."""
-        target = int(getattr(self._settings, "pool_target_size", 0) or 0)
-        if target <= 0 or not getattr(self._settings, "pool_auto_replenish", False) or self._pool is None:
+        """Keep pool topped up to dynamic minTarget on startup and periodically probe/refill."""
+        if self._pool is None:
             return
         startup_delay = max(0, int(getattr(self._settings, "pool_watchdog_startup_delay_sec", 5)))
-        interval = max(15, int(getattr(self._settings, "pool_watchdog_sec", 300)))
         if startup_delay > 0:
             await asyncio.sleep(startup_delay)
         first = True
         while True:
+            policy = self.get_policy()
+            target = int(policy["minTarget"])
+            interval = max(15, int(policy["watchdogSec"]))
             try:
-                if not self._state.get("running"):
+                if policy["autoReplenish"] and target > 0 and not self._state.get("running"):
                     if not first and self._active_count() > 0:
                         with suppress(Exception):
                             await self._pool.check_pool(prune=True, ignore_grace=False)
@@ -671,8 +898,7 @@ class SyncService:
             await asyncio.sleep(interval)
 
     def start_pool_watchdog(self) -> Optional[asyncio.Task[Any]]:
-        target = int(getattr(self._settings, "pool_target_size", 0) or 0)
-        if target <= 0 or not getattr(self._settings, "pool_auto_replenish", False) or self._pool is None:
+        if self._pool is None:
             return None
         self._watchdog_task = asyncio.create_task(self.pool_watchdog(), name="zweb-pool-watchdog")
         return self._watchdog_task

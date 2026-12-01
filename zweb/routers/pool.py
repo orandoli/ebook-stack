@@ -29,6 +29,20 @@ class LoginReq(BaseModel):
     account: str = ""
 
 
+class ReplenishReq(BaseModel):
+    mode: str = "grow"
+    addCount: int | None = None
+
+
+class PoolPolicyReq(BaseModel):
+    minTarget: int | None = None
+    defaultAddCount: int | None = None
+    maxPoolSize: int | None = None
+    autoReplenish: bool | None = None
+    watchdogSec: int | None = None
+    cooldownSec: int | None = None
+
+
 def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
     router = APIRouter()
     auth = [Depends(auth_dep)]
@@ -80,5 +94,32 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
     @router.get("/api/accounts", dependencies=auth)
     async def accounts_store(request: Request):
         return request.app.state.pool.accounts_store()
+
+    @router.post("/api/pool/replenish", dependencies=auth)
+    async def pool_replenish(req: ReplenishReq, request: Request):
+        return request.app.state.sync.start_replenish(
+            mode=req.mode,
+            add_count=req.addCount,
+            reason="manual",
+        )
+
+    @router.get("/api/pool/logs", dependencies=auth)
+    async def pool_logs(request: Request, after_id: int = 0, limit: int = 120):
+        return request.app.state.sync.logs_view(after_id=after_id, limit=limit)
+
+    @router.post("/api/pool/logs/clear", dependencies=auth)
+    async def pool_logs_clear(request: Request):
+        request.app.state.event_log.clear()
+        return {"ok": True}
+
+    @router.get("/api/pool/policy", dependencies=auth)
+    async def pool_policy_get(request: Request):
+        return {"ok": True, "policy": request.app.state.sync.get_policy()}
+
+    @router.post("/api/pool/policy", dependencies=auth)
+    async def pool_policy_set(req: PoolPolicyReq, request: Request):
+        updates = req.model_dump(exclude_none=True)
+        policy = request.app.state.sync.update_policy(updates)
+        return {"ok": True, "policy": policy}
 
     return router

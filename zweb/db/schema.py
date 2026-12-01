@@ -75,6 +75,13 @@ _SCHEMA = (
         value_json TEXT NOT NULL CHECK (json_valid(value_json)),
         updated_at REAL NOT NULL
     ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS pool_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts REAL NOT NULL,
+        level TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        message TEXT NOT NULL
+    ) STRICT""",
     "CREATE INDEX IF NOT EXISTS pool_accounts_enabled_idx ON pool_accounts (enabled, last_used_at)",
     "CREATE INDEX IF NOT EXISTS pool_accounts_domain_idx ON pool_accounts (domain)",
     "CREATE INDEX IF NOT EXISTS proxies_enabled_idx ON proxies (enabled, fail_count, last_used_at)",
@@ -83,6 +90,7 @@ _SCHEMA = (
     "CREATE INDEX IF NOT EXISTS discovered_domains_ok_idx ON discovered_domains (ok, checked_at)",
     "CREATE INDEX IF NOT EXISTS credential_cache_host_idx ON credential_cache (host, found_at DESC)",
     "CREATE INDEX IF NOT EXISTS credential_cache_found_idx ON credential_cache (found_at DESC)",
+    "CREATE INDEX IF NOT EXISTS pool_logs_ts_idx ON pool_logs (ts DESC, id DESC)",
 )
 
 

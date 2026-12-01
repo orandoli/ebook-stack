@@ -143,33 +143,29 @@ export function doSearch(pageArg) {
       const isbn = b.isbn || "";
       const lang = b.language || "";
       const ext2 = String(b.extension || b.format || "").replace(".", "").toUpperCase();
+      const fmtKey = ext2.toLowerCase();
+      const fmtCls = (fmtKey === "epub" || fmtKey === "pdf" || fmtKey === "txt" || fmtKey === "mobi" || fmtKey === "azw3")
+        ? ("fmt-" + fmtKey)
+        : "";
       const size = typeof b.size === "string" ? b.size : (b.size ? fmt(b.size) : "—");
       const metaParts = [];
-      if (year) metaParts.push("年份 " + year);
+      if (size && size !== "—") metaParts.push(size);
+      if (year) metaParts.push(String(year));
       if (pub) metaParts.push(pub);
-      if (isbn) metaParts.push("ISBN " + isbn);
       if (lang) metaParts.push(lang);
+      if (isbn) metaParts.push("ISBN " + isbn);
       return '<article class="book-card">' +
-        '<div>' +
-          '<div class="book-top">' +
-            '<div class="book-badges">' +
-              '<span class="pill acc">' + esc(ext2 || "—") + '</span>' +
-              '<span class="pill num">' + esc(size) + '</span>' +
-            '</div>' +
-            (year ? '<span class="hint num">' + esc(String(year)) + '</span>' : '') +
+        '<div class="book-left">' +
+          '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>' +
+          '<div class="book-info">' +
+            '<div class="book-title">' + esc(title) + '</div>' +
+            '<div class="book-author">' + esc(author) + '</div>' +
+            (metaParts.length ? '<div class="book-meta">' + metaParts.map((m) => '<span>' + esc(m) + '</span>').join("") + '</div>' : '') +
           '</div>' +
-          '<h4 class="book-title" style="margin-top:8px">' + esc(title) + '</h4>' +
-          '<div class="book-author">' + esc(author) + '</div>' +
         '</div>' +
-        '<div>' +
-          (metaParts.length ? '<div class="book-meta">' + metaParts.map((m) => '<span>' + esc(m) + '</span>').join("") + '</div>' : '') +
-          '<div class="book-foot" style="margin-top:8px">' +
-            '<span class="hint mono">ID ' + esc(String(b.id || b.Id || "—")) + '</span>' +
-            '<div class="book-actions">' +
-              '<button type="button" class="btn-sm" data-dl-local="' + i + '">下载到本机</button>' +
-              '<button type="button" class="ghost btn-sm" data-i="' + i + '">仅入库</button>' +
-            '</div>' +
-          '</div>' +
+        '<div class="book-actions">' +
+          '<button type="button" class="ghost btn-sm" data-i="' + i + '">仅入库</button>' +
+          '<button type="button" class="btn-sm" data-dl-local="' + i + '">⬇ 下载到本机</button>' +
         '</div>' +
       '</article>';
     }).join("");

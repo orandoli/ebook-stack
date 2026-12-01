@@ -18,6 +18,7 @@ if __package__:
     from .db.schema import initialize_schema
     from .routers import network, pool, search_dl, system
     from .services.download_service import DownloadWorkerPool
+    from .services.event_log import PoolEventLogger
     from .services.pool_service import PoolService
     from .services.probe_service import ProbeService
     from .services.proxy_service import ProxyService
@@ -33,6 +34,7 @@ else:
     from db.schema import initialize_schema
     from routers import network, pool, search_dl, system
     from services.download_service import DownloadWorkerPool
+    from services.event_log import PoolEventLogger
     from services.pool_service import PoolService
     from services.probe_service import ProbeService
     from services.proxy_service import ProxyService
@@ -45,12 +47,13 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     cli_adapter = cli if cli is not None else ZlibCliAdapter(cfg)
     db = Database(cfg.db_file)
+    event_log = PoolEventLogger(db)
     proxy_svc = ProxyService(cfg, db, cli_adapter)
     probe_svc = ProbeService()
     pool_svc = PoolService(cfg, db, proxy_svc)
     search_svc = SearchService(cfg, pool_svc, proxy_svc)
     download_svc = DownloadWorkerPool(cfg, db, search_svc)
-    sync_svc = SyncService(cfg, db, probe_svc, pool=pool_svc, proxy=proxy_svc)
+    sync_svc = SyncService(cfg, db, probe_svc, pool=pool_svc, proxy=proxy_svc, event_log=event_log)
     pool_svc.set_on_pool_deficit(sync_svc.request_replenish)
     ui_update_svc = UiUpdateService(cfg, db, proxy=proxy_svc)
 
@@ -64,6 +67,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
 
         initialize_schema(db)
         migrate_legacy_json(db, cfg)
+        event_log.hydrate()
 
         try:
             application.state.cli_version = await cli_adapter.version()
@@ -104,6 +108,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.state.search = search_svc
     application.state.downloads = download_svc
     application.state.sync = sync_svc
+    application.state.event_log = event_log
     application.state.ui_update = ui_update_svc
 
     auth_dep = make_basic_auth(cfg)
