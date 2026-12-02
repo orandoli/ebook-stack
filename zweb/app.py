@@ -43,6 +43,9 @@ else:
     from services.ui_update_service import UiUpdateService
 
 
+APP_VERSION = "1.0.0"
+
+
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     cli_adapter = cli if cli is not None else ZlibCliAdapter(cfg)
@@ -97,7 +100,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
             await download_svc.stop()
             db.close()
 
-    application = FastAPI(title="zweb", docs_url=None, redoc_url=None, lifespan=lifespan)
+    application = FastAPI(title="zweb", version=APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
     application.state.settings = cfg
     application.state.db = db
     application.state.cli = cli_adapter

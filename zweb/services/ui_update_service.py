@@ -82,6 +82,24 @@ _DEFAULT_CACHED = {
 }
 
 
+_UI_VERSION_META_RE = re.compile(
+    r'<meta\s+[^>]*name=["\']zweb-ui-version["\'][^>]*content=["\']([^"\']+)["\']',
+    re.IGNORECASE,
+)
+_UI_VERSION_META_REV_RE = re.compile(
+    r'<meta\s+[^>]*content=["\']([^"\']+)["\'][^>]*name=["\']zweb-ui-version["\']',
+    re.IGNORECASE,
+)
+
+
+def _extract_html_version(raw: bytes) -> str:
+    if not raw:
+        return ""
+    head = raw[:4096].decode("utf-8", errors="ignore")
+    m = _UI_VERSION_META_RE.search(head) or _UI_VERSION_META_REV_RE.search(head)
+    return m.group(1).strip() if m else ""
+
+
 def _atomic_write_bytes(dst: Path, raw: bytes, mode: int = 0o644) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = None
@@ -282,6 +300,7 @@ class UiUpdateService:
             size = 0
             mtime = 0
             sha256 = ""
+            version = ""
             if exists:
                 try:
                     raw = p.read_bytes()
@@ -289,6 +308,7 @@ class UiUpdateService:
                     size = len(raw)
                     mtime = int(st.st_mtime)
                     sha256 = hashlib.sha256(raw).hexdigest()
+                    version = _extract_html_version(raw)
                 except OSError:
                     exists = False
             info[target] = {
@@ -298,6 +318,7 @@ class UiUpdateService:
                 "mtime": mtime,
                 "sha256": sha256,
                 "shortSha": sha256[:8],
+                "version": version,
                 "hasBackup": bak.is_file(),
             }
         return info
@@ -495,7 +516,9 @@ class UiUpdateService:
                     if expected_sha != local_sha:
                         changed_targets.append(target)
                 elif source_type in ("manifest", "github"):
-                    if remote_version and remote_version != last_applied_version:
+                    local_ver = str((local.get(target) or {}).get("version") or "")
+                    cur_ver = last_applied_version or local_ver
+                    if remote_version and remote_version.lstrip("vV") != cur_ver.lstrip("vV"):
                         changed_targets.append(target)
                 else:
                     raw_html = self._fetch_bytes(meta["url"], _MAX_HTML_BYTES, token=tok, mirror_prefix=mirror)

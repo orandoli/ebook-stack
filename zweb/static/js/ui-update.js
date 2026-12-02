@@ -8,6 +8,12 @@ let modalMode = ""; // "apply" | "reload"
 let modalKey = "";
 let applying = false;
 
+function fmtVer(v) {
+  const s = String(v || "").trim();
+  if (!s) return "";
+  return /^\d+\.\d+/.test(s) ? ("v" + s) : s;
+}
+
 function hardReloadUi() {
   const sp = new URLSearchParams(location.search);
   sp.set("_ui", String(Date.now()));
@@ -81,7 +87,8 @@ function renderUpdState(d, syncForm, forceOpenModal) {
     bootReady = true;
   }
 
-  const displayVer = cached.lastAppliedVersion || "本地版本";
+  const rawCurVer = cached.lastAppliedVersion || local.version || "";
+  const displayVer = rawCurVer ? fmtVer(rawCurVer) : "本地版本";
   const curVerEl = $("#updCurVer");
   if (curVerEl) {
     curVerEl.textContent = displayVer;
@@ -153,8 +160,8 @@ function renderUpdState(d, syncForm, forceOpenModal) {
       openUpdateModal({
         mode: "apply",
         key,
-        currentVer: cached.lastAppliedVersion || local.shortSha || "本地版本",
-        latestVer: ver,
+        currentVer: rawCurVer ? fmtVer(rawCurVer) : (local.shortSha || "本地版本"),
+        latestVer: fmtVer(ver) || ver,
         sourceText: noteLine + repoLine,
         title: "发现新版本可用",
         desc: "检测到有新版本发布，是否立即下载更新？完成后页面将自动刷新应用更新。",

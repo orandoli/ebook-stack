@@ -180,3 +180,55 @@ def test_ui_update_versioned_multi_asset_bundle_swap_and_rollback(settings, fake
         assert (static_dir / "index.html").read_bytes() == orig_html
         assert (static_dir / "css" / "tokens.css").read_bytes() == b":root { --v: 1; }"
         assert (static_dir / "js" / "main.js").read_bytes() == b"window.VER = 1;"
+
+
+def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
+    settings, fake_cli, local_ui_server
+):
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    manifest_path = repo_root / "ui-manifest.json"
+    real_static = repo_root / "zweb" / "static"
+    assert manifest_path.is_file()
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["version"] == "1.0.0"
+    zweb_entry = manifest["files"]["zweb"]
+    real_html = (real_static / "index.html").read_bytes()
+    assert b"\r\n" not in real_html
+    assert zweb_entry["sha256"] == hashlib.sha256(real_html).hexdigest()
+    assert len(zweb_entry["assets"]) == 8
+
+    for asset in zweb_entry["assets"]:
+        asset_bytes = (real_static / asset["path"]).read_bytes()
+        assert b"\r\n" not in asset_bytes
+        assert asset["sha256"] == hashlib.sha256(asset_bytes).hexdigest()
+
+    # Copy real static assets into temp settings dir and verify status + check
+    base_url, routes = local_ui_server
+    allow_local_settings = replace(settings, ui_update_allow_local=True)
+    target_static = allow_local_settings.static_dir
+    (target_static / "index.html").write_bytes(real_html)
+    for asset in zweb_entry["assets"]:
+        dst = target_static / asset["path"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((real_static / asset["path"]).read_bytes())
+
+    routes["/ui-manifest.json"] = manifest_path.read_bytes()
+
+    with TestClient(create_app(allow_local_settings, cli=fake_cli)) as client:
+        st = client.get("/api/ui-update/status").json()
+        assert st["local"]["zweb"]["version"] == "1.0.0"
+
+        client.post("/api/ui-update/config", json={
+            "enabled": True,
+            "sourceType": "manifest",
+            "manifestUrl": f"{base_url}/ui-manifest.json",
+        })
+        chk = client.post("/api/ui-update/check").json()
+        assert chk["ok"] is True
+        assert chk["cached"]["remoteVersion"] == "1.0.0"
+        assert chk["cached"]["hasUpdate"] is False
+        assert chk["cached"]["changedTargets"] == []
+
