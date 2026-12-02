@@ -50,6 +50,7 @@ def update_version_tags(version: str) -> None:
             f'<meta name="viewport" content="width=device-width,initial-scale=1">\n<meta name="zweb-ui-version" content="{version}">\n',
             1,
         )
+    html = re.sub(r'(/static/css/(?:tokens|workstation)\.css)(?:\?v=[^"\']+)?', rf"\g<1>?v={version}", html)
     INDEX_HTML.write_bytes(html.replace("\r\n", "\n").encode("utf-8"))
 
     if APP_PY.is_file():

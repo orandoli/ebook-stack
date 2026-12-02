@@ -8,6 +8,7 @@ from typing import Any, Optional
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 if __package__:
     from .adapters.zlib_cli import ZlibCliAdapter
@@ -43,7 +44,7 @@ else:
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -120,11 +121,16 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.include_router(pool.make_router(auth_dep))
     application.include_router(network.make_router(auth_dep))
 
+    application.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)
+
     @application.middleware("http")
-    async def static_no_cache(request: Request, call_next):
+    async def static_cache_policy(request: Request, call_next):
         response = await call_next(request)
         if request.url.path.startswith("/static/"):
-            response.headers["Cache-Control"] = "no-cache"
+            if request.query_params.get("v"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "no-cache"
         return response
 
     application.mount(

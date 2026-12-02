@@ -1,11 +1,11 @@
 {
-  "version": "1.0.0",
-  "publishedAt": "2026-12-02T02:31:11Z",
-  "notes": "v1.0.0 首发版本：独立版 Z-Library 工作台、双列封面书架、手机两步保存、活跃+热备账号池、3-Tab 抽屉与 GitHub 一键更新",
+  "version": "1.0.1",
+  "publishedAt": "2026-12-02T08:53:22Z",
+  "notes": "v1.0.1 跨境访问加速：Gzip 压缩、封面服务端 LRU 缓存、modulepreload 预加载与按需自适应轮询",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "c830a275d1abcac9c25b6c77a8fa448c08a44d5633c9b1a5a0d2c6451fb5a350",
+      "sha256": "e09e39889ac75fd43a2b4e6faa78ffca887fa323d7808ea40055d2c30fbd23b1",
       "assets": [
         {
           "path": "css/tokens.css",
@@ -25,17 +25,17 @@
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "9016a5871a35fcae9b260d9d31b7b912031e76279bf25541e0cda0d6a23b8b81"
+          "sha256": "07bce3528603f0b276678af43e9ee1766a6c994a425651488f43b0442c667129"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "6895b6cab3d28adb971e017609203f471b5026cd6c12977deb2c319918ea34f1"
+          "sha256": "f61817e53d9d7984924c5022aacf643ce14ebfd02e24d13827c92eabb0a61a97"
         },
         {
           "path": "js/pool.js",
           "url": "zweb/static/js/pool.js",
-          "sha256": "8cc2d96321ccf853851fa22920558fb7b229da3274e36b72f1d31df769005e3d"
+          "sha256": "e6a1eb87b264ca22a9e199e90ccd5820a17891af1172c6892bbb390fde5e39f2"
         },
         {
           "path": "js/network.js",
@@ -45,7 +45,7 @@
         {
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
-          "sha256": "ac71691ed3d00d95af5f8bd65caea843120025f94345769a042b1f5243c58a39"
+          "sha256": "d8d98caa81657d46c89d533a4a197ff24e78d4acae218146cd4b0f5f023a4c85"
         }
       ]
     }

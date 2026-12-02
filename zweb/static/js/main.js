@@ -118,7 +118,7 @@ function initTransferPopover() {
     pop.classList.toggle("hide", !open);
     btn.setAttribute("aria-expanded", String(!!open));
     if (open) {
-      pollJobs();
+      pollJobs({ includeFiles: true });
       if (closeBtn) requestAnimationFrame(() => closeBtn.focus());
     } else if (restoreFocus) {
       btn.focus();
@@ -222,13 +222,13 @@ function bootstrap() {
   initNetwork({ loadPool, refreshStatus });
   initUiUpdate();
 
-  refreshStatus();
-  loadPool();
-  loadPoolPolicy();
-  loadProxies();
-  pollJobs();
-  pollPoolLogs(false);
-  setInterval(pollJobs, 2500);
+  // Lightweight first-paint boot: only fetch visible topbar pool quota + active job check.
+  // Policy, proxies, live logs, and cached file lists load on demand when drawer/popover opens.
+  loadPool().then(() => {
+    const accs = (appState.lastPool && appState.lastPool.accounts) || [];
+    if (!accs.length) refreshStatus();
+  });
+  pollJobs({ includeFiles: false });
 }
 
 bootstrap();

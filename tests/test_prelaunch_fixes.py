@@ -116,3 +116,36 @@ def test_probe_recognizes_ipv6_clash_fake_ip():
     allowed = svc.probe_domain_sync("https://example.org", allow_fake_ip=True)
     assert allowed["ok"] is True
     assert allowed["verdict"] == "eapi"
+
+
+def test_gzip_static_caching_and_cover_lru_cache(settings, fake_cli, monkeypatch):
+    from zweb.routers import search_dl as sd_mod
+
+    (settings.static_dir / "css").mkdir(parents=True, exist_ok=True)
+    (settings.static_dir / "css" / "tokens.css").write_text(":root{--bg:#0b0d12;}\n" * 60, encoding="utf-8")
+
+    sd_mod._cover_cache.clear()
+    sd_mod._cover_cache_bytes = 0
+    calls = {"n": 0}
+
+    def fake_fetch(url: str, proxy_url: str = ""):
+        calls["n"] += 1
+        return b"\x89PNG\r\n\x1a\n" + b"x" * 100, "image/png"
+
+    monkeypatch.setattr("zweb.routers.search_dl._fetch_cover_sync", fake_fetch)
+
+    with TestClient(create_app(settings, cli=fake_cli)) as client:
+        r_ver = client.get("/static/css/tokens.css?v=1.0.1", headers={"Accept-Encoding": "gzip"})
+        assert r_ver.status_code == 200
+        assert "immutable" in (r_ver.headers.get("cache-control") or "")
+        assert r_ver.headers.get("content-encoding") == "gzip"
+
+        r_raw = client.get("/static/css/tokens.css")
+        assert r_raw.status_code == 200
+        assert r_raw.headers.get("cache-control") == "no-cache"
+
+        c1 = client.get("/api/cover", params={"url": "https://example.com/cached-book.png"})
+        c2 = client.get("/api/cover", params={"url": "https://example.com/cached-book.png"})
+        assert c1.status_code == 200 and c2.status_code == 200
+        assert calls["n"] == 1
+

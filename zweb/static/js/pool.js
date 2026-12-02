@@ -309,8 +309,14 @@ function renderLogs() {
 }
 
 function scheduleLogPoll(running) {
-  if (logTimer) clearTimeout(logTimer);
-  logTimer = setTimeout(() => pollPoolLogs(false), running ? 1000 : 6000);
+  if (logTimer) {
+    clearTimeout(logTimer);
+    logTimer = null;
+  }
+  const drawerOpen = !!($("#adminDrawerBackdrop") && !$("#adminDrawerBackdrop").classList.contains("hide"));
+  if (!running && !drawerOpen) return;
+  if (document.hidden && !running) return;
+  logTimer = setTimeout(() => pollPoolLogs(false), running ? 1200 : 6000);
 }
 
 export function pollPoolLogs(forceNow) {

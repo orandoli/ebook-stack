@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Callable
 import asyncio
 import ipaddress
 import socket
 import ssl
+import threading
+import time
 import urllib.parse
 import urllib.request
 
@@ -19,6 +22,45 @@ _FAKE_IP_NETS = (
     ipaddress.ip_network("2001:2::/48"),
 )
 _MAX_COVER_BYTES = 2 * 1024 * 1024
+_COVER_CACHE_MAX_ITEMS = 256
+_COVER_CACHE_MAX_BYTES = 16 * 1024 * 1024
+_COVER_CACHE_TTL_SEC = 6 * 3600
+
+_cover_cache_lock = threading.Lock()
+_cover_cache: "OrderedDict[str, tuple[float, bytes, str]]" = OrderedDict()
+_cover_cache_bytes = 0
+
+
+def _cover_cache_get(url: str) -> tuple[bytes, str] | None:
+    global _cover_cache_bytes
+    now = time.monotonic()
+    with _cover_cache_lock:
+        entry = _cover_cache.get(url)
+        if entry is None:
+            return None
+        expires_at, data, ctype = entry
+        if expires_at <= now:
+            _cover_cache.pop(url, None)
+            _cover_cache_bytes = max(0, _cover_cache_bytes - len(data))
+            return None
+        _cover_cache.move_to_end(url)
+        return data, ctype
+
+
+def _cover_cache_put(url: str, data: bytes, ctype: str) -> None:
+    global _cover_cache_bytes
+    if not data or len(data) > 512 * 1024:
+        return
+    expires_at = time.monotonic() + _COVER_CACHE_TTL_SEC
+    with _cover_cache_lock:
+        old = _cover_cache.pop(url, None)
+        if old is not None:
+            _cover_cache_bytes = max(0, _cover_cache_bytes - len(old[1]))
+        _cover_cache[url] = (expires_at, data, ctype)
+        _cover_cache_bytes += len(data)
+        while len(_cover_cache) > _COVER_CACHE_MAX_ITEMS or _cover_cache_bytes > _COVER_CACHE_MAX_BYTES:
+            _, (_, evicted, _) = _cover_cache.popitem(last=False)
+            _cover_cache_bytes = max(0, _cover_cache_bytes - len(evicted))
 
 
 def _is_forbidden_cover_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -136,17 +178,22 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
 
     @router.get("/api/cover", dependencies=auth)
     async def cover(request: Request, url: str = Query(..., min_length=8, max_length=1200)):
-        proxy_url = ""
-        proxy_svc = getattr(request.app.state, "proxy", None)
-        if proxy_svc is not None and hasattr(proxy_svc, "active_proxy_url"):
-            try:
-                proxy_url = str(proxy_svc.active_proxy_url() or "")
-            except Exception:
-                proxy_url = ""
-        if not proxy_url:
-            settings = getattr(request.app.state, "settings", None)
-            proxy_url = str(getattr(settings, "zlib_proxy", "") or "")
-        data, ctype = await asyncio.to_thread(_fetch_cover_sync, url, proxy_url)
+        cached = _cover_cache_get(url)
+        if cached is not None:
+            data, ctype = cached
+        else:
+            proxy_url = ""
+            proxy_svc = getattr(request.app.state, "proxy", None)
+            if proxy_svc is not None and hasattr(proxy_svc, "active_proxy_url"):
+                try:
+                    proxy_url = str(proxy_svc.active_proxy_url() or "")
+                except Exception:
+                    proxy_url = ""
+            if not proxy_url:
+                settings = getattr(request.app.state, "settings", None)
+                proxy_url = str(getattr(settings, "zlib_proxy", "") or "")
+            data, ctype = await asyncio.to_thread(_fetch_cover_sync, url, proxy_url)
+            _cover_cache_put(url, data, ctype)
         return Response(
             content=data,
             media_type=ctype,

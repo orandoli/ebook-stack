@@ -308,6 +308,8 @@ export function initUiUpdate() {
     }
   });
 
-  pollStatus(true);
-  setInterval(() => pollStatus(false), 60000);
+  setTimeout(() => pollStatus(true), 800);
+  setInterval(() => {
+    if (!document.hidden) pollStatus(false);
+  }, 120000);
 }

@@ -8,6 +8,7 @@ const RECENT_KEY = "ebook_zweb_recent_q";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
 const jobButtonMap = {};
+let jobsPollTimer = null;
 
 const ICON_DL = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 const ICON_X = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
@@ -272,7 +273,7 @@ export function doSearch(pageArg) {
       const coverUrl = String(b.cover || b.coverUrl || "").trim();
       const thumbHtml = (coverUrl && /^https?:\/\//i.test(coverUrl))
         ? '<div class="book-cover-wrap">' +
-            '<img class="book-cover" src="/api/cover?url=' + encodeURIComponent(coverUrl) + '" alt="" loading="lazy">' +
+            '<img class="book-cover" src="/api/cover?url=' + encodeURIComponent(coverUrl) + '" alt="" loading="lazy" decoding="async">' +
             '<div class="fmt-badge ' + fmtCls + ' book-cover-fb hide">' + esc(ext2 || "FILE") + '</div>' +
             '<span class="cover-ext ' + fmtCls + '">' + esc(ext2 || "FILE") + '</span>' +
           '</div>'
@@ -315,9 +316,27 @@ export function doSearch(pageArg) {
   });
 }
 
-export function pollJobs() {
+function scheduleJobsPoll(activeCount) {
+  if (jobsPollTimer) {
+    clearTimeout(jobsPollTimer);
+    jobsPollTimer = null;
+  }
+  const popOpen = !!($("#transferPopover") && !$("#transferPopover").classList.contains("hide"));
+  if (activeCount <= 0 && !popOpen) return;
+  if (document.hidden && activeCount <= 0) return;
+  const delay = activeCount > 0 ? 2500 : 10000;
+  jobsPollTimer = setTimeout(() => pollJobs({ includeFiles: popOpen }), delay);
+}
+
+export function pollJobs(opts) {
+  const popOpen = !!($("#transferPopover") && !$("#transferPopover").classList.contains("hide"));
+  const includeFiles = opts && typeof opts.includeFiles === "boolean" ? opts.includeFiles : popOpen;
+
   api("/api/jobs").then((d) => {
-    if (!d) return;
+    if (!d) {
+      scheduleJobsPoll(0);
+      return;
+    }
     const jobs = d.jobs || [];
     const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
     const badge = $("#navJobsBadge");
@@ -326,8 +345,10 @@ export function pollJobs() {
       badge.classList.toggle("hide", active <= 0);
     }
     if ($("#jobsCountPill")) $("#jobsCountPill").textContent = String(jobs.length);
+    let newlyDone = false;
     jobs.forEach((j) => {
       if (j.status === "done" && j.downloadUrl && autoSaveJobs[j.id] && !triggeredSaveJobs[j.id]) {
+        newlyDone = true;
         triggeredSaveJobs[j.id] = true;
         delete autoSaveJobs[j.id];
         const entry = jobButtonMap[j.id];
@@ -388,8 +409,20 @@ export function pollJobs() {
         };
       });
     }
+    if (newlyDone && !includeFiles) {
+      loadTransferFiles();
+    }
+    scheduleJobsPoll(active);
+  }).catch(() => {
+    scheduleJobsPoll(0);
   });
 
+  if (includeFiles) {
+    loadTransferFiles();
+  }
+}
+
+function loadTransferFiles() {
   Promise.all([
     api("/api/local-files").catch(() => null),
     api("/api/files").catch(() => null),

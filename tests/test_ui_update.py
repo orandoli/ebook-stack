@@ -186,6 +186,7 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
     settings, fake_cli, local_ui_server
 ):
     from pathlib import Path
+    from zweb.app import APP_VERSION
 
     repo_root = Path(__file__).resolve().parent.parent
     manifest_path = repo_root / "ui-manifest.json"
@@ -193,7 +194,7 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
     assert manifest_path.is_file()
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["version"] == "1.0.0"
+    assert manifest["version"] == APP_VERSION
     zweb_entry = manifest["files"]["zweb"]
     real_html = (real_static / "index.html").read_bytes()
     assert b"\r\n" not in real_html
@@ -219,7 +220,7 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
 
     with TestClient(create_app(allow_local_settings, cli=fake_cli)) as client:
         st = client.get("/api/ui-update/status").json()
-        assert st["local"]["zweb"]["version"] == "1.0.0"
+        assert st["local"]["zweb"]["version"] == APP_VERSION
 
         client.post("/api/ui-update/config", json={
             "enabled": True,
@@ -228,7 +229,7 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
         })
         chk = client.post("/api/ui-update/check").json()
         assert chk["ok"] is True
-        assert chk["cached"]["remoteVersion"] == "1.0.0"
+        assert chk["cached"]["remoteVersion"] == APP_VERSION
         assert chk["cached"]["hasUpdate"] is False
         assert chk["cached"]["changedTargets"] == []
 
