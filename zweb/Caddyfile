@@ -1,0 +1,20 @@
+{
+	auto_https disable_redirects
+	http_port 80
+	https_port {$PORT_ZWEB_HTTPS:8445}
+}
+
+{$ZWEB_SSL_DOMAIN}:{$PORT_ZWEB_HTTPS:8445} {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+		issuer zerossl {
+			disable_tlsalpn_challenge
+		}
+	}
+	encode zstd gzip
+	reverse_proxy zweb:8090 {
+		flush_interval -1
+	}
+}

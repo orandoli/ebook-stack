@@ -38,6 +38,20 @@ docker compose -f docker-compose.zweb.yml logs -f zweb   # 查看日志
 docker compose -f docker-compose.zweb.yml down           # 停止并清理容器
 ```
 
+### 可选：一键开启免费 HTTPS / HTTP/2（Caddy 自动签发证书）
+
+不占用宿主机 `443` 端口（适合与已有 `443` 服务共存），使用 `80`（仅 ACME 证书验证）+ `8445`（HTTPS 访问）。在 `.env` 配置域名（无自有域名可用免费的 `<公网IP横杠>.sslip.io`）并启动叠加层：
+
+```bash
+# 在 .env 中设置：
+# ZWEB_SSL_DOMAIN=your-domain.example.com
+# PORT_ZWEB_HTTPS=8445
+# ZWEB_BIND_IP=127.0.0.1
+docker compose -f docker-compose.zweb.yml -f docker-compose.zweb.ssl.yml up -d
+```
+
+放行防火墙 TCP `80` 和 `8445` 后，直接访问 `https://<ZWEB_SSL_DOMAIN>:8445/` 即可（自动申请并续期 Let's Encrypt / ZeroSSL 正式证书）。
+
 ---
 
 ## 网页端 GitHub 一键更新

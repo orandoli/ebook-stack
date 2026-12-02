@@ -40,7 +40,7 @@ services:
       - ./data/harvest:/harvest
       - ./zweb/static:/app/static
     ports:
-      - "${PORT_ZWEB:-8090}:8090"
+      - "${ZWEB_BIND_IP:-0.0.0.0}:${PORT_ZWEB:-8090}:8090"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

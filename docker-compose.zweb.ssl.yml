@@ -1,0 +1,24 @@
+# ============================================================
+#  可选 HTTPS / SSL 叠加层（Caddy 自动申请免费 Let's Encrypt / ZeroSSL 证书 + HTTP/2）
+#  不占用宿主机 443 端口，默认使用 80（仅证书验证）+ 8445（HTTPS 访问）
+#  启动：docker compose -f docker-compose.zweb.yml -f docker-compose.zweb.ssl.yml up -d
+# ============================================================
+
+services:
+  zweb-caddy:
+    image: caddy:2-alpine
+    container_name: ebook-zweb-caddy
+    depends_on:
+      - zweb
+    environment:
+      - ZWEB_SSL_DOMAIN=${ZWEB_SSL_DOMAIN:?请在 .env 设置 ZWEB_SSL_DOMAIN（如 1-2-3-4.sslip.io 或你的域名）}
+      - PORT_ZWEB_HTTPS=${PORT_ZWEB_HTTPS:-8445}
+    ports:
+      - "${PORT_ZWEB_ACME_HTTP:-80}:80"
+      - "${PORT_ZWEB_HTTPS:-8445}:${PORT_ZWEB_HTTPS:-8445}"
+      - "${PORT_ZWEB_HTTPS:-8445}:${PORT_ZWEB_HTTPS:-8445}/udp"
+    volumes:
+      - ./zweb/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy-data:/data
+      - ./data/caddy-config:/config
+    restart: unless-stopped
