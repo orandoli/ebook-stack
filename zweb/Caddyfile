@@ -9,9 +9,6 @@
 		issuer acme {
 			disable_tlsalpn_challenge
 		}
-		issuer zerossl {
-			disable_tlsalpn_challenge
-		}
 	}
 	encode zstd gzip
 	reverse_proxy zweb:8090 {
