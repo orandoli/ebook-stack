@@ -1,11 +1,11 @@
 {
-  "version": "1.0.1",
-  "publishedAt": "2026-12-02T08:53:22Z",
-  "notes": "v1.0.1 跨境访问加速：Gzip 压缩、封面服务端 LRU 缓存、modulepreload 预加载与按需自适应轮询",
+  "version": "1.0.2",
+  "publishedAt": "2026-12-02T09:02:06Z",
+  "notes": "v1.0.2 精简更新设置页：内置固定 GitHub 仓库源，移除前端仓库输入框",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "e09e39889ac75fd43a2b4e6faa78ffca887fa323d7808ea40055d2c30fbd23b1",
+      "sha256": "4c4a22cac0ce59675bec23c32334c7d236ad9fdefcfe17c9fdb4d5ddabf234f5",
       "assets": [
         {
           "path": "css/tokens.css",
@@ -45,7 +45,7 @@
         {
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
-          "sha256": "d8d98caa81657d46c89d533a4a197ff24e78d4acae218146cd4b0f5f023a4c85"
+          "sha256": "78a5bc793e35a03702f58c711ba10b159fb7b7e888ed822259e4a61401782ae2"
         }
       ]
     }

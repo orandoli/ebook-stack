@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="zweb-ui-version" content="1.0.1">
+<meta name="zweb-ui-version" content="1.0.2">
 <title>Z-Library 工作台</title>
 <script>
 (function () {
@@ -15,8 +15,8 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=1.0.1">
-<link rel="stylesheet" href="/static/css/workstation.css?v=1.0.1">
+<link rel="stylesheet" href="/static/css/tokens.css?v=1.0.2">
+<link rel="stylesheet" href="/static/css/workstation.css?v=1.0.2">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/search-dl.js">
@@ -365,14 +365,14 @@
         <section class="card" id="updCard" aria-label="前端版本更新">
           <div class="card-head" style="margin-bottom:14px">
             <h3 class="card-title">前端自动更新</h3>
-            <span class="pill" id="updNote">未配置仓库</span>
+            <span class="pill" id="updNote">已就绪</span>
           </div>
 
           <div class="upd-setting-list">
             <div class="upd-setting-row">
               <div>
                 <div class="upd-row-title">自动检查更新</div>
-                <div class="upd-row-desc">打开工作台时自动检测 GitHub 新版本并弹窗提醒</div>
+                <div class="upd-row-desc">打开工作台时自动检测新版本并弹窗提醒</div>
               </div>
               <label class="switch" aria-label="自动检查更新">
                 <input type="checkbox" id="updEnabled">
@@ -386,16 +386,6 @@
                 <div class="upd-row-desc">后台自动检查的时间间隔（1–168 小时）</div>
               </div>
               <input type="number" id="updIntervalHours" aria-label="自动检查间隔（小时）" min="1" max="168" value="24" style="width:82px;text-align:right">
-            </div>
-
-            <div class="upd-setting-row">
-              <div style="flex:1 1 240px;min-width:0">
-                <div class="upd-row-title">GitHub 仓库</div>
-                <div class="bar" style="margin-top:6px">
-                  <input type="text" id="updGithubRepo" aria-label="GitHub 仓库（owner/repo）" placeholder="例如 yourname/ebook-stack" style="flex:1 1 200px">
-                  <input type="text" id="updGithubBranch" aria-label="GitHub 分支" placeholder="分支 (main / master)" style="width:136px">
-                </div>
-              </div>
             </div>
           </div>
 

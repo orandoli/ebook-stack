@@ -1,5 +1,8 @@
 import { $, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
 
+const DEFAULT_GITHUB_REPO = "orandoli/ebook-stack";
+const DEFAULT_GITHUB_BRANCH = "main";
+
 let bootSha = "";
 let bootReady = false;
 let formLoaded = false;
@@ -7,6 +10,8 @@ let dismissedKey = "";
 let modalMode = ""; // "apply" | "reload"
 let modalKey = "";
 let applying = false;
+let activeRepo = DEFAULT_GITHUB_REPO;
+let activeBranch = DEFAULT_GITHUB_BRANCH;
 
 function fmtVer(v) {
   const s = String(v || "").trim();
@@ -96,6 +101,9 @@ function renderUpdState(d, syncForm, forceOpenModal) {
   }
   if ($("#btnRollbackUpd")) $("#btnRollbackUpd").classList.toggle("hide", !local.hasBackup);
 
+  if (cfg.githubRepo) activeRepo = cfg.githubRepo;
+  if (cfg.githubBranch) activeBranch = cfg.githubBranch;
+
   if (syncForm || !formLoaded) {
     formLoaded = true;
     if ($("#updEnabled")) $("#updEnabled").checked = !!cfg.enabled;
@@ -103,20 +111,15 @@ function renderUpdState(d, syncForm, forceOpenModal) {
       const hrs = Math.max(1, Math.min(168, Math.round((Number(cfg.autoCheckMinutes) || 1440) / 60)));
       $("#updIntervalHours").value = String(hrs);
     }
-    if ($("#updGithubRepo")) $("#updGithubRepo").value = cfg.githubRepo || "";
-    if ($("#updGithubBranch")) $("#updGithubBranch").value = cfg.githubBranch || "";
   }
 
-  const hasRepo = !!(cfg.githubRepo || cfg.manifestUrl || cfg.zwebUrl);
   const localChanged = !!(bootReady && local.shortSha && bootSha && local.shortSha !== bootSha);
-  const hasRemoteUpdate = !!(hasRepo && cached.hasUpdate && !cached.error);
+  const hasRemoteUpdate = !!(cached.hasUpdate && !cached.error);
 
   const noteEl = $("#updNote");
   if (noteEl) {
     noteEl.className = "pill";
-    if (!hasRepo) {
-      noteEl.textContent = "未配置仓库";
-    } else if (hasRemoteUpdate || localChanged) {
+    if (hasRemoteUpdate || localChanged) {
       noteEl.classList.add("ok");
       noteEl.textContent = "发现新版本";
     } else if (cached.error) {
@@ -126,7 +129,7 @@ function renderUpdState(d, syncForm, forceOpenModal) {
       noteEl.classList.add("ok");
       noteEl.textContent = "已是最新";
     } else {
-      noteEl.textContent = "已配置";
+      noteEl.textContent = "已就绪";
     }
   }
 
@@ -173,14 +176,12 @@ function renderUpdState(d, syncForm, forceOpenModal) {
 
 function buildConfigPayload() {
   const hrs = Math.max(1, Math.min(168, parseInt($("#updIntervalHours") ? $("#updIntervalHours").value : "24", 10) || 24));
-  const repo = ($("#updGithubRepo") ? $("#updGithubRepo").value : "").trim();
-  const branch = ($("#updGithubBranch") ? $("#updGithubBranch").value : "").trim() || "main";
   return {
     enabled: !!($("#updEnabled") && $("#updEnabled").checked),
     autoCheckMinutes: hrs * 60,
     sourceType: "github",
-    githubRepo: repo,
-    githubBranch: branch,
+    githubRepo: activeRepo || DEFAULT_GITHUB_REPO,
+    githubBranch: activeBranch || DEFAULT_GITHUB_BRANCH,
   };
 }
 
@@ -202,11 +203,6 @@ function saveConfig(silentToast) {
 
 function checkNow() {
   const payload = buildConfigPayload();
-  if (!payload.githubRepo) {
-    showToast("请先填写你的 GitHub 仓库（如 用户名/仓库名）", "warn");
-    if ($("#updGithubRepo")) $("#updGithubRepo").focus();
-    return;
-  }
   const btn = $("#btnCheckUpd");
   if (btn) {
     btn.disabled = true;

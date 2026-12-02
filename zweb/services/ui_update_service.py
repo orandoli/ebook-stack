@@ -55,17 +55,20 @@ _HTML_MARKERS = {
     "landing": ("<html", "</html>", "ports.json", 'id="h"'),
 }
 
+_DEFAULT_GITHUB_REPO = "orandoli/ebook-stack"
+_DEFAULT_GITHUB_BRANCH = "main"
+
 _DEFAULT_CONFIG = {
     "enabled": False,
     "sourceType": "github",
-    "githubRepo": "",
-    "githubBranch": "main",
+    "githubRepo": _DEFAULT_GITHUB_REPO,
+    "githubBranch": _DEFAULT_GITHUB_BRANCH,
     "manifestUrl": "",
     "zwebUrl": "",
     "landingUrl": "",
     "mirrorPrefix": "",
     "githubToken": "",
-    "autoCheckMinutes": 30,
+    "autoCheckMinutes": 1440,
 }
 
 _DEFAULT_CACHED = {
@@ -251,6 +254,11 @@ class UiUpdateService:
                     cfg[k] = v
         if cfg.get("sourceType") not in ("github", "manifest", "direct"):
             cfg["sourceType"] = "github"
+        if cfg.get("sourceType") == "github":
+            if not str(cfg.get("githubRepo") or "").strip():
+                cfg["githubRepo"] = _DEFAULT_GITHUB_REPO
+            if not str(cfg.get("githubBranch") or "").strip():
+                cfg["githubBranch"] = _DEFAULT_GITHUB_BRANCH
         try:
             cfg["autoCheckMinutes"] = max(5, int(cfg.get("autoCheckMinutes") or 30))
         except (TypeError, ValueError):
