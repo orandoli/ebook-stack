@@ -11,7 +11,25 @@ const jobButtonMap = {};
 let jobsPollTimer = null;
 
 const ICON_DL = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+const ICON_OK = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
 const ICON_X = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+function isMobileBrowser() {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+}
+
+function markCardDone(btn, downloadUrl, fileName) {
+  if (!btn) return;
+  btn.disabled = false;
+  btn.classList.remove("btn-success");
+  btn.classList.add("btn-done");
+  btn.innerHTML = ICON_OK + "<span>已下载</span>";
+  btn.title = "已保存到本机，点击可重新保存（使用服务器缓存，不消耗配额）";
+  btn.onclick = () => {
+    triggerBrowserSave(downloadUrl, fileName || "");
+    showToast("正在重新保存文件（来自服务端缓存）", "ok");
+  };
+}
 
 function syncClearBtn() {
   const input = $("#q");
@@ -123,7 +141,8 @@ function resetCardButton(entry) {
   }
   const btn = entry.btn;
   btn.disabled = false;
-  btn.classList.remove("btn-success");
+  btn.classList.remove("btn-success", "btn-done");
+  btn.title = "";
   btn.innerHTML = ICON_DL + "<span>下载到本机</span>";
   btn.onclick = () => dl(entry.bookIndex, btn);
 }
@@ -352,18 +371,32 @@ export function pollJobs(opts) {
         triggeredSaveJobs[j.id] = true;
         delete autoSaveJobs[j.id];
         const entry = jobButtonMap[j.id];
+        const mobile = isMobileBrowser();
         if (entry && entry.btn) {
           if (entry.cancelBtn && entry.cancelBtn.parentNode) {
             entry.cancelBtn.parentNode.removeChild(entry.cancelBtn);
           }
-          entry.btn.disabled = false;
-          entry.btn.classList.add("btn-success");
-          entry.btn.innerHTML = ICON_DL + "<span>保存文件</span>";
-          entry.btn.onclick = () => triggerBrowserSave(j.downloadUrl, j.fileName || "");
+          if (mobile) {
+            entry.btn.disabled = false;
+            entry.btn.classList.remove("btn-done");
+            entry.btn.classList.add("btn-success");
+            entry.btn.innerHTML = ICON_DL + "<span>保存文件</span>";
+            entry.btn.title = "点击保存文件到手机";
+            entry.btn.onclick = () => {
+              triggerBrowserSave(j.downloadUrl, j.fileName || "");
+              markCardDone(entry.btn, j.downloadUrl, j.fileName || "");
+            };
+          } else {
+            markCardDone(entry.btn, j.downloadUrl, j.fileName || "");
+          }
           delete jobButtonMap[j.id];
         }
-        triggerBrowserSave(j.downloadUrl, j.fileName || "");
-        showToast("已就绪，正保存到本机（如手机未弹出可再点「保存文件」或顶栏「传输」）", "ok");
+        if (mobile) {
+          showToast("文件已就绪，请点卡片上的「保存文件」保存到手机", "ok");
+        } else {
+          triggerBrowserSave(j.downloadUrl, j.fileName || "");
+          showToast("已自动开始保存到本机", "ok");
+        }
       } else if (j.status === "error" || j.status === "cancelled") {
         if (autoSaveJobs[j.id]) delete autoSaveJobs[j.id];
         const entry = jobButtonMap[j.id];

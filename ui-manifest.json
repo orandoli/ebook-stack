@@ -1,16 +1,16 @@
 {
-  "version": "1.0.2",
-  "publishedAt": "2026-12-02T09:02:06Z",
-  "notes": "v1.0.2 精简更新设置页：内置固定 GitHub 仓库源，移除前端仓库输入框",
+  "version": "1.0.3",
+  "publishedAt": "2026-12-02T10:06:27Z",
+  "notes": "v1.0.3 下载完成状态优化：电脑端自动保存后变为「已下载」，手机端点击保存后变为「已下载」，避免误点二次下载",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "4c4a22cac0ce59675bec23c32334c7d236ad9fdefcfe17c9fdb4d5ddabf234f5",
+      "sha256": "e3f7e576eb5563a19f408cf4546325a7de3a946d7a934e8d713756bc245696f0",
       "assets": [
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
-          "sha256": "c1840cd32eb60901c7ca17b20a4a64d6236458571272b005a6fd2ca2471760df"
+          "sha256": "dcfb64bdf60dbf08734965890f15ea0b1664c08c93fd3a27362c122d0ce276c3"
         },
         {
           "path": "css/workstation.css",
@@ -30,7 +30,7 @@
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "f61817e53d9d7984924c5022aacf643ce14ebfd02e24d13827c92eabb0a61a97"
+          "sha256": "06a519102003d48b1e18a86dd1f2e19031989277dce3f04bd0533f3ab71e4437"
         },
         {
           "path": "js/pool.js",

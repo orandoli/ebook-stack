@@ -219,7 +219,7 @@ button {
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease, opacity .15s ease;
 }
 
-button:not(.chip):not(.ghost):not(.rail-tab):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.drawer-tab):not(.tb-btn):not(.btn-success):not(.btn-confirm-del):not(.q-clear-btn):hover:not(:disabled) {
+button:not(.chip):not(.ghost):not(.rail-tab):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.drawer-tab):not(.tb-btn):not(.btn-success):not(.btn-done):not(.btn-confirm-del):not(.q-clear-btn):hover:not(:disabled) {
   background: var(--acc-hover);
 }
 button:active:not(:disabled) { transform: translateY(1px); }
@@ -243,6 +243,18 @@ button.btn-success {
 }
 button.btn-success:hover:not(:disabled) {
   background: var(--ok-solid-hover);
+}
+
+button.btn-done {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: var(--ok-bd);
+  font-weight: 560;
+}
+button.btn-done:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--txt);
+  border-color: var(--line-strong);
 }
 
 button.btn-confirm-del {
