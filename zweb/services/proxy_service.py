@@ -293,6 +293,15 @@ class ProxyService:
 
     async def test_proxies(self, proxy_id: str = "") -> dict[str, Any]:
         cfg = self._load_config()
+        if not proxy_id and cfg.get("mode") == "clash":
+            clash_url = str((cfg.get("clash") or {}).get("proxyUrl") or "").strip()
+            if clash_url and valid_proxy_url(clash_url):
+                res = await asyncio.to_thread(probe_proxy_url, clash_url)
+                return {
+                    "ok": bool(res.get("ok")),
+                    "results": [{"id": "clash", "url": mask_proxy_url(clash_url), **res}],
+                }
+            return {"ok": False, "results": [], "note": "请先填写 Clash 代理出口地址"}
         if proxy_id:
             targets = [p for p in cfg.get("proxies", []) if p.get("id") == proxy_id]
         else:

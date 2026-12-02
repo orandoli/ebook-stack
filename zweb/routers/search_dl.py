@@ -35,8 +35,8 @@ def _is_forbidden_cover_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address
     )
 
 
-def _fetch_cover_sync(url: str, proxy_url: str = "") -> tuple[bytes, str]:
-    parsed = urllib.parse.urlparse(url)
+def _validate_cover_url(url: str) -> urllib.parse.ParseResult:
+    parsed = urllib.parse.urlparse((url or "").strip())
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise HTTPException(status_code=400, detail="invalid cover url")
     host = parsed.hostname.strip("[]")
@@ -52,16 +52,32 @@ def _fetch_cover_sync(url: str, proxy_url: str = "") -> tuple[bytes, str]:
             infos = socket.getaddrinfo(host, None)
         except OSError as exc:
             raise HTTPException(status_code=502, detail=f"dns failed: {exc}") from exc
+        if not infos:
+            raise HTTPException(status_code=502, detail="dns returned no records")
         for item in infos:
             ip_str = str(item[4][0]).split("%")[0]
             if _is_forbidden_cover_ip(ipaddress.ip_address(ip_str)):
                 raise HTTPException(status_code=403, detail="forbidden cover host")
+    return parsed
+
+
+class _SafeCoverRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_cover_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _fetch_cover_sync(url: str, proxy_url: str = "") -> tuple[bytes, str]:
+    _validate_cover_url(url)
 
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    handlers: list[urllib.request.BaseHandler] = [urllib.request.HTTPSHandler(context=ctx)]
-    if proxy_url:
+    handlers: list[urllib.request.BaseHandler] = [
+        _SafeCoverRedirectHandler(),
+        urllib.request.HTTPSHandler(context=ctx),
+    ]
+    if proxy_url and proxy_url.lower().startswith(("http://", "https://")):
         handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
     opener = urllib.request.build_opener(*handlers)
     req = urllib.request.Request(
@@ -74,8 +90,8 @@ def _fetch_cover_sync(url: str, proxy_url: str = "") -> tuple[bytes, str]:
     try:
         with opener.open(req, timeout=8.0) as resp:
             ctype = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
-            if not ctype.startswith("image/"):
-                raise HTTPException(status_code=502, detail="upstream did not return an image")
+            if not ctype.startswith("image/") or ctype == "image/svg+xml":
+                raise HTTPException(status_code=502, detail="upstream did not return a safe raster image")
             data = resp.read(_MAX_COVER_BYTES + 1)
             if len(data) > _MAX_COVER_BYTES:
                 raise HTTPException(status_code=502, detail="cover image too large")
@@ -122,16 +138,23 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
     async def cover(request: Request, url: str = Query(..., min_length=8, max_length=1200)):
         proxy_url = ""
         proxy_svc = getattr(request.app.state, "proxy", None)
-        if proxy_svc is not None and hasattr(proxy_svc, "active_url"):
+        if proxy_svc is not None and hasattr(proxy_svc, "active_proxy_url"):
             try:
-                proxy_url = str(proxy_svc.active_url() or "")
+                proxy_url = str(proxy_svc.active_proxy_url() or "")
             except Exception:
                 proxy_url = ""
+        if not proxy_url:
+            settings = getattr(request.app.state, "settings", None)
+            proxy_url = str(getattr(settings, "zlib_proxy", "") or "")
         data, ctype = await asyncio.to_thread(_fetch_cover_sync, url, proxy_url)
         return Response(
             content=data,
             media_type=ctype,
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={
+                "Cache-Control": "private, max-age=86400",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+            },
         )
 
     @router.post("/api/download", dependencies=auth)

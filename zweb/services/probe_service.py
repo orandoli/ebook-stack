@@ -29,7 +29,38 @@ VERDICTS = {
     "unknown": ("未知", "响应不符合任何已知模式"),
 }
 
-_FAKE_IP_NET = ipaddress.ip_network("198.18.0.0/15")
+_FAKE_IP_NETS = (
+    ipaddress.ip_network("198.18.0.0/15"),
+    ipaddress.ip_network("2001:2::/48"),
+)
+
+
+def _is_fake_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return any(ip_obj.version == net.version and ip_obj in net for net in _FAKE_IP_NETS)
+
+
+class _SafeProbeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, *, allow_fake_ip: bool = False):
+        super().__init__()
+        self._allow_fake_ip = allow_fake_ip
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        host = re.sub(r"^https?://", "", (newurl or "").strip()).split("/")[0].split(":")[0].strip("[]")
+        if not host:
+            raise urllib.error.URLError("empty redirect host")
+        try:
+            ips = [str(ipaddress.ip_address(host))]
+        except ValueError:
+            ips = _default_resolve(host)
+        for ip_str in ips:
+            ip_obj = ipaddress.ip_address(ip_str)
+            if _is_fake_ip(ip_obj):
+                if not self._allow_fake_ip:
+                    raise urllib.error.URLError(f"redirect resolved to fake-IP: {ip_str}")
+                continue
+            if _is_forbidden_ip(ip_obj):
+                raise urllib.error.URLError(f"redirect blocked to internal IP: {ip_str}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _default_resolve(host: str) -> list[str]:
@@ -43,14 +74,18 @@ def _default_resolve(host: str) -> list[str]:
 
 
 def _default_http_get(
-    url: str, ua: str, timeout: float = 12.0, maxbytes: int = 16384,
+    url: str, ua: str, timeout: float = 12.0, maxbytes: int = 16384, *, allow_fake_ip: bool = False,
 ) -> tuple[Optional[int], dict[str, Any], bytes, str]:
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(
+        _SafeProbeRedirectHandler(allow_fake_ip=allow_fake_ip),
+        urllib.request.HTTPSHandler(context=ctx),
+    )
     req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "*/*"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return resp.status, dict(resp.headers), resp.read(maxbytes), ""
     except urllib.error.HTTPError as exc:
         body = b""
@@ -167,7 +202,7 @@ class ProbeService:
 
         for ip_str in ips:
             ip_obj = ipaddress.ip_address(ip_str)
-            if ip_obj in _FAKE_IP_NET:
+            if _is_fake_ip(ip_obj):
                 out["fakeIp"] = True
                 if not allow_fake_ip:
                     out["checks"].append({"step": "dns", "ok": True, "detail": ip_str})
@@ -196,7 +231,12 @@ class ProbeService:
 
         out["checks"].append({"step": "dns", "ok": True, "detail": ips[0]})
 
-        st, hd, body, err = self._fetch(d + "/", UA_BROWSER)
+        def _do_fetch(u: str, ua: str):
+            if self._fetch is _default_http_get:
+                return _default_http_get(u, ua, allow_fake_ip=allow_fake_ip)
+            return self._fetch(u, ua)
+
+        st, hd, body, err = _do_fetch(d + "/", UA_BROWSER)
         home_v = classify(st, hd, body, err)
         out["checks"].append({
             "step": "home",
@@ -207,7 +247,7 @@ class ProbeService:
             "error": err,
         })
 
-        st2, hd2, body2, err2 = self._fetch(d + "/eapi/info/domains", UA_CLI)
+        st2, hd2, body2, err2 = _do_fetch(d + "/eapi/info/domains", UA_CLI)
         api_v = classify(st2, hd2, body2, err2)
         out["checks"].append({
             "step": "eapi",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from contextlib import closing
 from typing import Any
 
 if __package__ == "services":
@@ -28,14 +29,18 @@ class PoolEventLogger:
         self._hydrated = False
         self._next_fallback_id = 1
 
+    def _fetch_recent_rows(self) -> list[Any]:
+        with closing(self._db.connect()) as conn:
+            return conn.execute(
+                "SELECT id, ts, level, stage, message FROM pool_logs ORDER BY id DESC LIMIT ?",
+                (_MAX_MEMORY_LOGS,),
+            ).fetchall()
+
     def hydrate(self) -> None:
         with self._lock:
             self._buf.clear()
             try:
-                rows = self._db.query_all(
-                    "SELECT id, ts, level, stage, message FROM pool_logs ORDER BY id DESC LIMIT ?",
-                    (_MAX_MEMORY_LOGS,),
-                )
+                rows = self._fetch_recent_rows()
                 for row in reversed(rows):
                     self._buf.append({
                         "id": int(row["id"]),
@@ -103,10 +108,7 @@ class PoolEventLogger:
         with self._lock:
             if not self._hydrated and not self._buf:
                 try:
-                    rows = self._db.query_all(
-                        "SELECT id, ts, level, stage, message FROM pool_logs ORDER BY id DESC LIMIT ?",
-                        (_MAX_MEMORY_LOGS,),
-                    )
+                    rows = self._fetch_recent_rows()
                     for row in reversed(rows):
                         self._buf.append({
                             "id": int(row["id"]),

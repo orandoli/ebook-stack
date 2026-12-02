@@ -10,7 +10,7 @@ import stat
 import time
 import urllib.parse
 import uuid
-from contextlib import suppress
+from contextlib import closing, suppress
 from pathlib import Path
 from typing import Any, Optional
 
@@ -180,7 +180,7 @@ class DownloadWorkerPool:
         self._running_tasks.clear()
 
     def count_jobs(self) -> int:
-        with self._db.connect() as conn:
+        with closing(self._db.connect()) as conn:
             row = conn.execute("SELECT COUNT(*) FROM download_jobs").fetchone()
         return int(row[0]) if row else 0
 
@@ -334,6 +334,15 @@ class DownloadWorkerPool:
                 if mode in ("local", "both"):
                     _prune_local_files(self._settings.local_download_dir, limit=50)
 
+                file_size: Optional[int] = None
+                raw_size = data.get("size")
+                if isinstance(raw_size, int) and not isinstance(raw_size, bool) and raw_size >= 0:
+                    file_size = raw_size
+                elif isinstance(raw_size, str) and raw_size.strip().isdigit():
+                    file_size = int(raw_size.strip())
+                if file_size is None and saved and saved.is_file():
+                    file_size = saved.stat().st_size
+
                 job.update(
                     status="done",
                     name=data.get("name"),
@@ -341,7 +350,7 @@ class DownloadWorkerPool:
                     fileName=fname,
                     downloadUrl=dl_url,
                     ingested=(mode in ("ingest", "both")),
-                    size=data.get("size") or (saved.stat().st_size if saved and saved.is_file() else None),
+                    size=file_size,
                     isbn=data.get("isbn"),
                     endedAt=time.time(),
                 )

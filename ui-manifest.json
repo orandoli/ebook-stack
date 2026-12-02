@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "publishedAt": "2026-12-02T00:23:08Z",
+  "publishedAt": "2026-12-02T02:31:11Z",
   "notes": "v1.0.0 首发版本：独立版 Z-Library 工作台、双列封面书架、手机两步保存、活跃+热备账号池、3-Tab 抽屉与 GitHub 一键更新",
   "files": {
     "zweb": {
@@ -40,7 +40,7 @@
         {
           "path": "js/network.js",
           "url": "zweb/static/js/network.js",
-          "sha256": "11aa14deb4b09bc2c3b4a533e95d5a150cb48781e772800eff30785491425d33"
+          "sha256": "fc52d63822a81e558cb3215fc48dc81f118aa4672fa7f4bd7a61471e5b89222d"
         },
         {
           "path": "js/ui-update.js",

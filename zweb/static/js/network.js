@@ -244,7 +244,10 @@ function runDoctor() {
   api("/api/doctor").then((d) => {
     $("#btnDoctor").disabled = false;
     if (!d) return;
-    if (out) out.textContent = (d.out || "") + (d.err || "");
+    if (out) {
+      const text = (d.raw || ((d.out || "") + (d.err || ""))).trim();
+      out.textContent = text || "（自检完成，无输出）";
+    }
     showToast("域名探活完成", "ok");
   }).catch(() => {
     $("#btnDoctor").disabled = false;

@@ -37,7 +37,7 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
     router = APIRouter()
     auth = [Depends(auth_dep)]
 
-    @router.get("/")
+    @router.get("/", dependencies=auth)
     async def index(request: Request):
         settings = request.app.state.settings
         return FileResponse(
