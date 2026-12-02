@@ -29,6 +29,7 @@ _COVER_CACHE_TTL_SEC = 6 * 3600
 _cover_cache_lock = threading.Lock()
 _cover_cache: "OrderedDict[str, tuple[float, bytes, str]]" = OrderedDict()
 _cover_cache_bytes = 0
+_cover_inflight: dict[str, asyncio.Future[tuple[bytes, str]]] = {}
 
 
 def _cover_cache_get(url: str) -> tuple[bytes, str] | None:
@@ -182,18 +183,34 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
         if cached is not None:
             data, ctype = cached
         else:
-            proxy_url = ""
-            proxy_svc = getattr(request.app.state, "proxy", None)
-            if proxy_svc is not None and hasattr(proxy_svc, "active_proxy_url"):
+            existing = _cover_inflight.get(url)
+            if existing is not None:
+                data, ctype = await asyncio.shield(existing)
+            else:
+                loop = asyncio.get_running_loop()
+                fut: asyncio.Future[tuple[bytes, str]] = loop.create_future()
+                _cover_inflight[url] = fut
                 try:
-                    proxy_url = str(proxy_svc.active_proxy_url() or "")
-                except Exception:
                     proxy_url = ""
-            if not proxy_url:
-                settings = getattr(request.app.state, "settings", None)
-                proxy_url = str(getattr(settings, "zlib_proxy", "") or "")
-            data, ctype = await asyncio.to_thread(_fetch_cover_sync, url, proxy_url)
-            _cover_cache_put(url, data, ctype)
+                    proxy_svc = getattr(request.app.state, "proxy", None)
+                    if proxy_svc is not None and hasattr(proxy_svc, "active_proxy_url"):
+                        try:
+                            proxy_url = str(proxy_svc.active_proxy_url() or "")
+                        except Exception:
+                            proxy_url = ""
+                    if not proxy_url:
+                        settings = getattr(request.app.state, "settings", None)
+                        proxy_url = str(getattr(settings, "zlib_proxy", "") or "")
+                    data, ctype = await asyncio.to_thread(_fetch_cover_sync, url, proxy_url)
+                    _cover_cache_put(url, data, ctype)
+                    if not fut.done():
+                        fut.set_result((data, ctype))
+                except BaseException as exc:
+                    if not fut.done():
+                        fut.set_exception(exc)
+                    raise
+                finally:
+                    _cover_inflight.pop(url, None)
         return Response(
             content=data,
             media_type=ctype,

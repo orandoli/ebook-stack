@@ -149,3 +149,82 @@ def test_gzip_static_caching_and_cover_lru_cache(settings, fake_cli, monkeypatch
         assert c1.status_code == 200 and c2.status_code == 200
         assert calls["n"] == 1
 
+
+def test_direct_eapi_search_fast_path_normalizes_and_caches(settings, monkeypatch):
+    import asyncio
+    import json
+    from zweb.services.search_service import SearchService
+
+    acct_home = settings.accounts_dir / "slot-fast"
+    sess_file = acct_home / ".config" / "zlib" / "session.json"
+    sess_file.parent.mkdir(parents=True, exist_ok=True)
+    sess_file.write_text(
+        json.dumps({
+            "mode": "eapi",
+            "domain": "https://mirror.example",
+            "cookies": {"remix_userid": "12345", "remix_userkey": "abcdef"},
+        }),
+        encoding="utf-8",
+    )
+
+    class _FakePool:
+        def __init__(self):
+            self.outcomes = []
+
+        def ordered_accounts(self, prefer=None):
+            return [{"id": "slot-fast", "domain": "https://mirror.example"}]
+
+        def account_home(self, aid):
+            return settings.accounts_dir / aid
+
+        def record_outcome(self, aid, *, ok, error=""):
+            self.outcomes.append((aid, ok))
+
+    class _NoCli:
+        def active_proxy_url(self):
+            return ""
+
+        async def run_cli(self, *args, **kwargs):
+            raise AssertionError("CLI should not be invoked when direct EAPI succeeds")
+
+    svc = SearchService(settings, _FakePool(), _NoCli())
+    calls = {"n": 0, "form": None}
+
+    def fake_post(domain, path, form_pairs, cookie_header, timeout):
+        calls["n"] += 1
+        calls["form"] = form_pairs
+        assert domain == "https://mirror.example"
+        assert path == "/eapi/book/search"
+        assert "remix_userid=12345" in cookie_header
+        payload = {
+            "success": 1,
+            "books": [{
+                "id": 15752649,
+                "hash": "90b7ac",
+                "title": "斗破苍穹",
+                "author": "天蚕土豆",
+                "extension": "epub",
+                "filesizeString": "9.40 MB",
+                "identifier": "9787535451234",
+                "year": 2018,
+                "cover": "https://covers.example/1.jpg",
+            }],
+        }
+        return 200, json.dumps(payload).encode("utf-8")
+
+    monkeypatch.setattr(svc._http, "post_form", fake_post)
+
+    r1 = asyncio.run(svc.search("斗破苍穹", ext=["epub"], page=1, count=20))
+    assert r1["ok"] is True
+    assert r1["account"] == "slot-fast"
+    assert r1["results"][0]["id"] == "15752649:90b7ac"
+    assert r1["results"][0]["isbn"] == "9787535451234"
+    assert r1["results"][0]["size"] == "9.40 MB"
+    assert ("extensions[]", "epub") in calls["form"]
+
+    # Second identical search hits 5-min LRU cache with 0 extra network calls
+    r2 = asyncio.run(svc.search("斗破苍穹", ext=["epub"], page=1, count=20))
+    assert r2 == r1
+    assert calls["n"] == 1
+
+
