@@ -68,6 +68,24 @@ function isReaderOpen() {
   return !!(ov && !ov.classList.contains("hide"));
 }
 
+const READER_THEME_COLORS = {
+  paper: "#ffffff",
+  mist: "#edf0f5",
+  pine: "#111c19",
+  obsidian: "#0b0d12",
+};
+
+function syncBrowserThemeColor(isClosing) {
+  const meta = $("#metaThemeColor");
+  if (!meta) return;
+  if (isClosing || !isReaderOpen()) {
+    const appTheme = document.documentElement.getAttribute("data-theme") || "dark";
+    meta.setAttribute("content", appTheme === "light" ? "#f5f7fb" : "#0b0d12");
+    return;
+  }
+  meta.setAttribute("content", READER_THEME_COLORS[getEffectiveTheme()] || "#0b0d12");
+}
+
 function getEffectiveTheme() {
   if (currentPrefs.autoNight && darkMql) {
     return darkMql.matches ? "obsidian" : "paper";
@@ -143,6 +161,7 @@ function layoutPaginated(opts) {
 
   if (currentPrefs.layout !== "paginated" || (currentBook && currentBook.ext === "pdf")) {
     stage.style.width = "";
+    stage.style.height = "";
     art.style.width = "";
     art.style.transform = "";
     art.style.removeProperty("--r-col-w");
@@ -169,9 +188,16 @@ function layoutPaginated(opts) {
 
   const scStyle = getComputedStyle(sc);
   const padX = (parseFloat(scStyle.paddingLeft) || 0) + (parseFloat(scStyle.paddingRight) || 0);
+  const padY = (parseFloat(scStyle.paddingTop) || 0) + (parseFloat(scStyle.paddingBottom) || 0);
   const availW = Math.max(240, Math.floor(sc.clientWidth - padX - 8));
+  const availH = Math.max(200, Math.floor(sc.clientHeight - padY));
   const widthCap = currentPrefs.width === "narrow" ? 640 : (currentPrefs.width === "wide" ? 1280 : 1080);
   const cappedW = Math.min(availW, widthCap);
+
+  // Snap stage height cleanly to whole line-height rows so bottom lines never slice in half
+  const computedLh = parseFloat(getComputedStyle(art).lineHeight) || (currentPrefs.fontSize * currentPrefs.lineHeight);
+  const safeRows = Math.max(4, Math.floor(availH / computedLh));
+  const snappedH = Math.min(availH, Math.ceil(safeRows * computedLh));
 
   isSpreadActive = cappedW >= 860 && currentPrefs.width !== "narrow";
   const colGap = isSpreadActive ? 64 : 32;
@@ -179,6 +205,7 @@ function layoutPaginated(opts) {
   const exactStageW = isSpreadActive ? (colW * 2 + colGap) : colW;
 
   stage.style.width = exactStageW + "px";
+  stage.style.height = snappedH + "px";
   art.style.width = exactStageW + "px";
   art.style.setProperty("--r-col-w", colW + "px");
   art.style.setProperty("--r-col-gap", colGap + "px");
@@ -217,9 +244,14 @@ function layoutPaginated(opts) {
   updateProgressIndicators();
 }
 
-function goPageDelta(delta) {
+function goPageDelta(delta, fromTapOrSwipe) {
   if (!currentBook || currentBook.ext === "pdf") return;
   hideSelectionBar();
+  if (fromTapOrSwipe) {
+    closeAaPopover();
+    const ov = $("#readerOverlay");
+    if (ov) ov.classList.add("chrome-hidden");
+  }
   if (currentPrefs.layout !== "paginated") {
     goChapter(currentChapterIdx + (delta > 0 ? 1 : -1), 0);
     return;
@@ -282,6 +314,7 @@ function applyReaderPrefs(prefs, saveRemote) {
     ov.style.setProperty("--r-lh", String(currentPrefs.lineHeight));
     ov.style.setProperty("--r-ls", currentPrefs.letterSpacing + "px");
   }
+  syncBrowserThemeColor(false);
 
   if ($("#aaFontSizeVal")) $("#aaFontSizeVal").textContent = currentPrefs.fontSize + " px";
   if ($("#aaAnimRow")) $("#aaAnimRow").classList.toggle("hide", currentPrefs.layout !== "paginated");
@@ -1218,6 +1251,7 @@ export function closeReader() {
   ov.classList.add("hide");
   document.body.style.overflow = "";
   currentBook = null;
+  syncBrowserThemeColor(true);
   try {
     if (location.hash.startsWith("#read/")) {
       history.replaceState(null, "", location.pathname + location.search);
@@ -1429,8 +1463,8 @@ export function initReader(callbacks) {
       if (currentPrefs.layout !== "paginated" || !e.changedTouches || !e.changedTouches.length) return;
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        goPageDelta(dx < 0 ? 1 : -1);
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+        goPageDelta(dx < 0 ? 1 : -1, true);
       }
     }, { passive: true });
 
@@ -1471,16 +1505,17 @@ export function initReader(callbacks) {
         return;
       }
 
-      // Apple Books Tap Zones in Paginated Mode: Left 25% prev, Right 25% next, Center 50% toggle chrome
+      // Apple Books Tap Zones in Paginated Mode: Mobile 28/44/28, Desktop 25/50/25
       if (currentPrefs.layout === "paginated") {
         const vw = window.innerWidth || 1000;
+        const edge = vw <= 780 ? 0.28 : 0.25;
         const rx = e.clientX / vw;
-        if (rx < 0.25) {
-          goPageDelta(-1);
+        if (rx < edge) {
+          goPageDelta(-1, true);
           return;
         }
-        if (rx > 0.75) {
-          goPageDelta(1);
+        if (rx > 1 - edge) {
+          goPageDelta(1, true);
           return;
         }
       }

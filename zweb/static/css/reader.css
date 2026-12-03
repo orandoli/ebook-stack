@@ -227,11 +227,14 @@
   display: flex;
   gap: 14px;
   overflow-x: auto;
-  padding: 4px 2px 12px;
-  scroll-snap-type: x proximity;
+  padding: 4px 2px 6px;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
 }
+.lib-continue-row::-webkit-scrollbar { display: none; }
 .continue-card {
-  flex: 0 0 min(328px, 84vw);
+  flex: 0 0 min(328px, 82vw);
   scroll-snap-align: start;
   display: flex;
   align-items: center;
@@ -780,12 +783,15 @@
 
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100dvh;
   z-index: 210;
   background: var(--r-bg);
   color: var(--r-ink);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: none;
   transition: background-color .2s ease, color .2s ease;
 }
 
@@ -848,8 +854,8 @@
 .reader-overlay:not(.chrome-hidden) .reader-ambient-bot {
   opacity: 0;
 }
-.reader-ambient-top { top: 12px; }
-.reader-ambient-bot { bottom: 10px; font-variant-numeric: tabular-nums; }
+.reader-ambient-top { top: calc(10px + env(safe-area-inset-top, 0px)); }
+.reader-ambient-bot { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); font-variant-numeric: tabular-nums; }
 .reader-ambient-top > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -863,8 +869,8 @@
   left: 0;
   right: 0;
   z-index: 20;
-  height: 56px;
-  padding: 0 16px;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 16px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1147,11 +1153,11 @@ mark.r-search-hit {
 /* Apple Books iOS 16–18 Discreet Corner Floating Menu Button (visible when chrome hidden) */
 .reader-corner-fab {
   position: absolute;
-  right: 18px;
-  bottom: 24px;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
   z-index: 22;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 999px;
   background: var(--r-chrome);
@@ -1178,11 +1184,11 @@ mark.r-search-hit {
 /* Apple Books 5.6 Jump-Back Floating Pill */
 .reader-jumpback-pill {
   position: absolute;
-  left: 18px;
-  bottom: 44px;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  bottom: calc(36px + env(safe-area-inset-bottom, 0px));
   z-index: 24;
-  height: 34px;
-  padding: 0 13px;
+  height: 36px;
+  padding: 0 14px;
   border-radius: 999px;
   background: var(--r-surface);
   color: var(--r-acc);
@@ -1196,7 +1202,7 @@ mark.r-search-hit {
   transition: bottom .2s ease;
 }
 .reader-overlay:not(.chrome-hidden) .reader-jumpback-pill {
-  bottom: 112px;
+  bottom: calc(122px + env(safe-area-inset-bottom, 0px));
 }
 .reader-jumpback-pill:hover:not(:disabled) {
   background: var(--r-acc-soft);
@@ -1207,14 +1213,14 @@ mark.r-search-hit {
 .reader-bottom-dock {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 8px 12px 6px;
+  gap: 8px;
+  padding: 10px 14px 8px;
   border-radius: 22px;
   background: var(--r-chrome);
   backdrop-filter: blur(22px);
@@ -1236,11 +1242,10 @@ mark.r-search-hit {
   transform: translateX(-50%);
   padding: 7px 14px;
   border-radius: 11px;
-  background: var(--r-chrome);
+  background: var(--r-surface);
   color: var(--r-ink);
   border: 1px solid var(--r-line);
   box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .45);
-  backdrop-filter: blur(20px);
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -1253,12 +1258,12 @@ mark.r-search-hit {
   width: 100%;
   display: flex;
   align-items: center;
-  padding: 0 4px;
+  padding: 2px 4px;
 }
 .reader-scrub-range {
   width: 100%;
-  height: 4px;
-  margin: 2px 0;
+  height: 20px;
+  margin: 0;
   accent-color: var(--r-acc);
   cursor: pointer;
 }
@@ -1740,21 +1745,98 @@ mark.r-search-hit {
   cursor: pointer;
 }
 
-/* ================= Mobile Responsive Adjustments ================= */
+/* ================= Mobile Responsive Adjustments (Native Smartphone Ergonomics) ================= */
 @media (max-width: 780px) {
+  #view-library { gap: 16px; }
+  .lib-head { align-items: center; padding-bottom: 10px; gap: 10px; }
   .lib-title { font-size: 24px; }
-  .lib-search-input { width: 100%; flex: 1 1 180px; }
+  .lib-subtitle { font-size: 12.5px; margin-top: 3px; }
+  .lib-sec-head { margin-bottom: 8px; }
+  .lib-collections-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-bottom: 10px;
+    padding-bottom: 2px;
+  }
+  .lib-collections-bar::-webkit-scrollbar { display: none; }
+  .lib-col-chips { flex-wrap: nowrap; flex: 0 0 auto; }
+  .lib-col-add-wrap { flex: 0 0 auto; }
+  .lib-toolbar { gap: 8px; margin-bottom: 14px !important; }
+  .lib-seg { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .lib-seg-btn { min-height: 36px; padding: 5px 6px; font-size: 12.5px; }
+  .lib-filter-right { width: 100%; gap: 6px; }
+  .lib-filter-right .chip-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+  .lib-filter-right .chip-row::-webkit-scrollbar { display: none; }
+  .lib-filter-right .chip { min-height: 34px; padding: 5px 11px; font-size: 12px; }
+  .lib-sort-select { height: 38px; font-size: 13px; }
+  .lib-view-btn { width: 34px; height: 34px; }
+  .lib-search-input { width: 100%; flex: 1 1 130px; height: 38px; font-size: 16px; }
+  .lib-col-inline input { font-size: 16px; height: 36px; }
+
   .user-popover { position: fixed; top: 62px; right: 12px; }
-  .reader-scroll { padding: 68px 16px 132px; }
-  .reader-overlay[data-rlayout="paginated"] .reader-scroll { padding: 64px 16px 54px; }
-  .reader-ambient-top, .reader-ambient-bot { padding: 0 16px; }
-  .r-dock-prog { max-width: 132px; }
+  .reader-scroll { padding: calc(66px + env(safe-area-inset-top, 0px)) 20px calc(136px + env(safe-area-inset-bottom, 0px)); }
+  .reader-overlay[data-rlayout="paginated"] .reader-scroll {
+    padding: calc(64px + env(safe-area-inset-top, 0px)) 20px calc(54px + env(safe-area-inset-bottom, 0px));
+  }
+  .reader-ambient-top, .reader-ambient-bot { padding: 0 18px; }
+  .r-icon-btn { height: 40px; min-width: 40px; padding: 0 10px; }
+  .r-dock-btn { height: 42px; min-width: 42px; }
+  .r-dock-prog { max-width: 136px; font-size: 12.5px; }
+  .reader-toc-search, .sel-note-box textarea { font-size: 16px; }
+  .toc-item { min-height: 44px; padding: 10px 12px; font-size: 14px; }
 }
+
+@media (max-width: 680px) {
+  #btnLibBackSearch { display: none; }
+  /* Native Apple Books iOS Bottom Sheet for aA Themes & Settings */
+  .reader-aa-popover {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    max-height: 84dvh;
+    border-radius: 20px 20px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+    gap: 10px;
+    animation: sheetUp .18s ease-out;
+  }
+  .reader-aa-popover::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--r-line);
+    margin: 0 auto 2px;
+    flex: 0 0 auto;
+  }
+  .aa-opt-btn { height: 36px; font-size: 13px; }
+  .aa-stepper button { height: 38px; }
+  .aa-theme-tile { height: 52px; }
+  @keyframes sheetUp {
+    from { transform: translateY(36px); opacity: .7; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+}
+
 @media (max-width: 560px) {
   .lib-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px 12px;
   }
-  .gen-cover-title { font-size: 13.5px; }
-  .continue-card { flex: 0 0 86vw; }
+  .gen-cover-title { font-size: 14px; }
+  .continue-card { flex: 0 0 82vw; }
 }

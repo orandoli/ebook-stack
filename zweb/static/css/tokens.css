@@ -86,7 +86,7 @@
   transition: none !important;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { min-height: 100%; }
 body {
   margin: 0;
@@ -97,7 +97,9 @@ body {
   caret-color: var(--acc-text);
   font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: contain;
 }
+button, a, input, select { touch-action: manipulation; }
 
 ::selection {
   background: var(--acc-soft);

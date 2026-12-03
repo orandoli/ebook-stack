@@ -17,6 +17,8 @@ function applyTheme(t, suppressTransition) {
     root.classList.add("theme-switching");
   }
   root.setAttribute("data-theme", next);
+  const metaTc = $("#metaThemeColor");
+  if (metaTc) metaTc.setAttribute("content", next === "light" ? "#f5f7fb" : "#0b0d12");
   try { localStorage.setItem("ebook_stack_theme", next); } catch (_) { }
   const btn = $("#btnTheme");
   if (btn) {

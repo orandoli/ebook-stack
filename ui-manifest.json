@@ -1,26 +1,26 @@
 {
-  "version": "2.0.0",
-  "publishedAt": "2026-12-03T03:21:08Z",
-  "notes": "v2.0.0 重大升级：仿现代 Apple Books 私人云书库（书单/双视图/排序）与全屏在线阅读器（水平分页/双栏对开/连续滚动/进度滑块预览/返回原位/书内全文搜索/划词高亮批注）",
+  "version": "2.0.1",
+  "publishedAt": "2026-12-03T03:44:27Z",
+  "notes": "v2.0.1 移动端浏览器深度适配：行高整倍分页防裁行、Apple Books 底部抽屉式 aA 面板、紧凑型移动书库、100dvh 与安全区适配、翻页自动沉浸及状态栏主题联动",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "4cf9296896c79246f1c90d36a901563b2a5784f83c735a7b847375f6ebdd8a8a",
+      "sha256": "9f8b6e0965901f821fce9f73c0e7e59ed5e662d2a105f3c3817ca4478dc9eb66",
       "assets": [
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
-          "sha256": "70acbcb61c38a35b4154b5f474fe7a1ffca180361b3b33ab4684d6bd52f4d356"
+          "sha256": "afe45a9289a0e10b95237d79dd11e1a00760a4c79dfdff0441b8596a688ec708"
         },
         {
           "path": "css/workstation.css",
           "url": "zweb/static/css/workstation.css",
-          "sha256": "77b6de904983b6a2c328d9ef59f26b366d803c4e384c113f7932fd9c575be57e"
+          "sha256": "4550c95f4706071f1bb2bca4500f0344a22d7100963cf0761bf2bf0f03ee0b3c"
         },
         {
           "path": "css/reader.css",
           "url": "zweb/static/css/reader.css",
-          "sha256": "f75249d55dcbf8419c016ddc89584abca40dc7652d4ca65ac54dabdffc658c49"
+          "sha256": "aecddc3abd0784486d648ca5a26a675abd9b336ae4c80cb418c8f70491fd6b34"
         },
         {
           "path": "js/api.js",
@@ -40,12 +40,12 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "18bf68ebe6cecb8844415fadfb43e0deae967742108c95d59c900737ec86487a"
+          "sha256": "3343b21f7341ffca62099af9b264dfca23848e5210dd144651755c74f8d9492e"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "a067233e50d849f0ce282741a56435b8c059a10491ca621d1ba6521550473de8"
+          "sha256": "60c9f2cdaa7aa8ee88db6a4fa46b92dde468f9a829e5edfa6887ff27403a46ad"
         },
         {
           "path": "js/search-dl.js",
