@@ -2075,9 +2075,6 @@ export function initReader(callbacks) {
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
         suppressClickUntil = Date.now() + 320;
-        if (typeof window.__zwebEnterMobileFullscreen === "function") {
-          window.__zwebEnterMobileFullscreen();
-        }
         goPageDelta(dx < 0 ? 1 : -1, true);
       }
     }, { passive: true });
@@ -2157,6 +2154,11 @@ export function initReader(callbacks) {
   };
   document.addEventListener("fullscreenchange", onFullscreenChange);
   document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+  window.addEventListener("zweb:mobile-fs-toggle", () => {
+    if (isReaderOpen() && currentBook && currentBook.ext !== "pdf" && !isAnySheetOpen()) {
+      setReaderState("pure");
+    }
+  });
 
   // Flush progress & stats when tab hides or closes
   document.addEventListener("visibilitychange", () => {

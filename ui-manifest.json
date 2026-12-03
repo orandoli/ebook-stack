@@ -1,11 +1,11 @@
 {
-  "version": "2.1.0",
-  "publishedAt": "2026-12-03T05:56:35Z",
-  "notes": "v2.1.0 1:1 复刻最新 iPhone Apple Books 网页阅读器与书库交互：极简×/≡态、右下角4层磨砂堆叠胶囊、3×2双明暗主题矩阵与亮度条、自定义主题实时预览与字体内联展开、搜词/跳页双模与今日阅读目标圆环",
+  "version": "2.1.1",
+  "publishedAt": "2026-12-03T06:14:17Z",
+  "notes": "v2.1.1 手机端全屏交互优化：改为双击屏幕任意非控件区隐藏浏览器地址栏与系统栏，再双击两下即时恢复",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "c85554ecd17e2dc43c519546162d469a68b76882fc7e0611cc21d194ba8d5a64",
+      "sha256": "a42fd9c9af082fb1588307919b228e70d1539846ceea8b51ff8577ab081b3b2a",
       "assets": [
         {
           "path": "css/tokens.css",
@@ -40,12 +40,12 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "4a9e2398e375e8d4d6f0b50b661943dcfc9a6d10f6b7ba809a9e7c3969a12f94"
+          "sha256": "f1ed22ed15aa41ea9dd1b5e879ac8c29c98360babf733e8508d077370a7b39df"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "3dd29b1727aa627db466890b34f09d2f8b123ba27f4f5caabbd647bb4b834039"
+          "sha256": "e5abd9ad1a0d4e11dcf65cec6764c60326203a5b5b6ef147d3477878cd3e238c"
         },
         {
           "path": "js/search-dl.js",

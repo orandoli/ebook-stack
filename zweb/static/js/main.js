@@ -46,21 +46,91 @@ export function enterMobileFullscreen() {
   }
 }
 
+export function exitMobileFullscreen() {
+  if (!isFullscreenActive()) return;
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (typeof ex !== "function") return;
+  try {
+    const res = ex.call(document);
+    if (res && typeof res.catch === "function") res.catch(() => {});
+  } catch (_) { }
+}
+
+export function toggleMobileFullscreen() {
+  if (!isMobileBrowser()) return false;
+  if (isFullscreenActive()) {
+    exitMobileFullscreen();
+    return false;
+  }
+  enterMobileFullscreen();
+  return true;
+}
+
 function initMobileTapFullscreen() {
   if (mobileFullscreenInitialized) return;
   mobileFullscreenInitialized = true;
-  window.__zwebEnterMobileFullscreen = enterMobileFullscreen;
+
+  let lastTap = null;
+  let touchMoveOrigin = null;
+
+  document.addEventListener("touchstart", (e) => {
+    if (!e.touches || !e.touches.length) return;
+    touchMoveOrigin = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (!touchMoveOrigin || !e.touches || !e.touches.length) return;
+    const dx = e.touches[0].clientX - touchMoveOrigin.x;
+    const dy = e.touches[0].clientY - touchMoveOrigin.y;
+    if (Math.hypot(dx, dy) > 10) {
+      lastTap = null;
+      touchMoveOrigin = null;
+    }
+  }, { passive: true });
+
+  const isExcludedTarget = (target) => {
+    if (!target || !target.closest) return false;
+    return !!target.closest(
+      "button, a, input, textarea, select, label, [contenteditable='true'], [role='button'], .reader-sheet-backdrop, .reader-toc-backdrop, .reader-search-backdrop, .reader-stack-menu, .reader-sel-bar, .modal-backdrop, .drawer-backdrop"
+    );
+  };
+
+  const isPaginatedEdgeTap = (e) => {
+    const ov = $("#readerOverlay");
+    if (!ov || ov.classList.contains("hide")) return false;
+    if (ov.getAttribute("data-rlayout") !== "paginated") return false;
+    const vw = window.innerWidth || 1000;
+    const edge = vw <= 780 ? 0.28 : 0.25;
+    const rx = e.clientX / vw;
+    return rx < edge || rx > 1 - edge;
+  };
+
   document.addEventListener("click", (e) => {
-    if (!isMobileBrowser() || isFullscreenActive()) return;
-    const target = e.target;
-    if (
-      target &&
-      target.closest &&
-      target.closest("input, textarea, select, [contenteditable='true'], a[download], label[for='libUploadInput']")
-    ) {
+    if (!isMobileBrowser()) return;
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed) {
+      lastTap = null;
       return;
     }
-    enterMobileFullscreen();
+    if (isExcludedTarget(e.target) || isPaginatedEdgeTap(e)) {
+      lastTap = null;
+      return;
+    }
+
+    const now = performance.now();
+    if (
+      lastTap &&
+      now - lastTap.t <= 340 &&
+      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= 52
+    ) {
+      lastTap = null;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const entering = toggleMobileFullscreen();
+      window.dispatchEvent(new CustomEvent("zweb:mobile-fs-toggle", { detail: { entering } }));
+    } else {
+      lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
   }, true);
 }
 
