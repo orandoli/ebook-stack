@@ -55,7 +55,7 @@ export function openAuthOverlay(mode, dismissible) {
   const isAdminPortal = authCallbacks.portal === "admin";
   if ($("#authOverlayTitle")) {
     if (isSetup) {
-      $("#authOverlayTitle").textContent = "创建管理员账号";
+      $("#authOverlayTitle").textContent = "首次初始化 · 创建管理员账号";
     } else if (isAdminPortal) {
       $("#authOverlayTitle").textContent = "管理员控制台登录";
     } else {
@@ -64,7 +64,7 @@ export function openAuthOverlay(mode, dismissible) {
   }
   if ($("#authOverlaySub")) {
     if (isSetup) {
-      $("#authOverlaySub").textContent = "创建管理员并开启登录保护：当前本地图书、藏书与阅读进度将自动迁移至该管理员账号。";
+      $("#authOverlaySub").textContent = "创建系统首个管理员账号后即可进入控制台并分发读者账号；已有本地图书与进度会自动保留。";
     } else if (isAdminPortal) {
       $("#authOverlaySub").textContent = "仅限管理员账号登录书源、号池与成员管理控制台。";
     } else {
@@ -125,29 +125,24 @@ function applyUserToUi(info) {
   const isAdmin = !!(user && user.role === "admin");
   const isImplicit = !!(user && user.implicit);
   const hasAccounts = !!(info && info.hasAccounts);
-  const isAdminPortal = authCallbacks.portal === "admin";
-  const showAdminAccountChrome = hasAccounts || (info && info.authMode === "session") || isAdminPortal;
 
   const adminBtn = $("#btnOpenAdmin");
   if (adminBtn) adminBtn.classList.toggle("hide", !isAdmin);
 
-  const menuAnchor = $("#userMenuAnchor");
-  if (menuAnchor) menuAnchor.classList.toggle("hide", !showAdminAccountChrome);
   const usersTab = $("#drawerTabUsers");
   if (usersTab) usersTab.classList.toggle("hide", !isAdmin);
 
-  const label = (user && user.username) || (info && !info.authenticated ? "未登录" : "书房");
+  const selfCard = $("#adminSelfCard");
+  if (selfCard) selfCard.classList.toggle("hide", isImplicit || !user || !isAdmin);
+
+  const label = (user && user.username) || (info && !info.authenticated ? "未登录" : "管理员");
   const initial = label.slice(0, 1).toUpperCase();
   if ($("#userAvatarDot")) $("#userAvatarDot").textContent = initial;
-  if ($("#userMenuLabel")) $("#userMenuLabel").textContent = label;
   if ($("#userPopName")) $("#userPopName").textContent = label;
 
   const roleEl = $("#userPopRole");
   if (roleEl) {
-    if (isImplicit && !hasAccounts) {
-      roleEl.textContent = "本地免密";
-      roleEl.className = "pill";
-    } else if (isAdmin) {
+    if (isAdmin) {
       roleEl.textContent = "管理员";
       roleEl.className = "pill acc";
     } else if (user) {
@@ -159,9 +154,7 @@ function applyUserToUi(info) {
     }
   }
 
-  if ($("#btnEnableLogin")) $("#btnEnableLogin").classList.toggle("hide", !(isImplicit && !hasAccounts));
   if ($("#btnOpenPwdModal")) $("#btnOpenPwdModal").classList.toggle("hide", isImplicit || !user);
-  if ($("#btnOpenUsersTab")) $("#btnOpenUsersTab").classList.toggle("hide", !isAdmin);
   if ($("#btnLogout")) $("#btnLogout").classList.toggle("hide", isImplicit || !user);
 
   if (typeof authCallbacks.onAuthChange === "function") {

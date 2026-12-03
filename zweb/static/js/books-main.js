@@ -595,6 +595,23 @@ function renderAccountSheet() {
         openAuthOverlay("setup", true);
       };
     }
+  } else if (me && me.hasAccounts === false) {
+    if (avEl) {
+      avEl.innerHTML = ICON_ACCOUNT_GUEST_LG;
+      avEl.classList.remove("is-signed-in");
+    }
+    if (nameEl) nameEl.textContent = "尚未初始化管理员";
+    if (roleEl) {
+      roleEl.textContent = "待配置";
+      roleEl.className = "bk-acc-role-pill";
+    }
+    if (subEl) {
+      subEl.textContent = "请管理员先在管理后台创建首个管理员账号；当前仍可先逛「搜索」";
+    }
+    actsEl.innerHTML =
+      '<a class="bk-acc-action-btn is-primary" href="/admin">' +
+        "<span>前往后台创建管理员</span><span>↗</span>" +
+      "</a>";
   } else {
     if (avEl) {
       avEl.innerHTML = ICON_ACCOUNT_GUEST_LG;

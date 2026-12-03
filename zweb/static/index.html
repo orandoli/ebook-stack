@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.0">
+<meta name="zweb-ui-version" content="2.4.1">
 <title>Z-Library 工作台</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.0-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.0-4550c9">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.0-66f717">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.1-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.1-4550c9">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.1-66f717">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -112,26 +112,6 @@
 
       <span class="tb-divider hide-sm" aria-hidden="true"></span>
       <button type="button" class="tb-btn tb-btn-ghost" id="btnTheme" aria-pressed="false" title="切换到浅色主题">浅色</button>
-
-      <!-- 账号菜单（Phase 1 零登录模式下自动隐藏；启用多用户账号后显示） -->
-      <div class="user-pop-anchor hide" id="userMenuAnchor">
-        <button type="button" class="tb-btn tb-btn-ghost" id="btnUserMenu" aria-controls="userPopover" aria-expanded="false" title="账号与阅读设置">
-          <span class="user-avatar-dot" id="userAvatarDot" aria-hidden="true">书</span>
-          <span class="hide-sm" id="userMenuLabel">书房</span>
-        </button>
-        <section class="user-popover hide" id="userPopover" aria-label="账号菜单">
-          <div class="user-pop-head">
-            <span class="user-pop-name" id="userPopName">本地书房</span>
-            <span class="pill acc" id="userPopRole">本地模式</span>
-          </div>
-          <div class="user-pop-menu">
-            <button type="button" class="user-pop-item hide" id="btnEnableLogin">启用账号密码登录</button>
-            <button type="button" class="user-pop-item hide" id="btnOpenPwdModal">修改登录密码</button>
-            <button type="button" class="user-pop-item hide" id="btnOpenUsersTab">管理成员账号</button>
-            <button type="button" class="user-pop-item danger hide" id="btnLogout">退出登录</button>
-          </div>
-        </section>
-      </div>
     </div>
   </header>
 
@@ -476,6 +456,20 @@
 
       <!-- Tab 4：Web 成员账号与权限管理 -->
       <section class="drawer-pane hide" id="drawerPaneUsers" role="tabpanel" aria-labelledby="drawerTabUsers">
+        <section class="card hide" id="adminSelfCard" aria-label="当前管理员账号">
+          <div class="bar" style="justify-content:space-between;align-items:center;gap:12px">
+            <div class="bar" style="gap:10px;align-items:center">
+              <span class="user-avatar-dot" id="userAvatarDot" aria-hidden="true">A</span>
+              <strong id="userPopName">管理员</strong>
+              <span class="pill acc" id="userPopRole">管理员</span>
+            </div>
+            <div class="bar" style="gap:8px">
+              <button type="button" class="ghost btn-sm hide" id="btnOpenPwdModal">修改登录密码</button>
+              <button type="button" class="ghost btn-sm danger hide" id="btnLogout">退出登录</button>
+            </div>
+          </div>
+        </section>
+
         <section class="card" aria-label="新增书房账号">
           <div class="card-head">
             <h3 class="card-title">新增账号 <span class="small">仅管理员可创建，不开放公开注册</span></h3>

@@ -47,7 +47,7 @@ class Settings:
     pool_replenish_cooldown_sec: int = 90
     pool_watchdog_sec: int = 60
     pool_watchdog_startup_delay_sec: int = 5
-    auth_mode: str = "auto"
+    auth_mode: str = "session"
     admin_username: str = ""
     admin_password: str = field(default="", repr=False)
     session_days: int = 30
@@ -118,7 +118,7 @@ class Settings:
             pool_replenish_cooldown_sec=integer("ZWEB_POOL_REPLENISH_COOLDOWN_SEC", 90, 5),
             pool_watchdog_sec=integer("ZWEB_POOL_WATCHDOG_SEC", 60, 15),
             pool_watchdog_startup_delay_sec=integer("ZWEB_POOL_WATCHDOG_STARTUP_DELAY_SEC", 5, 0),
-            auth_mode=(text("ZWEB_AUTH_MODE", "auto").lower() if text("ZWEB_AUTH_MODE", "auto").lower() in {"auto", "session", "none"} else "auto"),
+            auth_mode=(text("ZWEB_AUTH_MODE", "session").lower() if text("ZWEB_AUTH_MODE", "session").lower() in {"auto", "session", "none"} else "session"),
             admin_username=text("ZWEB_ADMIN_USER"),
             admin_password=text("ZWEB_ADMIN_PASS"),
             session_days=integer("ZWEB_SESSION_DAYS", 30, 1),

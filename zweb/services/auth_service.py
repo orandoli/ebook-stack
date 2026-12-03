@@ -216,7 +216,8 @@ class AuthService:
         if self.count_users() > 0:
             return
         try:
-            self.setup_first_admin(self._settings.admin_username, self._settings.admin_password)
+            created = self.setup_first_admin(self._settings.admin_username, self._settings.admin_password)
+            print(f"[zweb] seeded initial admin account: {created['username']}", flush=True)
         except HTTPException:
             pass
 

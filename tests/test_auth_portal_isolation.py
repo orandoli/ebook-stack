@@ -236,3 +236,43 @@ def test_login_rate_limiter_blocks_repeated_failures(tmp_path: Path):
 
         r_locked = client.post("/api/auth/login", json={"username": "admin", "password": "wrong", "portal": "admin"})
         assert r_locked.status_code == 429
+
+
+def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_path: Path):
+    # Default Settings.from_env({}) must use 'session' auth_mode (no passwordless 本地书房 fallback by default)
+    default_cfg = Settings.from_env({})
+    assert default_cfg.auth_mode == "session"
+
+    # When ZWEB_ADMIN_USER + ZWEB_ADMIN_PASS are set, admin account exists immediately from startup
+    cfg = replace(
+        Settings.from_env({
+            "HOME": str(tmp_path / "home"),
+            "ZLIB_DOWNLOAD_DIR": str(tmp_path / "downloads"),
+            "ZLIB_LIBRARY_DIR": str(tmp_path / "library"),
+            "ZWEB_DOMAINS_FILE": str(tmp_path / "harvest" / "domains.json"),
+            "ZWEB_ACCOUNTS_FILE": str(tmp_path / "harvest" / "accounts.json"),
+            "LANDING_DIR": str(tmp_path / "landing"),
+            "ZWEB_POOL_AUTO_REPLENISH": "0",
+            "ZWEB_ADMIN_USER": "chief",
+            "ZWEB_ADMIN_PASS": "chiefpass",
+        }),
+        static_dir=Path(__file__).resolve().parent.parent / "zweb" / "static",
+    )
+    app = create_app(cfg, cli=_MockCatalogCli())
+    with TestClient(app) as client:
+        me = client.get("/api/auth/me").json()
+        assert me["hasAccounts"] is True
+        assert me["authMode"] == "session"
+        assert me["needsSetup"] is False
+        assert me["authenticated"] is False
+
+        # Log into /admin portal immediately with the startup-seeded admin
+        lg = client.post("/api/auth/login", json={"username": "chief", "password": "chiefpass", "portal": "admin"})
+        assert lg.status_code == 200
+        assert lg.json()["user"]["role"] == "admin"
+
+        # /admin topbar must NOT render the removed 本地书房 / userMenuAnchor button
+        admin_html = client.get("/admin").text
+        assert "userMenuAnchor" not in admin_html
+        assert "本地书房" not in admin_html
+        assert "adminSelfCard" in admin_html

@@ -43,6 +43,7 @@ def settings(tmp_path: Path) -> Settings:
         "HARVEST_DIR": str(tmp_path / "harvest"),
         "ZWEB_DOWNLOAD_CONCURRENCY": "2",
         "HARVEST_ENABLED": "0",
+        "ZWEB_AUTH_MODE": "auto",
     })
 
 
