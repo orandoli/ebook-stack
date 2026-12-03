@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 if __package__ == "routers":
     from services.library_service import SUPPORTED_READER_EXTS
@@ -16,10 +16,18 @@ else:
 
 
 class FetchToLibraryReq(BaseModel):
-    id: str
+    id: str = Field(..., min_length=1, max_length=120)
+    source: str = "zlib"
     title: str = ""
     author: str = ""
     ext: str = ""
+
+
+class BookMetaPatchReq(BaseModel):
+    title: Optional[str] = None
+    wantToRead: Optional[bool] = None
+    hiddenFromContinue: Optional[bool] = None
+    status: Optional[str] = None
 
 
 class ImportCacheReq(BaseModel):
@@ -34,8 +42,12 @@ class CollectionBookReq(BaseModel):
     bookId: str
 
 
-def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
+def make_router(
+    require_user: Callable[..., dict[str, Any]],
+    require_admin: Optional[Callable[..., dict[str, Any]]] = None,
+) -> APIRouter:
     router = APIRouter()
+    admin_dep = require_admin or require_user
 
     @router.get("/api/library")
     async def list_library(
@@ -95,6 +107,14 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         request: Request,
         user: dict[str, Any] = Depends(require_user),
     ):
+        src = (req.source or "zlib").strip().lower()
+        sources_svc = getattr(request.app.state, "sources", None)
+        if sources_svc is None:
+            raise HTTPException(503, "书源服务暂未就绪")
+        if not sources_svc.is_source_enabled(src):
+            raise HTTPException(403, "该书源已被管理员停用")
+        if src == "local":
+            return {"ok": True, "ready": True, "book": request.app.state.library.get_book_for_user(user["id"], req.id)}
         ext_l = (req.ext or "").strip().lower().lstrip(".")
         if ext_l and ext_l not in SUPPORTED_READER_EXTS:
             raise HTTPException(400, f"暂不支持在线阅读 .{ext_l} 格式，请使用「下载到本机」")
@@ -113,6 +133,13 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         )
         return {"ok": True, "ready": False, "job": sub["job"]}
 
+    @router.get("/api/library/jobs")
+    async def list_user_library_jobs(
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return {"ok": True, "jobs": request.app.state.downloads.list_user_library_jobs(user["id"], limit=30)}
+
     @router.post("/api/library/upload")
     async def upload_book(
         request: Request,
@@ -128,7 +155,7 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
     async def import_cache(
         request: Request,
         req: Optional[ImportCacheReq] = None,
-        user: dict[str, Any] = Depends(require_user),
+        user: dict[str, Any] = Depends(admin_dep),
     ):
         name = (req.name if req else "").strip()
         return await asyncio.to_thread(request.app.state.library.import_local_cache, user["id"], name)
@@ -137,9 +164,26 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
     async def book_cover(
         book_id: str,
         request: Request,
-        _user: dict[str, Any] = Depends(require_user),
+        user: dict[str, Any] = Depends(require_user),
     ):
+        request.app.state.library.get_book_for_user(user["id"], book_id)
         return request.app.state.library.serve_cover(book_id)
+
+    @router.patch("/api/library/books/{book_id}")
+    async def update_book_meta(
+        book_id: str,
+        req: BookMetaPatchReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return request.app.state.library.update_book_meta(
+            user["id"],
+            book_id,
+            title=req.title,
+            want_to_read=req.wantToRead,
+            hidden_from_continue=req.hiddenFromContinue,
+            status=req.status,
+        )
 
     @router.delete("/api/library/books/{book_id}")
     async def remove_book(

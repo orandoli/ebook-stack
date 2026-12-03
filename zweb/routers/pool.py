@@ -52,11 +52,9 @@ def make_router(
     router = APIRouter()
     admin = [Depends(admin_dep or auth_dep)]
 
-    @router.get("/api/pool")
-    async def pool_list(request: Request, refresh: int = 0, user: Any = Depends(auth_dep)):
+    @router.get("/api/pool", dependencies=admin)
+    async def pool_list(request: Request, refresh: int = 0):
         if refresh:
-            if isinstance(user, dict) and user.get("role") != "admin":
-                raise HTTPException(403, detail="仅管理员可执行此操作")
             return await request.app.state.pool.check_pool(prune=True, ignore_grace=False)
         return request.app.state.pool.list_pool_snapshot()
 

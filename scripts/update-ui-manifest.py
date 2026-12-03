@@ -17,18 +17,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = ROOT / "zweb" / "static"
 INDEX_HTML = STATIC_DIR / "index.html"
+BOOKS_HTML = STATIC_DIR / "books.html"
 APP_PY = ROOT / "zweb" / "app.py"
 MANIFEST_PATH = ROOT / "ui-manifest.json"
 
 ASSETS = (
+    "books.html",
     "css/tokens.css",
     "css/workstation.css",
     "css/reader.css",
+    "css/books.css",
     "js/api.js",
     "js/auth.js",
     "js/library.js",
     "js/reader.js",
     "js/main.js",
+    "js/books-main.js",
     "js/search-dl.js",
     "js/pool.js",
     "js/network.js",
@@ -43,8 +47,10 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def update_version_tags(version: str) -> None:
-    html = INDEX_HTML.read_text(encoding="utf-8")
+def _stamp_html_versions(html_path: Path, version: str, css_names: tuple[str, ...]) -> None:
+    if not html_path.is_file():
+        return
+    html = html_path.read_text(encoding="utf-8")
     meta_re = re.compile(r'(<meta\s+name="zweb-ui-version"\s+content=")[^"]+(")')
     if meta_re.search(html):
         html = meta_re.sub(rf"\g<1>{version}\g<2>", html, count=1)
@@ -54,14 +60,19 @@ def update_version_tags(version: str) -> None:
             f'<meta name="viewport" content="width=device-width,initial-scale=1">\n<meta name="zweb-ui-version" content="{version}">\n',
             1,
         )
-    for css_name in ("tokens.css", "workstation.css", "reader.css"):
+    for css_name in css_names:
         css_sha = sha256_file(STATIC_DIR / "css" / css_name)[:6]
         html = re.sub(
             rf'(/static/css/{re.escape(css_name)})(?:\?v=[^"\']+)?',
             rf"\g<1>?v={version}-{css_sha}",
             html,
         )
-    INDEX_HTML.write_bytes(html.replace("\r\n", "\n").encode("utf-8"))
+    html_path.write_bytes(html.replace("\r\n", "\n").encode("utf-8"))
+
+
+def update_version_tags(version: str) -> None:
+    _stamp_html_versions(INDEX_HTML, version, ("tokens.css", "workstation.css", "reader.css"))
+    _stamp_html_versions(BOOKS_HTML, version, ("tokens.css", "reader.css", "books.css"))
 
     if APP_PY.is_file():
         app_src = APP_PY.read_text(encoding="utf-8")

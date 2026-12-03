@@ -84,6 +84,8 @@ class LibraryService:
             "addedAt": float(row["added_at"]) if "added_at" in row.keys() else float(row["created_at"]),
             "lastReadAt": float(row["last_read_at"]) if "last_read_at" in row.keys() else 0.0,
             "finishedAt": float(row["finished_at"]) if "finished_at" in row.keys() else 0.0,
+            "wantToRead": bool(row["want_to_read"]) if ("want_to_read" in row.keys() and row["want_to_read"] is not None) else False,
+            "hiddenFromContinue": bool(row["hidden_from_continue"]) if ("hidden_from_continue" in row.keys() and row["hidden_from_continue"] is not None) else False,
             "collectionIds": [],
             "progress": {
                 "chapterIdx": int(row["chapter_idx"]) if ("chapter_idx" in row.keys() and row["chapter_idx"] is not None) else 0,
@@ -102,6 +104,7 @@ class LibraryService:
         with closing(self._db.connect()) as conn:
             row = conn.execute(
                 "SELECT b.*, s.status, s.added_at, s.last_read_at, s.finished_at, "
+                "s.want_to_read, s.hidden_from_continue, "
                 "p.chapter_idx, p.chapter_title, p.scroll_ratio, p.percent, p.updated_at AS prog_updated_at "
                 "FROM library_books b "
                 "LEFT JOIN user_bookshelf s ON s.book_id = b.id AND s.user_id = ? "
@@ -112,6 +115,63 @@ class LibraryService:
         if row is None:
             raise HTTPException(404, "书库中未找到该书")
         return self._serialize_book(row)
+
+    def map_zrefs_to_book_ids(self, user_id: str, z_refs: list[str]) -> dict[str, str]:
+        cleaned = [str(r or "").strip() for r in z_refs if str(r or "").strip()]
+        if not cleaned:
+            return {}
+        placeholders = ",".join("?" for _ in cleaned)
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                f"SELECT b.z_ref, b.id FROM library_books b "
+                f"JOIN user_bookshelf s ON s.book_id = b.id AND s.user_id = ? "
+                f"WHERE b.z_ref IN ({placeholders})",
+                [user_id, *cleaned],
+            ).fetchall()
+        return {str(r["z_ref"]): str(r["id"]) for r in rows if r["z_ref"]}
+
+    def update_book_meta(
+        self,
+        user_id: str,
+        book_id: str,
+        *,
+        title: Optional[str] = None,
+        want_to_read: Optional[bool] = None,
+        hidden_from_continue: Optional[bool] = None,
+        status: Optional[str] = None,
+    ) -> dict[str, Any]:
+        with self._db.transaction() as conn:
+            srow = conn.execute(
+                "SELECT book_id FROM user_bookshelf WHERE user_id = ? AND book_id = ?",
+                (user_id, book_id),
+            ).fetchone()
+            if srow is None:
+                raise HTTPException(404, "书库中未找到该书")
+            if title is not None:
+                clean_title = title.strip()
+                if not clean_title or len(clean_title) > 240:
+                    raise HTTPException(400, "书名长度需为 1–240 字")
+                conn.execute("UPDATE library_books SET title = ? WHERE id = ?", (clean_title, book_id))
+            if want_to_read is not None:
+                conn.execute(
+                    "UPDATE user_bookshelf SET want_to_read = ? WHERE user_id = ? AND book_id = ?",
+                    (1 if want_to_read else 0, user_id, book_id),
+                )
+            if hidden_from_continue is not None:
+                conn.execute(
+                    "UPDATE user_bookshelf SET hidden_from_continue = ? WHERE user_id = ? AND book_id = ?",
+                    (1 if hidden_from_continue else 0, user_id, book_id),
+                )
+            if status is not None:
+                st = status.strip().lower()
+                if st not in ("unread", "reading", "finished"):
+                    raise HTTPException(400, "非法阅读状态")
+                fin_ts = time.time() if st == "finished" else 0.0
+                conn.execute(
+                    "UPDATE user_bookshelf SET status = ?, finished_at = ? WHERE user_id = ? AND book_id = ?",
+                    (st, fin_ts, user_id, book_id),
+                )
+        return {"ok": True, "book": self.get_book_for_user(user_id, book_id)}
 
     def find_by_zref(self, z_ref: str) -> Optional[dict[str, Any]]:
         cleaned = (z_ref or "").strip()
@@ -393,6 +453,7 @@ class LibraryService:
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
                 "SELECT b.*, s.status, s.added_at, s.last_read_at, s.finished_at, "
+                "s.want_to_read, s.hidden_from_continue, "
                 "p.chapter_idx, p.chapter_title, p.scroll_ratio, p.percent, p.updated_at AS prog_updated_at "
                 "FROM user_bookshelf s "
                 "JOIN library_books b ON b.id = s.book_id "
@@ -424,10 +485,15 @@ class LibraryService:
             "reading": sum(1 for b in all_books if b["status"] == "reading"),
             "unread": sum(1 for b in all_books if b["status"] == "unread"),
             "finished": sum(1 for b in all_books if b["status"] == "finished"),
+            "want": sum(1 for b in all_books if b.get("wantToRead")),
+            "ebooks": sum(1 for b in all_books if b["ext"] in ("epub", "txt")),
+            "epub": sum(1 for b in all_books if b["ext"] == "epub"),
+            "txt": sum(1 for b in all_books if b["ext"] == "txt"),
+            "pdf": sum(1 for b in all_books if b["ext"] == "pdf"),
         }
         continue_reading = [
             b for b in sorted(all_books, key=lambda x: x["lastReadAt"], reverse=True)
-            if b["lastReadAt"] > 0
+            if b["lastReadAt"] > 0 and not b.get("hiddenFromContinue")
         ][:6]
 
         filtered = all_books
@@ -435,10 +501,14 @@ class LibraryService:
         if col_clean:
             filtered = [b for b in filtered if col_clean in b["collectionIds"]]
         st_clean = (status or "").strip().lower()
-        if st_clean in ("unread", "reading", "finished"):
+        if st_clean == "want":
+            filtered = [b for b in filtered if b.get("wantToRead")]
+        elif st_clean in ("unread", "reading", "finished"):
             filtered = [b for b in filtered if b["status"] == st_clean]
         ext_clean = (ext or "").strip().lower()
-        if ext_clean in SUPPORTED_READER_EXTS:
+        if ext_clean == "ebooks":
+            filtered = [b for b in filtered if b["ext"] in ("epub", "txt")]
+        elif ext_clean in SUPPORTED_READER_EXTS:
             filtered = [b for b in filtered if b["ext"] == ext_clean]
         q_clean = (query or "").strip().lower()
         if q_clean:
@@ -550,10 +620,10 @@ class LibraryService:
 
         with self._db.transaction() as conn:
             conn.execute(
-                "INSERT INTO user_bookshelf (user_id, book_id, status, added_at, last_read_at, finished_at) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
+                "INSERT INTO user_bookshelf (user_id, book_id, status, added_at, last_read_at, finished_at, hidden_from_continue) "
+                "VALUES (?, ?, ?, ?, ?, ?, 0) "
                 "ON CONFLICT (user_id, book_id) DO UPDATE SET "
-                "status = excluded.status, last_read_at = excluded.last_read_at, "
+                "status = excluded.status, last_read_at = excluded.last_read_at, hidden_from_continue = 0, "
                 "finished_at = CASE WHEN excluded.status = 'finished' THEN "
                 "CASE WHEN user_bookshelf.finished_at > 0 THEN user_bookshelf.finished_at ELSE excluded.finished_at END "
                 "ELSE 0 END",

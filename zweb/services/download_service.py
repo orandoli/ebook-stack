@@ -194,6 +194,58 @@ class DownloadWorkerPool:
     def list_jobs(self, limit: int = 40) -> list[dict[str, Any]]:
         return self._jobs.list(limit=limit)
 
+    @staticmethod
+    def sanitize_user_job(j: dict[str, Any]) -> dict[str, Any]:
+        status = str(j.get("status") or "")
+        err_msg = ""
+        if status == "error":
+            low = str(j.get("error") or "").lower()
+            if "quota" in low or "limit" in low or "每日" in low:
+                err_msg = "当前书源额度紧张，请稍后再试"
+            else:
+                err_msg = "获取图书失败，请稍后重试"
+        return {
+            "id": str(j.get("id") or ""),
+            "ref": str(j.get("ref") or ""),
+            "mode": str(j.get("mode") or "library"),
+            "status": status,
+            "bookId": str(j.get("bookId") or ""),
+            "title": str(j.get("bookTitle") or j.get("name") or ""),
+            "author": str(j.get("bookAuthor") or ""),
+            "downloadUrl": str(j.get("downloadUrl") or ""),
+            "error": err_msg,
+            "createdAt": j.get("createdAt") or 0,
+            "endedAt": j.get("endedAt") or 0,
+        }
+
+    def list_user_library_jobs(self, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
+        uid = (user_id or "").strip()
+        raw = self._jobs.list(limit=max(limit * 3, 60))
+        out: list[dict[str, Any]] = []
+        for j in raw:
+            if str(j.get("mode") or "") not in ("library", "local"):
+                continue
+            if str(j.get("userId") or "") != uid:
+                continue
+            out.append(self.sanitize_user_job(j))
+            if len(out) >= limit:
+                break
+        return out
+
+    def user_owns_local_file(self, user_id: str, name: str) -> bool:
+        uid = (user_id or "").strip()
+        if not uid or not name:
+            return False
+        expected_url = "/api/local-files/" + urllib.parse.quote(name, safe="")
+        for j in self._jobs.list(limit=200):
+            if str(j.get("mode") or "") != "local":
+                continue
+            if str(j.get("userId") or "") != uid:
+                continue
+            if str(j.get("status") or "") == "done" and str(j.get("downloadUrl") or "") == expected_url:
+                return True
+        return False
+
     def submit(
         self,
         ref: str,

@@ -38,14 +38,17 @@ _FAKE_IP_NETS = (
     ipaddress.ip_network("2001:2::/48"),
 )
 _ZWEB_STATIC_ASSETS = (
+    "books.html",
     "css/tokens.css",
     "css/workstation.css",
     "css/reader.css",
+    "css/books.css",
     "js/api.js",
     "js/auth.js",
     "js/library.js",
     "js/reader.js",
     "js/main.js",
+    "js/books-main.js",
     "js/search-dl.js",
     "js/pool.js",
     "js/network.js",

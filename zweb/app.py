@@ -19,7 +19,7 @@ if __package__:
     from .db.schema import initialize_schema
     from .routers import auth as auth_router
     from .routers import library as library_router
-    from .routers import network, pool, reader as reader_router, search_dl, system
+    from .routers import network, pool, reader as reader_router, search_dl, sources as sources_router, system
     from .services.auth_service import AuthService
     from .services.download_service import DownloadWorkerPool
     from .services.event_log import PoolEventLogger
@@ -29,6 +29,7 @@ if __package__:
     from .services.proxy_service import ProxyService
     from .services.reader_service import ReaderService
     from .services.search_service import SearchService
+    from .services.source_service import SourceRegistry
     from .services.sync_service import SyncService
     from .services.ui_update_service import UiUpdateService
 else:
@@ -40,7 +41,7 @@ else:
     from db.schema import initialize_schema
     from routers import auth as auth_router
     from routers import library as library_router
-    from routers import network, pool, reader as reader_router, search_dl, system
+    from routers import network, pool, reader as reader_router, search_dl, sources as sources_router, system
     from services.auth_service import AuthService
     from services.download_service import DownloadWorkerPool
     from services.event_log import PoolEventLogger
@@ -50,11 +51,12 @@ else:
     from services.proxy_service import ProxyService
     from services.reader_service import ReaderService
     from services.search_service import SearchService
+    from services.source_service import SourceRegistry
     from services.sync_service import SyncService
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.2.0"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -69,6 +71,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     probe_svc = ProbeService()
     pool_svc = PoolService(cfg, db, proxy_svc)
     search_svc = SearchService(cfg, pool_svc, proxy_svc)
+    source_svc = SourceRegistry(db, search=search_svc, pool=pool_svc, library=library_svc)
     download_svc = DownloadWorkerPool(cfg, db, search_svc, library_service=library_svc)
     sync_svc = SyncService(cfg, db, probe_svc, pool=pool_svc, proxy=proxy_svc, event_log=event_log)
     pool_svc.set_on_pool_deficit(sync_svc.request_replenish)
@@ -134,6 +137,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.state.probe = probe_svc
     application.state.pool = pool_svc
     application.state.search = search_svc
+    application.state.sources = source_svc
     application.state.downloads = download_svc
     application.state.sync = sync_svc
     application.state.event_log = event_log
@@ -142,10 +146,11 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     require_user, require_admin, optional_user = make_auth_deps(cfg, auth_svc)
     application.include_router(auth_router.make_router(require_user, require_admin, optional_user))
     application.include_router(system.make_router(require_user, require_admin, optional_user))
-    application.include_router(search_dl.make_router(require_user))
+    application.include_router(search_dl.make_router(require_user, require_admin))
+    application.include_router(sources_router.make_router(require_user, require_admin))
     application.include_router(pool.make_router(require_user, require_admin))
     application.include_router(network.make_router(require_user, require_admin))
-    application.include_router(library_router.make_router(require_user))
+    application.include_router(library_router.make_router(require_user, require_admin))
     application.include_router(reader_router.make_router(require_user))
 
     application.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)

@@ -1,15 +1,15 @@
-import { $, api, appState, openDialogFocus, closeDialogFocus } from "./api.js";
+import { $, api, appState, esc, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
 import { initAuth, loadAdminUsers } from "./auth.js";
-import { initLibrary, loadLibrary, fetchAndOpenBook } from "./library.js";
-import { initReader, openReader } from "./reader.js";
 import { initSearchDl, pollJobs } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
 import { initUiUpdate } from "./ui-update.js";
 
 const DRAWER_TABS = ["pool", "policy", "update", "users"];
+const CHANNEL_NAME = "ebook_stack_library";
 let appBooted = false;
 let mobileFullscreenInitialized = false;
+let libBroadcastCh = null;
 
 function isMobileBrowser() {
   const ua = navigator.userAgent || "";
@@ -158,19 +158,81 @@ function applyTheme(t, suppressTransition) {
   }
 }
 
+function broadcastLibraryUpdate() {
+  if (!libBroadcastCh) return;
+  try {
+    libBroadcastCh.postMessage({ type: "library-updated", source: "admin", ts: Date.now() });
+  } catch (_) { }
+}
+
+function refreshLibraryBadge() {
+  return api("/api/library?sort=recent").then((res) => {
+    if (!res || !res.ok || !res.counts) return;
+    const total = Number(res.counts.all || 0);
+    const badge = $("#navLibraryBadge");
+    if (badge) {
+      badge.textContent = String(total);
+      badge.classList.toggle("hide", total <= 0);
+    }
+  });
+}
+
+function loadAdminSources() {
+  const list = $("#sourcesAdminList");
+  if (!list) return Promise.resolve();
+  return api("/api/admin/sources").then((res) => {
+    if (!res || !res.ok || !Array.isArray(res.sources)) {
+      list.innerHTML = '<div class="small">未能读取书源列表</div>';
+      return;
+    }
+    list.innerHTML = res.sources.map((s) => {
+      const stats = s.stats
+        ? (" · 账号池 " + Number(s.stats.withSession || 0) + "/" + Number(s.stats.enabled || 0))
+        : "";
+      const healthBadge = s.healthy
+        ? '<span class="pill ok" style="margin-left:6px">就绪</span>'
+        : '<span class="pill" style="margin-left:6px">未就绪</span>';
+      const disabledAttr = s.canDisable ? "" : " disabled";
+      return '<div class="upd-setting-row">' +
+        '<div>' +
+          '<div class="upd-row-title">' + esc(s.name) + healthBadge + "</div>" +
+          '<div class="upd-row-desc">' + esc(s.description || "") + esc(stats) + "</div>" +
+        "</div>" +
+        '<label class="switch" aria-label="开关书源 ' + esc(s.name) + '">' +
+          '<input type="checkbox" data-admin-source="' + esc(s.id) + '"' + (s.enabled ? " checked" : "") + disabledAttr + ">" +
+          '<span class="switch-slider"></span>' +
+        "</label>" +
+      "</div>";
+    }).join("");
+
+    list.querySelectorAll("input[data-admin-source]").forEach((chk) => {
+      chk.onchange = () => {
+        const sid = chk.getAttribute("data-admin-source");
+        const enabled = !!chk.checked;
+        chk.disabled = true;
+        api("/api/admin/sources", { id: sid, enabled }).then((r) => {
+          chk.disabled = false;
+          if (r && r.ok) {
+            showToast("书源状态已更新，/books 阅读端立即生效", "ok");
+          } else {
+            chk.checked = !enabled;
+            showToast((r && r.detail) || "更新书源状态失败", "bad");
+          }
+        }).catch(() => {
+          chk.disabled = false;
+          chk.checked = !enabled;
+        });
+      };
+    });
+  });
+}
+
 export function setMainView(viewName) {
-  const isLib = viewName === "library";
-  appState.activeView = isLib ? "library" : "search";
-  if ($("#view-search")) $("#view-search").classList.toggle("hide", isLib);
-  if ($("#view-library")) $("#view-library").classList.toggle("hide", !isLib);
-  const libBtn = $("#btnNavLibrary");
-  if (libBtn) {
-    libBtn.classList.toggle("active", isLib);
-    libBtn.setAttribute("aria-pressed", String(isLib));
+  if (viewName === "library") {
+    window.location.href = "/books";
+    return;
   }
-  if (isLib) {
-    loadLibrary({ silent: false });
-  }
+  appState.activeView = "search";
 }
 
 export function switchDrawerTab(tabName) {
@@ -189,7 +251,9 @@ export function switchDrawerTab(tabName) {
   Object.keys(paneMap).forEach((key) => {
     if (paneMap[key]) paneMap[key].classList.toggle("hide", key !== next);
   });
-  if (next === "users") {
+  if (next === "policy") {
+    loadAdminSources();
+  } else if (next === "users") {
     loadAdminUsers();
   }
   const body = $("#adminDrawerBody");
@@ -209,6 +273,7 @@ export function openAdminDrawer(tabName) {
   loadPool();
   loadPoolPolicy();
   loadProxies();
+  loadAdminSources();
   pollPoolLogs(true);
   if (tabName === "users") loadAdminUsers();
   if (wasClosed) {
@@ -346,30 +411,43 @@ function initDrawerTabs() {
 
 function bootAuthenticatedApp() {
   const isAdmin = !!(appState.currentUser && appState.currentUser.role === "admin");
+  // Non-admin users logging in on / are routed straight to the pure Apple Books /books app
+  if (!isAdmin) {
+    window.location.replace("/books");
+    return;
+  }
+
+  // Legacy deep-link compatibility (#read/<bookId> or #library -> /books)
+  const h = location.hash || "";
+  if (h.startsWith("#read/") || h === "#library") {
+    window.location.replace("/books" + h);
+    return;
+  }
+
   if (!appBooted) {
     appBooted = true;
     initTransferPopover();
     initTransferTabs();
-    initSearchDl({ onReadOnline: fetchAndOpenBook });
-    initLibrary({
-      openReader,
-      onBackToSearch: () => setMainView("search"),
-    });
-    initReader({
-      onClose: () => {
-        if (appState.activeView === "library") {
-          loadLibrary({ silent: false });
-        } else {
-          loadLibrary({ silent: true });
-        }
+    initSearchDl({
+      onLibraryIngested: () => {
+        refreshLibraryBadge();
+        broadcastLibraryUpdate();
       },
     });
     initPool({ refreshStatus });
     initNetwork({ loadPool, refreshStatus });
-    if (isAdmin) {
-      initUiUpdate();
+    initUiUpdate();
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        libBroadcastCh = new BroadcastChannel(CHANNEL_NAME);
+        libBroadcastCh.onmessage = (ev) => {
+          if (ev && ev.data && ev.data.type === "library-updated") {
+            refreshLibraryBadge();
+          }
+        };
+      } catch (_) { }
     }
-  } else if (isAdmin) {
+  } else {
     initUiUpdate();
   }
 
@@ -378,16 +456,7 @@ function bootAuthenticatedApp() {
     if (!accs.length) refreshStatus();
   });
   pollJobs({ includeFiles: false });
-  loadLibrary({ silent: appState.activeView !== "library" });
-
-  // Deep-link #read/<bookId> or #library
-  const h = location.hash || "";
-  if (h.startsWith("#read/")) {
-    const bid = decodeURIComponent(h.slice("#read/".length));
-    if (bid) openReader(bid);
-  } else if (h === "#library") {
-    setMainView("library");
-  }
+  refreshLibraryBadge();
 }
 
 async function bootstrap() {
@@ -398,21 +467,6 @@ async function bootstrap() {
       const cur = document.documentElement.getAttribute("data-theme") || "dark";
       applyTheme(cur === "light" ? "dark" : "light", true);
     };
-  }
-
-  if ($("#btnNavLibrary")) {
-    $("#btnNavLibrary").onclick = () => {
-      setMainView(appState.activeView === "library" ? "search" : "library");
-    };
-  }
-
-  if ($("#brandHome")) {
-    $("#brandHome").addEventListener("click", (e) => {
-      if (appState.activeView === "library") {
-        e.preventDefault();
-        setMainView("search");
-      }
-    });
   }
 
   if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("pool");

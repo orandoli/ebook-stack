@@ -4,11 +4,13 @@ let lastResults = [];
 let currentPage = 1;
 let lastQuery = "";
 let selectedExt = "";
-let onReadOnlineHandler = null;
+let searchSeq = 0;
+let onLibraryIngestedHandler = null;
 const RECENT_KEY = "ebook_zweb_recent_q";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
 const jobButtonMap = {};
+const ingestButtonMap = {};
 let jobsPollTimer = null;
 
 const ICON_DL = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
@@ -146,11 +148,11 @@ function resetCardButton(entry) {
   btn.classList.remove("btn-success", "btn-done");
   btn.title = "";
   btn.innerHTML = ICON_DL + "<span>下载到本机</span>";
-  btn.onclick = () => dl(entry.bookIndex, btn);
+  btn.onclick = () => dl(entry.book, btn);
 }
 
-function dl(i, btnEl) {
-  const b = lastResults[i];
+function dl(bookOrIdx, btnEl) {
+  const b = (typeof bookOrIdx === "object" && bookOrIdx) ? bookOrIdx : lastResults[bookOrIdx];
   const id = b && (b.id || b.Id);
   if (!id) return;
   if (btnEl) {
@@ -160,7 +162,7 @@ function dl(i, btnEl) {
   }
   api("/api/download", { id, mode: "local" }).then((r) => {
     if (!r || !r.job) {
-      resetCardButton({ btn: btnEl, bookIndex: i });
+      resetCardButton({ btn: btnEl, book: b });
       showToast((r && (r.detail || r.error)) || "提交下载失败", "bad");
       return;
     }
@@ -176,14 +178,13 @@ function dl(i, btnEl) {
         cancelBtn.onclick = () => cancelJob(r.job, cancelBtn);
         btnEl.parentElement.appendChild(cancelBtn);
       }
-      jobButtonMap[r.job] = { btn: btnEl, cancelBtn, bookIndex: i };
+      jobButtonMap[r.job] = { btn: btnEl, cancelBtn, book: b };
     }
     autoSaveJobs[r.job] = true;
     showToast("已开始拉取：" + (b.title || b.name || id) + "，完成后自动保存", "ok");
-    setTimeout(pollJobs, 1200);
     pollJobs();
   }).catch(() => {
-    resetCardButton({ btn: btnEl, bookIndex: i });
+    resetCardButton({ btn: btnEl, book: b });
     showToast("提交下载失败", "bad");
   });
 }
@@ -217,6 +218,61 @@ function cancelJob(jobId, btnEl) {
   });
 }
 
+function replaceWithReadLink(btnEl, bookId, label) {
+  if (!btnEl || !btnEl.parentNode || !bookId) return;
+  const a = document.createElement("a");
+  a.className = "btn-link btn-done";
+  a.href = "/books#read/" + encodeURIComponent(bookId);
+  a.title = "点击前往独立苹果图书阅读器阅读";
+  a.innerHTML = ICON_OK + "<span>" + esc(label || "已入库 · 去阅读 ↗") + "</span>";
+  btnEl.parentNode.replaceChild(a, btnEl);
+}
+
+function resetIngestButton(entry) {
+  if (!entry || !entry.btn) return;
+  const btn = entry.btn;
+  btn.disabled = false;
+  btn.innerHTML = ICON_READ + "<span>一键入库</span>";
+  btn.onclick = () => ingestToLibrary(entry.book, btn);
+}
+
+function ingestToLibrary(bookOrIdx, btnEl) {
+  const b = (typeof bookOrIdx === "object" && bookOrIdx) ? bookOrIdx : lastResults[bookOrIdx];
+  const id = b && (b.id || b.Id);
+  if (!id) return;
+  const title = String(b.title || b.name || "").trim();
+  const author = String(b.author || (b.authors || []).join(", ") || "").trim();
+  const ext = String(b.extension || b.format || "").replace(".", "").toLowerCase();
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = '<span class="btn-spin" aria-hidden="true"></span><span>入库中…</span>';
+  }
+  api("/api/library/fetch", { id, source: "zlib", title, author, ext }).then((r) => {
+    if (!r || !r.ok) {
+      resetIngestButton({ btn: btnEl, book: b });
+      showToast((r && (r.detail || r.error)) || "入库请求失败", "bad");
+      return;
+    }
+    if (r.ready && r.book && r.book.id) {
+      b.inLibraryBookId = r.book.id;
+      replaceWithReadLink(btnEl, r.book.id, "已入库 · 去阅读 ↗");
+      showToast("《" + (title || "图书") + "》已加入云书房", "ok");
+      if (typeof onLibraryIngestedHandler === "function") onLibraryIngestedHandler();
+      return;
+    }
+    if (r.job) {
+      if (btnEl) ingestButtonMap[r.job] = { btn: btnEl, book: b, title };
+      showToast("已提交后台入库：《" + (title || id) + "》", "ok");
+      pollJobs();
+    } else {
+      resetIngestButton({ btn: btnEl, book: b });
+    }
+  }).catch(() => {
+    resetIngestButton({ btn: btnEl, book: b });
+    showToast("入库请求失败", "bad");
+  });
+}
+
 function renderSearchError(titleText, rawDetail) {
   const detailsHtml = rawDetail
     ? '<details class="err-details"><summary>查看技术详情</summary><pre>' + esc(rawDetail) + "</pre></details>"
@@ -244,8 +300,10 @@ export function doSearch(pageArg) {
   $("#btnSearch").disabled = true;
   $("#resultsMeta").textContent = "正在检索「" + q + "」（第 " + currentPage + " 页）…";
   $("#results").innerHTML = '<div class="book-skel"></div><div class="book-skel"></div><div class="book-skel"></div><div class="book-skel"></div>';
+  const mySeq = ++searchSeq;
   const ext = selectedExt ? [selectedExt] : [];
   api("/api/search", { query: q, ext, page: currentPage, count: 20 }).then((d) => {
+    if (mySeq !== searchSeq) return;
     $("#btnSearch").disabled = false;
     if (!d) {
       $("#resultsMeta").textContent = "检索未能完成";
@@ -300,9 +358,15 @@ export function doSearch(pageArg) {
           '</div>'
         : '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>';
       const canReadOnline = fmtKey === "epub" || fmtKey === "txt" || fmtKey === "pdf";
-      const readBtnHtml = canReadOnline
-        ? '<button type="button" class="ghost btn-sm" data-read-online="' + i + '">' + ICON_READ + "<span>在线阅读</span></button>"
-        : "";
+      const inLibId = String(b.inLibraryBookId || "").trim();
+      let readBtnHtml = "";
+      if (inLibId) {
+        readBtnHtml = '<a class="btn-link btn-done" href="/books#read/' + encodeURIComponent(inLibId) +
+          '" title="已在云书房中，点击直达阅读">' + ICON_OK + "<span>已在书房 · 去阅读 ↗</span></a>";
+      } else if (canReadOnline) {
+        readBtnHtml = '<button type="button" class="ghost btn-sm" data-ingest-lib="' + i + '">' +
+          ICON_READ + "<span>一键入库</span></button>";
+      }
       return '<article class="book-card">' +
         thumbHtml +
         '<div class="book-body">' +
@@ -331,19 +395,16 @@ export function doSearch(pageArg) {
       };
     });
     document.querySelectorAll("#results button[data-dl-local]").forEach((btn) => {
-      btn.onclick = () => dl(Number(btn.getAttribute("data-dl-local")), btn);
+      const book = lastResults[Number(btn.getAttribute("data-dl-local"))];
+      btn.onclick = () => dl(book, btn);
     });
-    document.querySelectorAll("#results button[data-read-online]").forEach((btn) => {
-      btn.onclick = () => {
-        const idx = Number(btn.getAttribute("data-read-online"));
-        const book = lastResults[idx];
-        if (book && typeof onReadOnlineHandler === "function") {
-          onReadOnlineHandler(book, btn);
-        }
-      };
+    document.querySelectorAll("#results button[data-ingest-lib]").forEach((btn) => {
+      const book = lastResults[Number(btn.getAttribute("data-ingest-lib"))];
+      btn.onclick = () => ingestToLibrary(book, btn);
     });
     updatePager(lastResults.length, d.total);
   }).catch((err) => {
+    if (mySeq !== searchSeq) return;
     $("#btnSearch").disabled = false;
     $("#resultsMeta").textContent = "网络错误";
     renderSearchError("网络请求异常，请检查服务连接后重试。", (err && err.message) || String(err || ""));
@@ -382,6 +443,22 @@ export function pollJobs(opts) {
     if ($("#jobsCountPill")) $("#jobsCountPill").textContent = String(jobs.length);
     let newlyDone = false;
     jobs.forEach((j) => {
+      const ingEntry = ingestButtonMap[j.id];
+      if (ingEntry) {
+        if (j.status === "done" && j.bookId) {
+          if (ingEntry.book) {
+            ingEntry.book.inLibraryBookId = j.bookId;
+          }
+          replaceWithReadLink(ingEntry.btn, j.bookId, "已入库 · 去阅读 ↗");
+          delete ingestButtonMap[j.id];
+          showToast("《" + (ingEntry.title || j.name || "图书") + "》已入库云书房", "ok");
+          if (typeof onLibraryIngestedHandler === "function") onLibraryIngestedHandler();
+        } else if (j.status === "error" || j.status === "cancelled") {
+          resetIngestButton(ingEntry);
+          delete ingestButtonMap[j.id];
+          if (j.status === "error") showToast("入库失败：" + (j.error || "请稍后重试"), "bad");
+        }
+      }
       if (j.status === "done" && j.downloadUrl && autoSaveJobs[j.id] && !triggeredSaveJobs[j.id]) {
         newlyDone = true;
         triggeredSaveJobs[j.id] = true;
@@ -523,7 +600,7 @@ function loadTransferFiles() {
 }
 
 export function initSearchDl(opts) {
-  onReadOnlineHandler = (opts && typeof opts.onReadOnline === "function") ? opts.onReadOnline : null;
+  onLibraryIngestedHandler = (opts && typeof opts.onLibraryIngested === "function") ? opts.onLibraryIngested : null;
   renderRecentQueries();
 
   document.querySelectorAll("#extChips .chip").forEach((c) => {

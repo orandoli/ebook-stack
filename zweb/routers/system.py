@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 
 if __package__ == "routers":
@@ -43,13 +43,38 @@ def make_router(
     admin = [Depends(admin_dep or auth_dep)]
     opt_dep = optional_user_dep or auth_dep
 
-    @router.get("/")
-    async def index(request: Request, user: Any = Depends(opt_dep)):
+    def _check_basic(request: Request, user: Any) -> None:
         settings = request.app.state.settings
         if settings.username and user is None:
             raise HTTPException(401, detail="need auth", headers={"WWW-Authenticate": "Basic realm=zweb"})
+
+    @router.get("/")
+    async def index(request: Request, user: Any = Depends(opt_dep)):
+        _check_basic(request, user)
+        if isinstance(user, dict) and user.get("role") != "admin":
+            return RedirectResponse(url="/books", status_code=302)
         return FileResponse(
-            str(settings.static_dir / "index.html"),
+            str(request.app.state.settings.static_dir / "index.html"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/admin")
+    async def admin_page(request: Request, user: Any = Depends(opt_dep)):
+        _check_basic(request, user)
+        if isinstance(user, dict) and user.get("role") != "admin":
+            return RedirectResponse(url="/books", status_code=302)
+        return FileResponse(
+            str(request.app.state.settings.static_dir / "index.html"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/books")
+    async def books_page(request: Request, user: Any = Depends(opt_dep)):
+        _check_basic(request, user)
+        books_html = request.app.state.settings.static_dir / "books.html"
+        target = books_html if books_html.is_file() else (request.app.state.settings.static_dir / "index.html")
+        return FileResponse(
+            str(target),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -57,13 +82,18 @@ def make_router(
     async def healthz():
         return {"ok": True}
 
-    @router.get("/api/status", dependencies=auth)
-    async def status(request: Request):
+    @router.get("/api/status")
+    async def status(request: Request, user: Any = Depends(auth_dep)):
         settings = request.app.state.settings
         pool_counts = request.app.state.pool.status_counts()
         session = settings.home / ".config" / "zlib" / "session.json"
         session_exists = session.is_file()
         logged = pool_counts["withSession"] > 0 if pool_counts["total"] > 0 else session_exists
+        if isinstance(user, dict) and user.get("role") != "admin":
+            return {
+                "version": getattr(request.app.state, "cli_version", "unknown"),
+                "loggedIn": logged,
+            }
         return {
             "version": getattr(request.app.state, "cli_version", "unknown"),
             "loggedIn": logged,

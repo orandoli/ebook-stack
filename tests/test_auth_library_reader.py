@@ -169,8 +169,11 @@ def test_session_auth_setup_rbac_password_and_prefs(tmp_path: Path):
         assert r_login.json()["user"]["role"] == "user"
 
         assert client.get("/api/library").status_code == 200
-        assert client.get("/api/pool").status_code == 200
+        assert client.get("/api/sources").status_code == 200
+        assert client.get("/api/pool").status_code == 403
         assert client.get("/api/pool?refresh=1").status_code == 403
+        assert client.get("/api/jobs").status_code == 403
+        assert client.get("/api/admin/sources").status_code == 403
         assert client.post("/api/pool/check").status_code == 403
         assert client.get("/api/auth/users").status_code == 403
         assert client.get("/api/proxies").status_code == 403

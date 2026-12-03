@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Callable
+from typing import Any, Optional
 import asyncio
 import ipaddress
 import socket
@@ -163,19 +164,36 @@ class LocalFileRemoveReq(BaseModel):
     name: str
 
 
-def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
+def make_router(
+    auth_dep: Callable[..., Any],
+    admin_dep: Optional[Callable[..., Any]] = None,
+) -> APIRouter:
     router = APIRouter()
     auth = [Depends(auth_dep)]
+    admin = [Depends(admin_dep or auth_dep)]
 
-    @router.post("/api/search", dependencies=auth)
-    async def search(req: SearchReq, request: Request):
-        return await request.app.state.search.search(
+    @router.post("/api/search")
+    async def search(req: SearchReq, request: Request, user: Any = Depends(admin_dep or auth_dep)):
+        res = await request.app.state.search.search(
             req.query,
             page=req.page,
             count=req.count,
             ext=req.ext,
             account=req.account,
         )
+        lib = getattr(request.app.state, "library", None)
+        uid = user.get("id") if isinstance(user, dict) else "__local__"
+        if lib is not None and isinstance(res, dict) and isinstance(res.get("results"), list):
+            refs = [str(b.get("id") or "").strip() for b in res["results"] if isinstance(b, dict)]
+            in_lib = lib.map_zrefs_to_book_ids(uid, refs)
+            if in_lib:
+                res = dict(res)
+                res["results"] = [
+                    {**b, "inLibraryBookId": in_lib.get(str(b.get("id") or "").strip(), "")}
+                    if isinstance(b, dict) else b
+                    for b in res["results"]
+                ]
+        return res
 
     @router.get("/api/cover", dependencies=auth)
     async def cover(request: Request, url: str = Query(..., min_length=8, max_length=1200)):
@@ -221,7 +239,7 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
             },
         )
 
-    @router.post("/api/download", dependencies=auth)
+    @router.post("/api/download", dependencies=admin)
     async def download(req: DownloadReq, request: Request):
         return request.app.state.downloads.submit(
             req.id,
@@ -229,35 +247,38 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
             mode=req.mode,
         )
 
-    @router.get("/api/jobs", dependencies=auth)
+    @router.get("/api/jobs", dependencies=admin)
     async def jobs(request: Request):
         return {"jobs": request.app.state.downloads.list_jobs(limit=40)}
 
-    @router.post("/api/jobs/{job_id}/cancel", dependencies=auth)
+    @router.post("/api/jobs/{job_id}/cancel", dependencies=admin)
     async def cancel_job(job_id: str, request: Request):
         return request.app.state.downloads.cancel_job(job_id)
 
-    @router.get("/api/files", dependencies=auth)
+    @router.get("/api/files", dependencies=admin)
     async def files(request: Request):
         return {"files": request.app.state.downloads.list_ingest_files()}
 
-    @router.get("/api/files/{name}", dependencies=auth)
+    @router.get("/api/files/{name}", dependencies=admin)
     async def download_ingest_file(name: str, request: Request):
         return request.app.state.downloads.download_ingest_file(name)
 
-    @router.get("/api/local-files", dependencies=auth)
+    @router.get("/api/local-files", dependencies=admin)
     async def local_files(request: Request):
         return {"files": request.app.state.downloads.list_local_files()}
 
-    @router.get("/api/local-files/{name}", dependencies=auth)
-    async def download_local_file(name: str, request: Request):
+    @router.get("/api/local-files/{name}")
+    async def download_local_file(name: str, request: Request, user: Any = Depends(auth_dep)):
+        if isinstance(user, dict) and user.get("role") != "admin":
+            if not request.app.state.downloads.user_owns_local_file(str(user.get("id") or ""), name):
+                raise HTTPException(403, "无权访问该下载文件")
         return request.app.state.downloads.download_local_file(name)
 
-    @router.post("/api/local-files/remove", dependencies=auth)
+    @router.post("/api/local-files/remove", dependencies=admin)
     async def remove_local_file(req: LocalFileRemoveReq, request: Request):
         return request.app.state.downloads.remove_local_file(req.name)
 
-    @router.delete("/api/local-files/{name}", dependencies=auth)
+    @router.delete("/api/local-files/{name}", dependencies=admin)
     async def delete_local_file(name: str, request: Request):
         return request.app.state.downloads.remove_local_file(name)
 

@@ -1,12 +1,17 @@
 {
-  "version": "2.1.1",
-  "publishedAt": "2026-12-03T06:14:17Z",
-  "notes": "v2.1.1 手机端全屏交互优化：改为双击屏幕任意非控件区隐藏浏览器地址栏与系统栏，再双击两下即时恢复",
+  "version": "2.2.0",
+  "publishedAt": "2026-12-03T07:37:17Z",
+  "notes": "v2.2.0 独立苹果图书阅读端(/books)与ZLI书源管理后台(/)彻底分离",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "a42fd9c9af082fb1588307919b228e70d1539846ceea8b51ff8577ab081b3b2a",
+      "sha256": "b5e321b704efdda8241cf3bcd40da03d24c9aabf987f61b88f83c35af2a87a0f",
       "assets": [
+        {
+          "path": "books.html",
+          "url": "zweb/static/books.html",
+          "sha256": "a0f8675e1d28f6bddcf67197adae4eb8e177ea36b8d43196e43877836b89e416"
+        },
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
@@ -21,6 +26,11 @@
           "path": "css/reader.css",
           "url": "zweb/static/css/reader.css",
           "sha256": "8e4bff4eb1a8bb4fa59cc34cd693ff83c5c160f933ecdfd46212a0f0dd1c2203"
+        },
+        {
+          "path": "css/books.css",
+          "url": "zweb/static/css/books.css",
+          "sha256": "7f817de2eb974584b319abecde7ce30e750e3cbec1eb1d6ad2277ad8d966152f"
         },
         {
           "path": "js/api.js",
@@ -45,12 +55,17 @@
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "e5abd9ad1a0d4e11dcf65cec6764c60326203a5b5b6ef147d3477878cd3e238c"
+          "sha256": "defb413a814e5ca9e22e6fefd74c5b20da11371b18dd4b2e519c2b1755c29a67"
+        },
+        {
+          "path": "js/books-main.js",
+          "url": "zweb/static/js/books-main.js",
+          "sha256": "dbf80660aa73ef5825361c0e14ce76dfacd96593ba706432f681f5e4c23119e9"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "e17398b8e05c89a36579ba076a4ac235d7b33e48ded072fd2944c69282a8764c"
+          "sha256": "a08f488cc811f6a1e59f7aef86218a70c7d92f0a485d8480103c776ec852a2f6"
         },
         {
           "path": "js/pool.js",

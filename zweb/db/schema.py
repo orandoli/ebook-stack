@@ -120,6 +120,8 @@ _SCHEMA = (
         added_at REAL NOT NULL,
         last_read_at REAL NOT NULL DEFAULT 0,
         finished_at REAL NOT NULL DEFAULT 0,
+        want_to_read INTEGER NOT NULL DEFAULT 0 CHECK (want_to_read IN (0, 1)),
+        hidden_from_continue INTEGER NOT NULL DEFAULT 0 CHECK (hidden_from_continue IN (0, 1)),
         PRIMARY KEY (user_id, book_id)
     ) STRICT""",
     """CREATE TABLE IF NOT EXISTS reading_progress (
@@ -200,3 +202,7 @@ def initialize_schema(database: Database) -> None:
         }
         if "finished_at" not in cols:
             connection.execute("ALTER TABLE user_bookshelf ADD COLUMN finished_at REAL NOT NULL DEFAULT 0")
+        if "want_to_read" not in cols:
+            connection.execute("ALTER TABLE user_bookshelf ADD COLUMN want_to_read INTEGER NOT NULL DEFAULT 0")
+        if "hidden_from_continue" not in cols:
+            connection.execute("ALTER TABLE user_bookshelf ADD COLUMN hidden_from_continue INTEGER NOT NULL DEFAULT 0")
