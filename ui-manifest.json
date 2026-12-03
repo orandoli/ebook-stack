@@ -1,16 +1,16 @@
 {
-  "version": "2.2.5",
-  "publishedAt": "2026-12-03T09:13:11Z",
-  "notes": "Add authentic bundled covers for all 36 categorized book recommendations",
+  "version": "2.2.6",
+  "publishedAt": "2026-12-03T09:20:50Z",
+  "notes": "Fix .gitattributes binary handling for bundled cover JPEGs",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "42338135b5824f7d32063429a79b5ff3aaf60e8435a7faeeeabc3958f2daf078",
+      "sha256": "e9a601ea93dd46f5122de391f4ec5b605f5115a1cc62fe11456dd85266eff115",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "7f7447d5b409b678c5f993f74d34c922bbdfdd99f93e821dd6edafebee22d408"
+          "sha256": "8dc6fdac08bd7806b9ebb5b8d68a7ee89a5d52a41f5c92152a338b0638a1eb50"
         },
         {
           "path": "css/tokens.css",

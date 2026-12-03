@@ -1,2 +1,6 @@
 zweb/static/** text eol=lf
+zweb/static/**/*.jpg binary
+zweb/static/**/*.jpeg binary
+zweb/static/**/*.png binary
+zweb/static/**/*.webp binary
 ui-manifest.json text eol=lf
