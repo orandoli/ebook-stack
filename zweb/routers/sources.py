@@ -17,7 +17,7 @@ class SourceUpdateReq(BaseModel):
 
 class SourceDownloadReq(BaseModel):
     id: str = Field(..., min_length=1, max_length=120)
-    source: str = "zlib"
+    source: str = "catalog"
     title: str = ""
     author: str = ""
 
@@ -39,7 +39,7 @@ def make_router(
     async def search_source(
         request: Request,
         q: str = Query("", max_length=160),
-        source: str = Query("zlib", max_length=32),
+        source: str = Query("auto", max_length=32),
         ext: str = Query("", max_length=16),
         lang: str = Query("", max_length=32),
         page: int = Query(1, ge=1, le=50),

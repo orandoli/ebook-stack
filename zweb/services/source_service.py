@@ -25,7 +25,9 @@ _KV_KEY = "book_sources_v1"
 _BUILTIN_SOURCES: tuple[dict[str, Any], ...] = (
     {
         "id": "zlib",
+        "publicId": "catalog",
         "name": "Z-Library",
+        "publicName": "在线书城",
         "kind": "online",
         "description": "全球中英文电子书主书源，支持一键获取入库",
         "formats": ["epub", "pdf", "txt", "mobi", "azw3"],
@@ -34,7 +36,9 @@ _BUILTIN_SOURCES: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "local",
+        "publicId": "local",
         "name": "我的书库",
+        "publicName": "我的书库",
         "kind": "local",
         "description": "检索当前云端书架中的全部藏书",
         "formats": ["epub", "pdf", "txt"],
@@ -43,16 +47,27 @@ _BUILTIN_SOURCES: tuple[dict[str, Any], ...] = (
     },
 )
 
+_SOURCE_ALIASES: dict[str, str] = {
+    "zlib": "zlib",
+    "catalog": "zlib",
+    "local": "local",
+}
+
+
+def _resolve_source_id(raw: str, *, default: str = "zlib") -> str:
+    sid = (raw or default).strip().lower()
+    return _SOURCE_ALIASES.get(sid, sid)
+
 
 def _safe_error_message(raw: str) -> str:
     low = (raw or "").lower()
     if "quota" in low or "limit" in low or "每日" in low:
-        return "当前书源今日配额紧张，请稍后再试或切换其他书源"
+        return "在线检索今日额度紧张，请稍后再试"
     if "timeout" in low or "timed out" in low or "connect" in low or "ssl" in low:
-        return "当前书源连接波动，请稍后重试或切换其他书源"
+        return "在线检索连接波动，请稍后重试"
     if "auth" in low or "login" in low or "session" in low or "账号池为空" in raw:
-        return "该书源暂未就绪，请联系管理员在后台检查书源配置"
-    return "当前书源暂时不可用，请稍后重试"
+        return "在线书城暂未就绪，请稍后再试"
+    return "在线检索暂时不可用，请稍后重试"
 
 
 class SourceRegistry:
@@ -86,41 +101,64 @@ class SourceRegistry:
 
     def list_sources(self, *, include_admin: bool = False) -> list[dict[str, Any]]:
         overrides = self._load_overrides()
-        zlib_ok, pool_counts = self._is_zlib_healthy()
+        zlib_ok, pool_counts = self._is_zlib_healthy() if include_admin else (True, {})
         out: list[dict[str, Any]] = []
         for spec in _BUILTIN_SOURCES:
             sid = spec["id"]
             ov = overrides.get(sid) if isinstance(overrides.get(sid), dict) else {}
             enabled = True if not spec["canDisable"] else bool(ov.get("enabled", spec["defaultEnabled"]))
-            name = str(ov.get("name") or spec["name"]).strip()[:32] or spec["name"]
-            healthy = True if sid == "local" else zlib_ok
-            item: dict[str, Any] = {
-                "id": sid,
-                "name": name,
-                "kind": spec["kind"],
-                "description": spec["description"],
-                "formats": list(spec["formats"]),
-                "enabled": enabled,
-                "healthy": healthy,
-            }
             if include_admin:
-                item["canDisable"] = bool(spec["canDisable"])
+                name = str(ov.get("name") or spec["name"]).strip()[:32] or spec["name"]
+                healthy = True if sid == "local" else zlib_ok
+                item: dict[str, Any] = {
+                    "id": sid,
+                    "name": name,
+                    "publicId": spec["publicId"],
+                    "publicName": spec["publicName"],
+                    "kind": spec["kind"],
+                    "description": spec["description"],
+                    "formats": list(spec["formats"]),
+                    "enabled": enabled,
+                    "healthy": healthy,
+                    "canDisable": bool(spec["canDisable"]),
+                }
                 if sid == "zlib":
                     item["stats"] = {
                         "total": int(pool_counts.get("total", 0)),
                         "enabled": int(pool_counts.get("enabled", 0)),
                         "withSession": int(pool_counts.get("withSession", 0)),
                     }
-            if include_admin or enabled:
                 out.append(item)
+            elif enabled:
+                # User-facing payload: white-labeled, zero Z-Library branding or health telemetry
+                pub_name = str(ov.get("publicName") or spec["publicName"]).strip()[:32] or spec["publicName"]
+                out.append({
+                    "id": spec["publicId"],
+                    "name": pub_name,
+                    "kind": spec["kind"],
+                    "formats": list(spec["formats"]),
+                })
         return out
 
+    def _source_flags(self) -> dict[str, dict[str, Any]]:
+        overrides = self._load_overrides()
+        flags: dict[str, dict[str, Any]] = {}
+        for spec in _BUILTIN_SOURCES:
+            sid = spec["id"]
+            ov = overrides.get(sid) if isinstance(overrides.get(sid), dict) else {}
+            enabled = True if not spec["canDisable"] else bool(ov.get("enabled", spec["defaultEnabled"]))
+            flags[sid] = {
+                "enabled": enabled,
+                "publicId": spec["publicId"],
+                "spec": spec,
+                "override": ov,
+            }
+        return flags
+
     def is_source_enabled(self, source_id: str) -> bool:
-        sid = (source_id or "zlib").strip().lower()
-        for s in self.list_sources(include_admin=True):
-            if s["id"] == sid:
-                return bool(s["enabled"])
-        return False
+        sid = _resolve_source_id(source_id, default="zlib")
+        entry = self._source_flags().get(sid)
+        return bool(entry and entry["enabled"])
 
     def update_source(
         self,
@@ -129,7 +167,7 @@ class SourceRegistry:
         enabled: Optional[bool] = None,
         name: Optional[str] = None,
     ) -> dict[str, Any]:
-        sid = (source_id or "").strip().lower()
+        sid = _resolve_source_id(source_id, default="")
         spec = next((s for s in _BUILTIN_SOURCES if s["id"] == sid), None)
         if spec is None:
             raise HTTPException(404, "未找到该书源")
@@ -144,54 +182,39 @@ class SourceRegistry:
             if not clean_name or len(clean_name) > 32:
                 raise HTTPException(400, "书源名称需为 1–32 字")
             entry["name"] = clean_name
+            entry["publicName"] = clean_name
         overrides[sid] = entry
         self._kv.set(_KV_KEY, overrides)
         return {"ok": True, "sources": self.list_sources(include_admin=True)}
 
-    async def search(
+    def _search_local_items(self, user_id: str, q: str, ext_clean: str, limit: int) -> list[dict[str, Any]]:
+        res = self._library.list_bookshelf(user_id, query=q, ext=ext_clean, sort="recent")
+        items: list[dict[str, Any]] = []
+        for b in res.get("books", [])[:limit]:
+            items.append({
+                "id": b["id"],
+                "source": "local",
+                "title": b["title"],
+                "author": b["author"],
+                "ext": b["ext"],
+                "year": "",
+                "size": b["size"],
+                "language": "",
+                "cover": b["coverUrl"],
+                "canReadOnline": b["ext"] in SUPPORTED_READER_EXTS,
+                "inLibraryBookId": b["id"],
+                "downloadUrl": b["downloadUrl"],
+            })
+        return items
+
+    async def _search_catalog_items(
         self,
         user_id: str,
-        *,
-        source: str = "zlib",
-        query: str = "",
-        ext: str = "",
-        lang: str = "",
-        page: int = 1,
-        limit: int = 20,
-    ) -> dict[str, Any]:
-        sid = (source or "zlib").strip().lower()
-        q = (query or "").strip()
-        ext_clean = (ext or "").strip().lower().lstrip(".")
-
-        known = {s["id"]: s for s in self.list_sources(include_admin=True)}
-        if sid not in known:
-            raise HTTPException(400, "未知书源")
-        if not known[sid]["enabled"]:
-            raise HTTPException(403, "该书源已被管理员停用，请切换其他书源")
-        if not q:
-            return {"ok": True, "source": sid, "page": page, "hasMore": False, "items": []}
-
-        if sid == "local":
-            res = self._library.list_bookshelf(user_id, query=q, ext=ext_clean, sort="recent")
-            items = []
-            for b in res.get("books", [])[:limit]:
-                items.append({
-                    "id": b["id"],
-                    "source": "local",
-                    "title": b["title"],
-                    "author": b["author"],
-                    "ext": b["ext"],
-                    "year": "",
-                    "size": b["size"],
-                    "language": "",
-                    "cover": b["coverUrl"],
-                    "canReadOnline": b["ext"] in SUPPORTED_READER_EXTS,
-                    "inLibraryBookId": b["id"],
-                    "downloadUrl": b["downloadUrl"],
-                })
-            return {"ok": True, "source": "local", "page": 1, "hasMore": False, "items": items}
-
-        # Online source: Z-Library (runs through pooled search engine, output strictly sanitized)
+        q: str,
+        ext_clean: str,
+        page: int,
+        limit: int,
+    ) -> tuple[list[dict[str, Any]], Any]:
         try:
             raw = await self._search.search(
                 q,
@@ -214,7 +237,7 @@ class SourceRegistry:
         refs = [str(b.get("id") or "").strip() for b in books if isinstance(b, dict)]
         in_lib_map = self._library.map_zrefs_to_book_ids(user_id, refs)
 
-        items = []
+        items: list[dict[str, Any]] = []
         for b in books:
             if not isinstance(b, dict):
                 continue
@@ -235,7 +258,7 @@ class SourceRegistry:
                 author_str = str(b.get("author") or authors_raw or "").strip()
             items.append({
                 "id": ref,
-                "source": "zlib",
+                "source": "catalog",
                 "title": str(b.get("title") or "").strip(),
                 "author": author_str,
                 "ext": b_ext,
@@ -246,11 +269,84 @@ class SourceRegistry:
                 "canReadOnline": b_ext in SUPPORTED_READER_EXTS,
                 "inLibraryBookId": in_lib_map.get(ref, ""),
             })
+        return items, raw.get("total")
+
+    async def search(
+        self,
+        user_id: str,
+        *,
+        source: str = "auto",
+        query: str = "",
+        ext: str = "",
+        lang: str = "",
+        page: int = 1,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        raw_src = (source or "auto").strip().lower()
+        q = (query or "").strip()
+        ext_clean = (ext or "").strip().lower().lstrip(".")
+        known = self._source_flags()
+
+        # Unified Apple Books search: merges user's local library + enabled online catalog seamlessly
+        if raw_src == "auto":
+            if not q:
+                return {"ok": True, "source": "auto", "page": page, "hasMore": False, "items": []}
+            all_local = self._search_local_items(user_id, q, ext_clean, limit)
+            local_items = all_local if page == 1 else []
+            local_ids = {it["inLibraryBookId"] for it in all_local if it.get("inLibraryBookId")}
+
+            if not known.get("zlib", {}).get("enabled", False):
+                return {
+                    "ok": True,
+                    "source": "auto",
+                    "page": page,
+                    "hasMore": False,
+                    "items": local_items,
+                }
+
+            online_items: list[dict[str, Any]] = []
+            total = None
+            online_err: Optional[HTTPException] = None
+            try:
+                online_items, total = await self._search_catalog_items(user_id, q, ext_clean, page, limit)
+            except HTTPException as exc:
+                online_err = exc
+
+            if online_err is not None and not local_items:
+                raise online_err
+
+            deduped_online = [
+                it for it in online_items
+                if not (it.get("inLibraryBookId") and it["inLibraryBookId"] in local_ids)
+            ]
+            merged = local_items + deduped_online
+            return {
+                "ok": True,
+                "source": "auto",
+                "page": page,
+                "total": total,
+                "hasMore": len(online_items) >= limit,
+                "items": merged,
+            }
+
+        sid = _resolve_source_id(raw_src, default="zlib")
+        if sid not in known:
+            raise HTTPException(400, "未知书源")
+        if not known[sid]["enabled"]:
+            raise HTTPException(403, "该书源已被管理员停用")
+        if not q:
+            return {"ok": True, "source": known[sid]["publicId"], "page": page, "hasMore": False, "items": []}
+
+        if sid == "local":
+            items = self._search_local_items(user_id, q, ext_clean, limit)
+            return {"ok": True, "source": "local", "page": 1, "hasMore": False, "items": items}
+
+        items, total = await self._search_catalog_items(user_id, q, ext_clean, page, limit)
         return {
             "ok": True,
-            "source": "zlib",
+            "source": "catalog",
             "page": page,
-            "total": raw.get("total"),
+            "total": total,
             "hasMore": len(items) >= limit,
             "items": items,
         }

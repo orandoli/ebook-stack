@@ -139,14 +139,25 @@ def test_sources_search_sanitization_and_admin_toggle(tmp_path: Path):
         assert up.status_code == 200
         local_book_id = up.json()["book"]["id"]
 
-        # List user-facing sources: strictly sanitized
+        # List user-facing sources: strictly white-labeled & zero Z-Library/health leakage
         srcs = client.get("/api/sources").json()
         assert srcs["ok"] is True
         ids = [s["id"] for s in srcs["sources"]]
-        assert "zlib" in ids and "local" in ids
-        raw_dump = json.dumps(srcs)
+        assert "catalog" in ids and "local" in ids
+        raw_dump = json.dumps(srcs, ensure_ascii=False)
         assert "secret-mirror" not in raw_dump
         assert "stats" not in raw_dump
+        assert "healthy" not in raw_dump
+        assert "Z-Library" not in raw_dump
+        assert "zlib" not in raw_dump
+
+        # Unified default search (source=auto) merges local library + online catalog cleanly without Z-Library leak
+        auto_res = client.get("/api/sources/search?q=江南").json()
+        assert auto_res["ok"] is True
+        assert auto_res["source"] == "auto"
+        assert any(it["inLibraryBookId"] == local_book_id for it in auto_res["items"])
+        assert any(it["id"] == "101:abc" and it["source"] == "catalog" for it in auto_res["items"])
+        assert "zlib" not in json.dumps(auto_res, ensure_ascii=False).lower()
 
         # Local source search finds uploaded book
         loc_res = client.get("/api/sources/search?source=local&q=江南").json()
@@ -155,27 +166,35 @@ def test_sources_search_sanitization_and_admin_toggle(tmp_path: Path):
         assert loc_res["items"][0]["inLibraryBookId"] == local_book_id
         assert loc_res["items"][0]["canReadOnline"] is True
 
-        # Online zlib search is sanitized (no domain/account leak, cover proxied)
-        z_res = client.get("/api/sources/search?source=zlib&q=网络编程").json()
+        # Online catalog search is sanitized (no domain/account/zlib leak, cover proxied)
+        z_res = client.get("/api/sources/search?source=catalog&q=网络编程").json()
         assert z_res["ok"] is True
+        assert z_res["source"] == "catalog"
         assert len(z_res["items"]) == 2
         item0 = z_res["items"][0]
         assert item0["canReadOnline"] is True
+        assert item0["source"] == "catalog"
         assert item0["cover"].startswith("/api/cover?url=")
         assert "secret-mirror" not in json.dumps(z_res)
         assert "acc-secret-01" not in json.dumps(z_res)
+        assert "zlib" not in json.dumps(z_res).lower()
         assert z_res["items"][1]["canReadOnline"] is False
 
-        # Admin disables Z-Library source -> disappears from /api/sources & blocks search/fetch/download
+        # Admin disables Z-Library source -> disappears from /api/sources & blocks explicit search/fetch/download
         dis = client.post("/api/admin/sources", json={"id": "zlib", "enabled": False})
         assert dis.status_code == 200
         srcs_after = client.get("/api/sources").json()["sources"]
         assert [s["id"] for s in srcs_after] == ["local"]
 
+        # Unified auto search falls back cleanly to local library when online is disabled
+        auto_dis = client.get("/api/sources/search?q=江南").json()
+        assert auto_dis["ok"] is True
+        assert [it["inLibraryBookId"] for it in auto_dis["items"]] == [local_book_id]
+
         assert client.get("/api/sources/search?source=zlib&q=网络").status_code == 403
-        assert client.get("/api/sources/search?source=zlib&q=").status_code == 403
-        assert client.post("/api/library/fetch", json={"id": "101:abc", "source": "zlib", "ext": "epub"}).status_code == 403
-        assert client.post("/api/sources/download", json={"id": "102:def", "source": "zlib"}).status_code == 403
+        assert client.get("/api/sources/search?source=catalog&q=").status_code == 403
+        assert client.post("/api/library/fetch", json={"id": "101:abc", "source": "catalog", "ext": "epub"}).status_code == 403
+        assert client.post("/api/sources/download", json={"id": "102:def", "source": "catalog"}).status_code == 403
 
         # Cannot disable built-in local source
         assert client.post("/api/admin/sources", json={"id": "local", "enabled": False}).status_code == 400

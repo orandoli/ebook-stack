@@ -17,7 +17,7 @@ else:
 
 class FetchToLibraryReq(BaseModel):
     id: str = Field(..., min_length=1, max_length=120)
-    source: str = "zlib"
+    source: str = "catalog"
     title: str = ""
     author: str = ""
     ext: str = ""

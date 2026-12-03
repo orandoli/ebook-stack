@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.2.0">
+<meta name="zweb-ui-version" content="2.2.1">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.0-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.2.0-8e4bff">
-<link rel="stylesheet" href="/static/css/books.css?v=2.2.0-7f817d">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.1-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.2.1-8e4bff">
+<link rel="stylesheet" href="/static/css/books.css?v=2.2.1-7f817d">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -292,15 +292,15 @@
           <svg class="bk-search-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
             <circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.3-4.3"/>
           </svg>
-          <input type="search" id="bkSearchInput" class="bk-search-input" aria-label="搜索图书和书源" placeholder="图书、作者或 ISBN" autocomplete="off">
+          <input type="search" id="bkSearchInput" class="bk-search-input" aria-label="搜索图书、作者或 ISBN" placeholder="图书、作者或 ISBN" autocomplete="off">
           <button type="button" class="bk-search-clear hide" id="bkSearchClear" aria-label="清空搜索">×</button>
         </div>
         <button type="submit" class="bk-search-submit" id="bkSearchSubmit">搜索</button>
       </form>
 
-      <!-- 紧凑书源切换条 + 格式筛选条（纯用户态，无域名/代理/账号池细节） -->
+      <!-- 格式筛选条（多在线书源时才按需展示中性换源胶囊，单源默认零透出） -->
       <div class="bk-source-bar">
-        <div class="bk-source-group" id="bkSourcePills" role="tablist" aria-label="选择书源"></div>
+        <div class="bk-source-group hide" id="bkSourcePills" role="tablist" aria-label="切换书源"></div>
         <div class="bk-ext-group" id="bkExtPills" role="group" aria-label="筛选格式">
           <button type="button" class="bk-filter-pill active" data-bk-ext="">全部</button>
           <button type="button" class="bk-filter-pill" data-bk-ext="epub">EPUB</button>

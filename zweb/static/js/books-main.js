@@ -58,7 +58,7 @@ let libLoadSeq = 0;
 
 // Search & Sources state
 let availableSources = [];
-let activeSource = "zlib";
+let activeSource = "auto";
 let searchExt = "";
 let searchQuery = "";
 let searchPage = 1;
@@ -1047,8 +1047,11 @@ function loadSources() {
   return api("/api/sources").then((res) => {
     if (!res || !res.ok || !Array.isArray(res.sources)) return;
     availableSources = res.sources;
-    if (!availableSources.some((s) => s.id === activeSource)) {
-      activeSource = (availableSources[0] && availableSources[0].id) || "local";
+    const onlineSources = availableSources.filter((s) => s.kind === "online");
+    if (onlineSources.length < 2) {
+      activeSource = "auto";
+    } else if (activeSource !== "auto" && !onlineSources.some((s) => s.id === activeSource)) {
+      activeSource = "auto";
     }
     renderSourcePills();
   });
@@ -1057,17 +1060,24 @@ function loadSources() {
 function renderSourcePills() {
   const wrap = $("#bkSourcePills");
   if (!wrap) return;
-  wrap.innerHTML = availableSources.map((s) => {
+  const onlineSources = availableSources.filter((s) => s.kind === "online");
+  // Single-source mode (default): hide source switcher completely for pure Apple Books UI
+  if (onlineSources.length < 2) {
+    wrap.classList.add("hide");
+    wrap.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hide");
+  const tabs = [{ id: "auto", name: "全部" }].concat(onlineSources);
+  wrap.innerHTML = tabs.map((s) => {
     const active = s.id === activeSource;
-    const dotClass = s.healthy ? "bk-src-dot ok" : "bk-src-dot";
-    return '<button type="button" class="bk-source-pill' + (active ? " active" : "") + '" data-bk-source="' + esc(s.id) + '" role="tab" aria-selected="' + String(active) + '" title="' + esc(s.description || s.name) + '">' +
-      '<span class="' + dotClass + '" aria-hidden="true"></span>' +
+    return '<button type="button" class="bk-source-pill' + (active ? " active" : "") + '" data-bk-source="' + esc(s.id) + '" role="tab" aria-selected="' + String(active) + '">' +
       "<span>" + esc(s.name) + "</span>" +
     "</button>";
   }).join("");
   wrap.querySelectorAll("button[data-bk-source]").forEach((btn) => {
     btn.onclick = () => {
-      const next = btn.getAttribute("data-bk-source") || "local";
+      const next = btn.getAttribute("data-bk-source") || "auto";
       if (next === activeSource) return;
       activeSource = next;
       renderSourcePills();
@@ -1117,19 +1127,17 @@ function runSourceSearch(page, append) {
   if ($("#bkSearchDiscover")) $("#bkSearchDiscover").classList.add("hide");
   if ($("#bkSearchResultArea")) $("#bkSearchResultArea").classList.remove("hide");
 
-  const srcObj = availableSources.find((s) => s.id === activeSource);
-  const srcName = (srcObj && srcObj.name) || activeSource;
   if ($("#bkSearchStatus")) {
-    $("#bkSearchStatus").textContent = append ? "正在加载更多结果…" : ("正在从「" + srcName + "」搜索 “" + q + "”…");
+    $("#bkSearchStatus").textContent = append ? "正在加载更多结果…" : ("正在搜索 “" + q + "”…");
   }
   if (!append && $("#bkSearchResultList")) {
-    $("#bkSearchResultList").innerHTML = '<div class="bk-empty-box" style="border:0;border-radius:0">正在搜索书源…</div>';
+    $("#bkSearchResultList").innerHTML = '<div class="bk-empty-box" style="border:0;border-radius:0">正在搜索图书…</div>';
   }
   if ($("#bkLoadMoreWrap")) $("#bkLoadMoreWrap").classList.add("hide");
 
   const qs = new URLSearchParams({
     q,
-    source: activeSource,
+    source: activeSource || "auto",
     page: String(page || 1),
     limit: "20",
   });
@@ -1139,7 +1147,7 @@ function runSourceSearch(page, append) {
     if (mySeq !== searchSeq) return;
     searchLoading = false;
     if (!res || !res.ok) {
-      const errMsg = (res && res.detail) || "当前书源暂时不可用，请切换书源或稍后重试";
+      const errMsg = (res && res.detail) || "暂未检索到结果，请稍后重试";
       if ($("#bkSearchStatus")) $("#bkSearchStatus").textContent = errMsg;
       if (!append && $("#bkSearchResultList")) {
         $("#bkSearchResultList").innerHTML = '<div class="bk-empty-box" style="border:0;border-radius:0">' + esc(errMsg) + "</div>";
@@ -1151,7 +1159,7 @@ function runSourceSearch(page, append) {
     searchHasMore = !!res.hasMore;
     searchItems = append ? searchItems.concat(items) : items;
     if ($("#bkSearchStatus")) {
-      $("#bkSearchStatus").textContent = "书源「" + srcName + "」· 找到 " + searchItems.length + " 条结果" + (searchHasMore ? "（可继续加载）" : "");
+      $("#bkSearchStatus").textContent = "找到 " + searchItems.length + " 条结果" + (searchHasMore ? "（可继续加载）" : "");
     }
     renderSearchResults();
   }).catch(() => {
@@ -1182,7 +1190,7 @@ function renderSearchResults() {
   const list = $("#bkSearchResultList");
   if (!list) return;
   if (!searchItems.length) {
-    list.innerHTML = '<div class="bk-empty-box" style="border:0;border-radius:0">没有找到相关图书，试试精简关键词或切换书源。</div>';
+    list.innerHTML = '<div class="bk-empty-box" style="border:0;border-radius:0">没有找到相关图书，试试更换关键词或格式筛选。</div>';
     if ($("#bkLoadMoreWrap")) $("#bkLoadMoreWrap").classList.add("hide");
     return;
   }
@@ -1236,7 +1244,7 @@ function renderSearchResults() {
       btn.textContent = "入库中…";
       api("/api/library/fetch", {
         id: item.id,
-        source: item.source || activeSource,
+        source: item.source || (activeSource === "auto" ? "catalog" : activeSource),
         title: item.title || "",
         author: item.author || "",
         ext: item.ext || "",
@@ -1270,7 +1278,7 @@ function renderSearchResults() {
       btn.textContent = "下载中…";
       api("/api/sources/download", {
         id: item.id,
-        source: item.source || activeSource,
+        source: item.source || (activeSource === "auto" ? "catalog" : activeSource),
         title: item.title || "",
         author: item.author || "",
       }).then((r) => {
