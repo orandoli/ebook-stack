@@ -13,6 +13,7 @@ class Settings:
     accounts_dir: Path
     download_dir: Path
     local_download_dir: Path
+    library_dir: Path
     static_dir: Path
     landing_dir: Path
     db_file: Path
@@ -46,6 +47,10 @@ class Settings:
     pool_replenish_cooldown_sec: int = 90
     pool_watchdog_sec: int = 60
     pool_watchdog_startup_delay_sec: int = 5
+    auth_mode: str = "auto"
+    admin_username: str = ""
+    admin_password: str = field(default="", repr=False)
+    session_days: int = 30
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -79,6 +84,7 @@ class Settings:
             accounts_dir=home / "accounts",
             download_dir=path("ZLIB_DOWNLOAD_DIR", "/downloads"),
             local_download_dir=path("ZLIB_LOCAL_DL_DIR", home / "local-downloads"),
+            library_dir=path("ZLIB_LIBRARY_DIR", home / "library"),
             static_dir=path("STATIC_DIR", "/app/static"),
             landing_dir=path("LANDING_DIR", "/app/landing"),
             db_file=path("ZWEB_DB_FILE", home / "state.db"),
@@ -112,4 +118,8 @@ class Settings:
             pool_replenish_cooldown_sec=integer("ZWEB_POOL_REPLENISH_COOLDOWN_SEC", 90, 5),
             pool_watchdog_sec=integer("ZWEB_POOL_WATCHDOG_SEC", 60, 15),
             pool_watchdog_startup_delay_sec=integer("ZWEB_POOL_WATCHDOG_STARTUP_DELAY_SEC", 5, 0),
+            auth_mode=(text("ZWEB_AUTH_MODE", "auto").lower() if text("ZWEB_AUTH_MODE", "auto").lower() in {"auto", "session", "none"} else "auto"),
+            admin_username=text("ZWEB_ADMIN_USER"),
+            admin_password=text("ZWEB_ADMIN_PASS"),
+            session_days=integer("ZWEB_SESSION_DAYS", 30, 1),
         )

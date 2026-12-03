@@ -4,6 +4,7 @@ let lastResults = [];
 let currentPage = 1;
 let lastQuery = "";
 let selectedExt = "";
+let onReadOnlineHandler = null;
 const RECENT_KEY = "ebook_zweb_recent_q";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
@@ -11,6 +12,7 @@ const jobButtonMap = {};
 let jobsPollTimer = null;
 
 const ICON_DL = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+const ICON_READ = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
 const ICON_OK = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
 const ICON_X = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
@@ -297,6 +299,10 @@ export function doSearch(pageArg) {
             '<span class="cover-ext ' + fmtCls + '">' + esc(ext2 || "FILE") + '</span>' +
           '</div>'
         : '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>';
+      const canReadOnline = fmtKey === "epub" || fmtKey === "txt" || fmtKey === "pdf";
+      const readBtnHtml = canReadOnline
+        ? '<button type="button" class="ghost btn-sm" data-read-online="' + i + '">' + ICON_READ + "<span>在线阅读</span></button>"
+        : "";
       return '<article class="book-card">' +
         thumbHtml +
         '<div class="book-body">' +
@@ -307,6 +313,7 @@ export function doSearch(pageArg) {
           '</div>' +
           '<div class="book-actions">' +
             '<button type="button" class="btn-sm" data-dl-local="' + i + '">' + ICON_DL + '<span>下载到本机</span></button>' +
+            readBtnHtml +
           '</div>' +
         '</div>' +
       '</article>';
@@ -325,6 +332,15 @@ export function doSearch(pageArg) {
     });
     document.querySelectorAll("#results button[data-dl-local]").forEach((btn) => {
       btn.onclick = () => dl(Number(btn.getAttribute("data-dl-local")), btn);
+    });
+    document.querySelectorAll("#results button[data-read-online]").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute("data-read-online"));
+        const book = lastResults[idx];
+        if (book && typeof onReadOnlineHandler === "function") {
+          onReadOnlineHandler(book, btn);
+        }
+      };
     });
     updatePager(lastResults.length, d.total);
   }).catch((err) => {
@@ -506,7 +522,8 @@ function loadTransferFiles() {
   });
 }
 
-export function initSearchDl() {
+export function initSearchDl(opts) {
+  onReadOnlineHandler = (opts && typeof opts.onReadOnline === "function") ? opts.onReadOnline : null;
   renderRecentQueries();
 
   document.querySelectorAll("#extChips .chip").forEach((c) => {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="zweb-ui-version" content="1.0.3">
+<meta name="zweb-ui-version" content="2.0.0">
 <title>Z-Library 工作台</title>
 <script>
 (function () {
@@ -15,10 +15,14 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=1.0.3">
-<link rel="stylesheet" href="/static/css/workstation.css?v=1.0.3">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.0.0-70acbc">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.0.0-77b6de">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.0.0-f75249">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
+<link rel="modulepreload" href="/static/js/auth.js">
+<link rel="modulepreload" href="/static/js/library.js">
+<link rel="modulepreload" href="/static/js/reader.js">
 <link rel="modulepreload" href="/static/js/search-dl.js">
 <link rel="modulepreload" href="/static/js/pool.js">
 <link rel="modulepreload" href="/static/js/network.js">
@@ -39,6 +43,15 @@
     </a>
 
     <div class="tb-right">
+      <!-- 我的书库快捷切换 -->
+      <button type="button" class="tb-btn" id="btnNavLibrary" aria-pressed="false" title="打开我的私人云书库与在线阅读">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+        </svg>
+        <span>书库</span>
+        <span class="tb-cnt hide" id="navLibraryBadge">0</span>
+      </button>
+
       <!-- 合并后的统一「状态 + 账号池与设置」按钮 -->
       <button type="button" class="tb-btn" id="btnOpenAdmin" aria-controls="adminDrawer" aria-expanded="false" title="打开账号池与系统设置">
         <span class="tb-status-inner" id="state"><span class="dot"></span><span>检查中…</span></span>
@@ -97,6 +110,26 @@
 
       <span class="tb-divider hide-sm" aria-hidden="true"></span>
       <button type="button" class="tb-btn tb-btn-ghost" id="btnTheme" aria-pressed="false" title="切换到浅色主题">浅色</button>
+
+      <!-- 账号菜单（Phase 1 零登录模式下自动隐藏；启用多用户账号后显示） -->
+      <div class="user-pop-anchor hide" id="userMenuAnchor">
+        <button type="button" class="tb-btn tb-btn-ghost" id="btnUserMenu" aria-controls="userPopover" aria-expanded="false" title="账号与阅读设置">
+          <span class="user-avatar-dot" id="userAvatarDot" aria-hidden="true">书</span>
+          <span class="hide-sm" id="userMenuLabel">书房</span>
+        </button>
+        <section class="user-popover hide" id="userPopover" aria-label="账号菜单">
+          <div class="user-pop-head">
+            <span class="user-pop-name" id="userPopName">本地书房</span>
+            <span class="pill acc" id="userPopRole">本地模式</span>
+          </div>
+          <div class="user-pop-menu">
+            <button type="button" class="user-pop-item hide" id="btnEnableLogin">启用账号密码登录</button>
+            <button type="button" class="user-pop-item hide" id="btnOpenPwdModal">修改登录密码</button>
+            <button type="button" class="user-pop-item hide" id="btnOpenUsersTab">管理成员账号</button>
+            <button type="button" class="user-pop-item danger hide" id="btnLogout">退出登录</button>
+          </div>
+        </section>
+      </div>
     </div>
   </header>
 
@@ -162,6 +195,90 @@
         </div>
       </div>
     </section>
+
+    <!-- 仿 Apple Books 私人云书库视图（默认隐藏，点击顶栏「书库」进入） -->
+    <section id="view-library" class="hide" aria-label="我的云书库">
+      <div class="lib-head">
+        <div>
+          <h1 class="lib-title">我的书库</h1>
+          <p class="lib-subtitle" id="libSubtitle">永久云端书架 · 跨设备同步阅读进度与书签</p>
+        </div>
+        <div class="lib-head-acts">
+          <button type="button" class="ghost btn-sm" id="btnLibBackSearch">← 返回搜书</button>
+          <button type="button" class="ghost btn-sm hide" id="btnLibImportCache">导入已下缓存</button>
+          <button type="button" class="btn-sm" id="btnLibUpload">
+            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span>上传图书</span>
+          </button>
+          <input type="file" id="libUploadInput" class="hide" accept=".epub,.txt,.pdf" multiple aria-label="选择本地电子书文件上传">
+        </div>
+      </div>
+
+      <!-- 正在阅读（横排继续阅读条） -->
+      <section class="hide" id="libContinueSec" aria-label="正在阅读">
+        <div class="lib-sec-head">
+          <h2 class="lib-sec-title">正在阅读</h2>
+          <span class="hint">自动同步上次章节点位</span>
+        </div>
+        <div class="lib-continue-row" id="libContinueRow"></div>
+      </section>
+
+      <!-- 筛选条 + 书单合集 + 全部藏书（网格/列表双视图） -->
+      <section aria-label="全部藏书">
+        <div class="lib-sec-head">
+          <h2 class="lib-sec-title">全部藏书</h2>
+          <span class="hint" id="libCountNote"></span>
+        </div>
+
+        <!-- Apple Books 自定义书单合集条 -->
+        <div class="lib-collections-bar" id="libCollectionsBar" aria-label="自定义书单合集">
+          <div class="lib-col-chips" id="libColChips"></div>
+          <div class="lib-col-add-wrap">
+            <button type="button" class="ghost btn-sm" id="btnShowNewCol">+ 新建书单</button>
+            <div class="lib-col-inline hide" id="newColInline">
+              <input type="text" id="newColName" aria-label="新书单名称" placeholder="书单名（如：精读）" maxlength="40">
+              <button type="button" class="btn-sm" id="btnSaveNewCol">创建</button>
+              <button type="button" class="ghost btn-sm" id="btnCancelNewCol">取消</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lib-toolbar" style="margin-bottom:18px">
+          <div class="lib-seg" id="libStatusTabs" role="tablist" aria-label="阅读状态筛选">
+            <button type="button" class="lib-seg-btn active" data-lstatus="" role="tab" aria-selected="true">全部</button>
+            <button type="button" class="lib-seg-btn" data-lstatus="reading" role="tab" aria-selected="false">在读</button>
+            <button type="button" class="lib-seg-btn" data-lstatus="unread" role="tab" aria-selected="false">未读</button>
+            <button type="button" class="lib-seg-btn" data-lstatus="finished" role="tab" aria-selected="false">已读完</button>
+          </div>
+          <div class="lib-filter-right">
+            <div class="chip-row" id="libExtChips" role="group" aria-label="书库格式筛选">
+              <button type="button" class="chip active" data-lext="" aria-pressed="true">全部</button>
+              <button type="button" class="chip" data-lext="epub" aria-pressed="false">EPUB</button>
+              <button type="button" class="chip" data-lext="txt" aria-pressed="false">TXT</button>
+              <button type="button" class="chip" data-lext="pdf" aria-pressed="false">PDF</button>
+            </div>
+            <select id="libSortSelect" class="lib-sort-select" aria-label="书架排序方式">
+              <option value="recent" selected>最近阅读</option>
+              <option value="added">最近添加</option>
+              <option value="title">按书名</option>
+              <option value="author">按作者</option>
+            </select>
+            <div class="lib-view-seg" role="group" aria-label="切换书架视图">
+              <button type="button" class="lib-view-btn active" id="btnLibViewGrid" aria-pressed="true" title="封面网格视图" aria-label="封面网格视图">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+              </button>
+              <button type="button" class="lib-view-btn" id="btnLibViewList" aria-pressed="false" title="紧凑列表视图" aria-label="紧凑列表视图">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              </button>
+            </div>
+            <input type="search" id="libSearchInput" class="lib-search-input" aria-label="筛选书库书名或作者" placeholder="筛选书名或作者…">
+          </div>
+        </div>
+        <div class="lib-grid" id="libGrid"></div>
+      </section>
+    </section>
   </main>
 </div>
 
@@ -174,6 +291,7 @@
         <button type="button" class="drawer-tab active" id="drawerTabPool" role="tab" aria-selected="true" aria-controls="drawerPanePool" data-drawer-tab="pool">账号池</button>
         <button type="button" class="drawer-tab" id="drawerTabPolicy" role="tab" aria-selected="false" aria-controls="drawerPanePolicy" data-drawer-tab="policy">策略与代理</button>
         <button type="button" class="drawer-tab" id="drawerTabUpdate" role="tab" aria-selected="false" aria-controls="drawerPaneUpdate" data-drawer-tab="update">更新与诊断</button>
+        <button type="button" class="drawer-tab hide" id="drawerTabUsers" role="tab" aria-selected="false" aria-controls="drawerPaneUsers" data-drawer-tab="users">用户管理</button>
       </div>
       <button type="button" class="ghost btn-sm drawer-close-btn" id="btnCloseAdmin" aria-label="关闭抽屉">关闭 <kbd class="hide-sm">Esc</kbd></button>
     </div>
@@ -427,6 +545,41 @@
           </div>
         </section>
       </section>
+
+      <!-- Tab 4：Web 成员账号与权限管理 -->
+      <section class="drawer-pane hide" id="drawerPaneUsers" role="tabpanel" aria-labelledby="drawerTabUsers">
+        <section class="card" aria-label="新增书房账号">
+          <div class="card-head">
+            <h3 class="card-title">新增账号 <span class="small">仅管理员可创建，不开放公开注册</span></h3>
+          </div>
+          <div class="bar">
+            <input type="text" id="newUserName" aria-label="新账号用户名" placeholder="用户名（2–32 位字母/数字）" style="flex:1 1 160px">
+            <input type="password" id="newUserPass" aria-label="新账号初始密码" placeholder="初始密码（至少 4 位）" style="flex:1 1 150px">
+            <select id="newUserRole" aria-label="账号角色">
+              <option value="user" selected>普通成员（搜书/阅读/私人书库）</option>
+              <option value="admin">管理员（全部管理权限）</option>
+            </select>
+            <button type="button" class="btn-sm" id="btnCreateUser">创建账号</button>
+          </div>
+        </section>
+
+        <section class="card" aria-label="已有账号列表">
+          <div class="card-head">
+            <h3 class="card-title">成员账号列表</h3>
+            <span class="hint">各账号书架、阅读进度与书签完全独立</span>
+          </div>
+          <div class="table-wrap">
+            <table class="mobile-cards">
+              <thead>
+                <tr><th>用户名</th><th>角色</th><th>状态</th><th>创建时间</th><th class="act">操作</th></tr>
+              </thead>
+              <tbody id="usersTableBody">
+                <tr><td colspan="5" class="small">当前尚未创建 Web 登录账号，可直接在上方创建首个管理员。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
     </div>
   </div>
 </div>
@@ -490,6 +643,289 @@
       <button type="button" class="ghost upd-btn-cancel" id="btnUpdModalCancel">取消</button>
       <button type="button" class="upd-btn-apply" id="btnUpdModalApply">立即下载并更新</button>
     </div>
+  </div>
+</div>
+
+<!-- Web 登录 / 首次管理员设置遮罩 -->
+<div class="auth-overlay hide" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+      </span>
+      <span class="brand-title">Z-Library 工作台</span>
+    </div>
+    <h2 class="auth-title" id="authOverlayTitle">登录你的书房</h2>
+    <p class="auth-sub" id="authOverlaySub">登录后即可使用搜书下载、私人云书库与跨端进度同步。</p>
+    <form class="auth-form" id="authForm" autocomplete="on">
+      <label class="field-col">
+        <span class="small">用户名</span>
+        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入用户名" required>
+      </label>
+      <label class="field-col">
+        <span class="small">密码</span>
+        <input type="password" id="authPass" name="password" autocomplete="current-password" placeholder="请输入密码" required>
+      </label>
+      <label class="field-col hide" id="authPassConfirmRow">
+        <span class="small">确认密码</span>
+        <input type="password" id="authPassConfirm" autocomplete="new-password" placeholder="请再次输入密码">
+      </label>
+      <div class="auth-err hide" id="authErr" role="alert"></div>
+      <button type="submit" class="auth-submit" id="btnAuthSubmit">登录</button>
+    </form>
+    <div class="auth-foot">
+      <span id="authFootHint">30 天免重复登录 · Cookie HttpOnly 保护</span>
+      <button type="button" class="ghost btn-sm hide" id="btnAuthCancel">暂不设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 修改个人密码弹窗 -->
+<div class="modal-backdrop hide" id="pwdModalBackdrop">
+  <div class="modal-box" id="pwdModalBox" role="dialog" aria-modal="true" aria-labelledby="pwdModalTitle" style="max-width:420px">
+    <div class="modal-head">
+      <h2 id="pwdModalTitle">修改登录密码</h2>
+      <button type="button" class="ghost btn-sm" id="btnClosePwdModal">关闭</button>
+    </div>
+    <form id="pwdForm">
+      <div class="modal-body">
+        <label class="field-col">
+          <span class="small">当前密码</span>
+          <input type="password" id="pwdOld" autocomplete="current-password" required>
+        </label>
+        <label class="field-col">
+          <span class="small">新密码（至少 4 位）</span>
+          <input type="password" id="pwdNew" autocomplete="new-password" required>
+        </label>
+        <label class="field-col">
+          <span class="small">确认新密码</span>
+          <input type="password" id="pwdNew2" autocomplete="new-password" required>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="ghost" id="btnCancelPwd">取消</button>
+        <button type="submit" id="btnSavePwd">保存新密码</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 仿现代 Apple Books (iOS 16–18 + 5.6) 全屏沉浸式在线阅读器 -->
+<div class="reader-overlay hide" id="readerOverlay" data-rtheme="obsidian" data-rfont="serif" data-rwidth="medium" data-rlayout="paginated" data-ranim="slide" data-rjustify="1" role="dialog" aria-modal="true" aria-label="在线阅读器">
+  <!-- 常驻低干扰页眉页脚 -->
+  <div class="reader-ambient-top" id="readerAmbientTop">
+    <span id="readerAmbChapter"></span>
+    <span class="hide-sm" id="readerAmbBook"></span>
+  </div>
+  <div class="reader-ambient-bot" id="readerAmbientBot">
+    <span id="readerAmbIndex"></span>
+    <span id="readerAmbPercent"></span>
+  </div>
+
+  <!-- 悬浮磨砂顶栏（点击正文中心或右下角菜单显隐） -->
+  <header class="reader-top-bar" id="readerTopBar">
+    <button type="button" class="r-icon-btn" id="btnReaderClose" title="返回书库 (Esc)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>书库</span>
+    </button>
+    <div class="reader-top-title" id="readerTopTitle">正在载入…</div>
+    <div class="reader-top-acts">
+      <button type="button" class="r-icon-btn" id="btnReaderSearch" title="书内全文搜索 (F)" aria-label="书内全文搜索">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span class="hide-sm">搜书内</span>
+      </button>
+      <button type="button" class="r-icon-btn" id="btnReaderBookmark" title="在此处添加书签 (B)" aria-label="添加书签">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span class="hide-sm">书签</span>
+      </button>
+      <a class="r-icon-btn hide" id="btnReaderOpenPdf" href="#" target="_blank" rel="noopener" title="在新标签页打开 PDF">新窗口</a>
+      <a class="r-icon-btn" id="btnReaderDownload" href="#" download title="下载原电子书文件" aria-label="下载原文件">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- EPUB / TXT 阅读画布（支持水平分页/双栏对开 + 连续滚动双模式） -->
+  <div class="reader-scroll" id="readerScroll">
+    <div class="reader-spread-fold hide" id="readerSpreadFold" aria-hidden="true"></div>
+    <div class="reader-page-stage" id="readerPageStage">
+      <article class="reader-article" id="readerArticle">
+        <div class="reader-loading">正在解析章节…</div>
+      </article>
+    </div>
+  </div>
+
+  <!-- PDF 在线阅读器画布 -->
+  <div class="reader-pdf-wrap hide" id="readerPdfWrap">
+    <iframe class="reader-pdf-frame" id="readerPdfFrame" title="PDF 在线阅读"></iframe>
+  </div>
+
+  <!-- Apple Books iOS 16–18 隐藏控制栏时右下角微光单颗悬浮菜单按钮 -->
+  <button type="button" class="reader-corner-fab" id="btnReaderCornerMenu" aria-label="呼出阅读菜单" title="呼出阅读菜单 (M)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
+  </button>
+
+  <!-- Apple Books 5.6 经典 Jump-Back 左下角返回原位胶囊 -->
+  <button type="button" class="reader-jumpback-pill hide" id="btnReaderJumpBack" title="一键返回跳转前位置">
+    <span id="readerJumpBackText">← 返回原位</span>
+  </button>
+
+  <!-- Apple Books 标志性底部悬浮胶囊控制条（含章节滑块与气泡预览） -->
+  <div class="reader-bottom-dock" id="readerBottomDock" role="toolbar" aria-label="阅读控制栏">
+    <div class="reader-scrub-callout hide" id="readerScrubCallout"></div>
+    <div class="reader-scrub-row" id="readerScrubRow">
+      <input type="range" id="readerScrubRange" class="reader-scrub-range" min="0" max="0" value="0" aria-label="章节进度滑块">
+    </div>
+    <div class="reader-dock-btns">
+      <button type="button" class="r-dock-btn" id="btnReaderToc" title="目录、书签与批注 (T)" aria-label="打开目录、书签与批注">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      </button>
+      <button type="button" class="r-dock-btn" id="btnReaderPrev" title="上一页/章 (←)" aria-label="上一页或上一章">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button type="button" class="r-dock-btn r-dock-prog" id="btnReaderProgLabel" title="点击打开章节目录">1 / 1 · 0%</button>
+      <button type="button" class="r-dock-btn" id="btnReaderNext" title="下一页/章 (→)" aria-label="下一页或下一章">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button type="button" class="r-dock-btn r-dock-aa" id="btnReaderAa" title="主题与排版设置" aria-expanded="false">aA</button>
+    </div>
+  </div>
+
+  <!-- Apple Books iOS 16–18 Themes & Settings (aA) 卡片面板 -->
+  <section class="reader-aa-popover hide" id="readerAaPopover" aria-label="主题与排版设置">
+    <div class="aa-row">
+      <span class="aa-label">阅读方式</span>
+      <div class="aa-seg-grid" id="aaLayoutSeg">
+        <button type="button" class="aa-opt-btn" data-set-rlayout="paginated">左右分页</button>
+        <button type="button" class="aa-opt-btn" data-set-rlayout="scroll">连续滚动</button>
+      </div>
+    </div>
+    <div class="aa-row" id="aaAnimRow">
+      <span class="aa-label">翻页动效</span>
+      <div class="aa-seg-grid cols-3" id="aaAnimSeg">
+        <button type="button" class="aa-opt-btn" data-set-ranim="slide">滑动</button>
+        <button type="button" class="aa-opt-btn" data-set-ranim="curl">折页</button>
+        <button type="button" class="aa-opt-btn" data-set-ranim="none">瞬切</button>
+      </div>
+    </div>
+    <div class="aa-row">
+      <span class="aa-label">字号</span>
+      <div class="aa-stepper">
+        <button type="button" id="btnAaSmaller" aria-label="减小字号">A-</button>
+        <span class="aa-fs-val" id="aaFontSizeVal">18 px</span>
+        <button type="button" id="btnAaLarger" aria-label="增大字号">A+</button>
+      </div>
+    </div>
+    <div class="aa-row">
+      <div class="aa-row-head">
+        <span class="aa-label">主题</span>
+        <label class="aa-inline-chk"><input type="checkbox" id="chkAaAutoNight"> 跟随系统明暗</label>
+      </div>
+      <div class="aa-themes" id="aaThemes">
+        <button type="button" class="aa-theme-tile" data-set-rtheme="paper"><span class="aa-sample">Aa</span><span class="aa-tname">原色白</span></button>
+        <button type="button" class="aa-theme-tile" data-set-rtheme="mist"><span class="aa-sample">Aa</span><span class="aa-tname">静谧灰</span></button>
+        <button type="button" class="aa-theme-tile" data-set-rtheme="pine"><span class="aa-sample">Aa</span><span class="aa-tname">护眼松</span></button>
+        <button type="button" class="aa-theme-tile" data-set-rtheme="obsidian"><span class="aa-sample">Aa</span><span class="aa-tname">暗夜黑</span></button>
+      </div>
+    </div>
+    <div class="aa-row">
+      <div class="aa-row-head">
+        <span class="aa-label">字体与对齐</span>
+        <label class="aa-inline-chk"><input type="checkbox" id="chkAaJustify" checked> 两端对齐</label>
+      </div>
+      <div class="aa-seg-grid" id="aaFontSeg">
+        <button type="button" class="aa-opt-btn" data-set-rfont="serif">衬线宋体</button>
+        <button type="button" class="aa-opt-btn" data-set-rfont="sans">清晰无衬线</button>
+      </div>
+    </div>
+    <div class="aa-row">
+      <span class="aa-label">行距</span>
+      <div class="aa-seg-grid cols-3" id="aaLhSeg">
+        <button type="button" class="aa-opt-btn" data-set-rlh="1.5">紧凑</button>
+        <button type="button" class="aa-opt-btn" data-set-rlh="1.8">舒适</button>
+        <button type="button" class="aa-opt-btn" data-set-rlh="2.1">宽松</button>
+      </div>
+    </div>
+    <div class="aa-row">
+      <span class="aa-label">字距</span>
+      <div class="aa-seg-grid cols-3" id="aaLsSeg">
+        <button type="button" class="aa-opt-btn" data-set-rls="0">标准</button>
+        <button type="button" class="aa-opt-btn" data-set-rls="0.6">稍宽</button>
+        <button type="button" class="aa-opt-btn" data-set-rls="1.2">舒展</button>
+      </div>
+    </div>
+    <div class="aa-row">
+      <span class="aa-label">版心宽度</span>
+      <div class="aa-seg-grid cols-3" id="aaWidthSeg">
+        <button type="button" class="aa-opt-btn" data-set-rwidth="narrow">窄栏</button>
+        <button type="button" class="aa-opt-btn" data-set-rwidth="medium">标准</button>
+        <button type="button" class="aa-opt-btn" data-set-rwidth="wide">宽栏</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 划词悬浮操作条（Apple Books 高亮与批注） -->
+  <div class="reader-sel-bar hide" id="readerSelBar" role="toolbar" aria-label="划词高亮与批注">
+    <div class="sel-bar-row">
+      <button type="button" class="sel-swatch sw-indigo" data-hl-color="indigo" title="靛蓝高亮" aria-label="靛蓝高亮"></button>
+      <button type="button" class="sel-swatch sw-mint" data-hl-color="mint" title="松绿高亮" aria-label="松绿高亮"></button>
+      <button type="button" class="sel-swatch sw-sky" data-hl-color="sky" title="天青高亮" aria-label="天青高亮"></button>
+      <button type="button" class="sel-swatch sw-rose" data-hl-color="rose" title="浅红高亮" aria-label="浅红高亮"></button>
+      <span class="sel-sep" aria-hidden="true"></span>
+      <button type="button" class="sel-act-btn" id="btnSelNote">批注</button>
+      <button type="button" class="sel-act-btn" id="btnSelCopy">复制</button>
+      <button type="button" class="sel-act-btn" id="btnSelSearch">搜全书</button>
+      <button type="button" class="sel-act-btn danger hide" id="btnSelDelete">移除</button>
+    </div>
+    <div class="sel-note-box hide" id="selNoteBox">
+      <textarea id="selNoteInput" rows="2" placeholder="记下此刻的想法或批注…" aria-label="批注内容"></textarea>
+      <div class="sel-note-acts">
+        <button type="button" class="sel-act-btn" id="btnSelNoteCancel">取消</button>
+        <button type="button" class="btn-sm" id="btnSelNoteSave">保存批注</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 书内全文搜索抽屉（右侧滑出，对照 BKEpubSearchOperation） -->
+  <div class="reader-search-backdrop hide" id="readerSearchBackdrop">
+    <aside class="reader-search-panel" id="readerSearchPanel" aria-label="书内全文搜索">
+      <div class="reader-toc-head">
+        <div class="reader-toc-top">
+          <span class="reader-toc-book">书内全文搜索</span>
+          <button type="button" class="r-icon-btn" id="btnCloseReaderSearch" aria-label="关闭搜索">关闭</button>
+        </div>
+        <div class="reader-search-bar">
+          <input type="search" id="readerSearchInput" class="reader-toc-search" aria-label="输入书内搜索关键词" placeholder="搜索书内人物、段落或关键词…">
+          <button type="button" class="btn-sm" id="btnDoReaderSearch">搜索</button>
+        </div>
+        <div class="hint" id="readerSearchMeta">支持按章检索全书正文并一键跳转高亮</div>
+      </div>
+      <div class="reader-toc-list" id="readerSearchList"></div>
+    </aside>
+  </div>
+
+  <!-- 左侧目录、书签与批注 3-Tab 抽屉 -->
+  <div class="reader-toc-backdrop hide" id="readerTocBackdrop">
+    <aside class="reader-toc-panel" id="readerTocPanel" aria-label="章节目录、书签与批注">
+      <div class="reader-toc-head">
+        <div class="reader-toc-top">
+          <span class="reader-toc-book" id="readerTocBookTitle">目录</span>
+          <button type="button" class="r-icon-btn" id="btnCloseReaderToc" aria-label="关闭目录">关闭</button>
+        </div>
+        <div class="reader-toc-tabs cols-3" role="tablist">
+          <button type="button" class="reader-toc-tab active" id="tabReaderToc" role="tab" aria-selected="true">目录</button>
+          <button type="button" class="reader-toc-tab" id="tabReaderBm" role="tab" aria-selected="false">书签</button>
+          <button type="button" class="reader-toc-tab" id="tabReaderAnn" role="tab" aria-selected="false">批注</button>
+        </div>
+        <input type="search" id="readerTocSearch" class="reader-toc-search" aria-label="搜索章节标题" placeholder="快速检索章节…">
+      </div>
+      <div class="reader-toc-list" id="readerTocList"></div>
+      <div class="reader-toc-list hide" id="readerBmList"></div>
+      <div class="reader-toc-list hide" id="readerAnnList"></div>
+    </aside>
   </div>
 </div>
 

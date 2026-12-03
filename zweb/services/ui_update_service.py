@@ -40,7 +40,11 @@ _FAKE_IP_NETS = (
 _ZWEB_STATIC_ASSETS = (
     "css/tokens.css",
     "css/workstation.css",
+    "css/reader.css",
     "js/api.js",
+    "js/auth.js",
+    "js/library.js",
+    "js/reader.js",
     "js/main.js",
     "js/search-dl.js",
     "js/pool.js",

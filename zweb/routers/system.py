@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Optional
+from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -33,13 +33,21 @@ class UiUpdateTargetsReq(BaseModel):
     targets: Optional[list[str]] = None
 
 
-def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
+def make_router(
+    auth_dep: Callable[..., Any],
+    admin_dep: Optional[Callable[..., Any]] = None,
+    optional_user_dep: Optional[Callable[..., Any]] = None,
+) -> APIRouter:
     router = APIRouter()
     auth = [Depends(auth_dep)]
+    admin = [Depends(admin_dep or auth_dep)]
+    opt_dep = optional_user_dep or auth_dep
 
-    @router.get("/", dependencies=auth)
-    async def index(request: Request):
+    @router.get("/")
+    async def index(request: Request, user: Any = Depends(opt_dep)):
         settings = request.app.state.settings
+        if settings.username and user is None:
+            raise HTTPException(401, detail="need auth", headers={"WWW-Authenticate": "Basic realm=zweb"})
         return FileResponse(
             str(settings.static_dir / "index.html"),
             headers={"Cache-Control": "no-store"},
@@ -67,7 +75,7 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
             "jobs": request.app.state.downloads.count_jobs(),
         }
 
-    @router.get("/api/doctor", dependencies=auth)
+    @router.get("/api/doctor", dependencies=admin)
     async def doctor(request: Request):
         try:
             code, out, err = await request.app.state.proxy.run_cli(["doctor"], timeout=150)
@@ -77,24 +85,24 @@ def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
         urls = sorted(set(re.findall(r"https?://[a-z0-9.\-]+\.[a-z]{2,}", text.lower())))
         return {"code": code, "raw": text[-5000:], "domains": urls}
 
-    @router.get("/api/ui-update/status", dependencies=auth)
+    @router.get("/api/ui-update/status", dependencies=admin)
     async def ui_update_status(request: Request):
         return request.app.state.ui_update.status_payload()
 
-    @router.post("/api/ui-update/config", dependencies=auth)
+    @router.post("/api/ui-update/config", dependencies=admin)
     async def ui_update_config(req: UiUpdateConfigReq, request: Request):
         return request.app.state.ui_update.update_config(req.model_dump())
 
-    @router.post("/api/ui-update/check", dependencies=auth)
+    @router.post("/api/ui-update/check", dependencies=admin)
     async def ui_update_check(request: Request):
         return await request.app.state.ui_update.check_once()
 
-    @router.post("/api/ui-update/apply", dependencies=auth)
+    @router.post("/api/ui-update/apply", dependencies=admin)
     async def ui_update_apply(request: Request, req: Optional[UiUpdateTargetsReq] = None):
         targets = req.targets if req else None
         return await request.app.state.ui_update.apply_targets(targets)
 
-    @router.post("/api/ui-update/rollback", dependencies=auth)
+    @router.post("/api/ui-update/rollback", dependencies=admin)
     async def ui_update_rollback(request: Request, req: Optional[UiUpdateTargetsReq] = None):
         targets = req.targets if req else None
         return await request.app.state.ui_update.rollback_targets(targets)

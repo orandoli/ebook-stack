@@ -23,7 +23,11 @@ MANIFEST_PATH = ROOT / "ui-manifest.json"
 ASSETS = (
     "css/tokens.css",
     "css/workstation.css",
+    "css/reader.css",
     "js/api.js",
+    "js/auth.js",
+    "js/library.js",
+    "js/reader.js",
     "js/main.js",
     "js/search-dl.js",
     "js/pool.js",
@@ -50,7 +54,13 @@ def update_version_tags(version: str) -> None:
             f'<meta name="viewport" content="width=device-width,initial-scale=1">\n<meta name="zweb-ui-version" content="{version}">\n',
             1,
         )
-    html = re.sub(r'(/static/css/(?:tokens|workstation)\.css)(?:\?v=[^"\']+)?', rf"\g<1>?v={version}", html)
+    for css_name in ("tokens.css", "workstation.css", "reader.css"):
+        css_sha = sha256_file(STATIC_DIR / "css" / css_name)[:6]
+        html = re.sub(
+            rf'(/static/css/{re.escape(css_name)})(?:\?v=[^"\']+)?',
+            rf"\g<1>?v={version}-{css_sha}",
+            html,
+        )
     INDEX_HTML.write_bytes(html.replace("\r\n", "\n").encode("utf-8"))
 
     if APP_PY.is_file():

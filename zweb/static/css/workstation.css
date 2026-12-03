@@ -1126,7 +1126,7 @@ tbody tr:focus-within .row-actions button.ghost {
   .drawer-head { padding: 10px 14px; gap: 10px; }
   .drawer-head h2 { order: 1; }
   .drawer-close-btn { order: 2; margin-left: auto; }
-  .drawer-tabs { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .drawer-tabs { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
   .drawer-tab { min-height: 38px; padding: 6px 8px; text-align: center; }
   .drawer-body { padding: 14px 14px 28px; }
   .chip { min-height: 38px; padding: 7px 13px; }
@@ -1136,7 +1136,11 @@ tbody tr:focus-within .row-actions button.ghost {
 
 @media (max-width: 560px) {
   .brand-title { display: none; }
-  .tb-btn { padding: 0 10px; font-size: 12px; gap: 5px; }
+  .topbar-v2 { padding: 0 10px; gap: 6px; }
+  .brand-icon { width: 32px; height: 32px; }
+  .tb-right { gap: 4px; }
+  .tb-btn { height: 34px; padding: 0 8px; font-size: 12px; gap: 4px; }
+  .tb-cnt { padding: 0 5px; font-size: 10.5px; }
   .tb-inner-sep { display: none; }
   .search-kbd { display: none; }
   .search-bar-unified { padding: 5px 5px 5px 12px; }

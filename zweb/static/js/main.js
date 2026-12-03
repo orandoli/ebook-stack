@@ -1,10 +1,14 @@
 import { $, api, appState, openDialogFocus, closeDialogFocus } from "./api.js";
+import { initAuth, loadAdminUsers } from "./auth.js";
+import { initLibrary, loadLibrary, fetchAndOpenBook } from "./library.js";
+import { initReader, openReader } from "./reader.js";
 import { initSearchDl, pollJobs } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
 import { initUiUpdate } from "./ui-update.js";
 
-const DRAWER_TABS = ["pool", "policy", "update"];
+const DRAWER_TABS = ["pool", "policy", "update", "users"];
+let appBooted = false;
 
 function applyTheme(t, suppressTransition) {
   const next = t === "light" ? "light" : "dark";
@@ -21,11 +25,25 @@ function applyTheme(t, suppressTransition) {
     btn.setAttribute("aria-pressed", String(next === "light"));
   }
   if (suppressTransition) {
-    // Force style recalculation so the swap paints atomically with zero flash
     void root.offsetHeight;
     requestAnimationFrame(() => {
       root.classList.remove("theme-switching");
     });
+  }
+}
+
+export function setMainView(viewName) {
+  const isLib = viewName === "library";
+  appState.activeView = isLib ? "library" : "search";
+  if ($("#view-search")) $("#view-search").classList.toggle("hide", isLib);
+  if ($("#view-library")) $("#view-library").classList.toggle("hide", !isLib);
+  const libBtn = $("#btnNavLibrary");
+  if (libBtn) {
+    libBtn.classList.toggle("active", isLib);
+    libBtn.setAttribute("aria-pressed", String(isLib));
+  }
+  if (isLib) {
+    loadLibrary({ silent: false });
   }
 }
 
@@ -40,15 +58,20 @@ export function switchDrawerTab(tabName) {
     pool: $("#drawerPanePool"),
     policy: $("#drawerPanePolicy"),
     update: $("#drawerPaneUpdate"),
+    users: $("#drawerPaneUsers"),
   };
   Object.keys(paneMap).forEach((key) => {
     if (paneMap[key]) paneMap[key].classList.toggle("hide", key !== next);
   });
+  if (next === "users") {
+    loadAdminUsers();
+  }
   const body = $("#adminDrawerBody");
   if (body) body.scrollTop = 0;
 }
 
 export function openAdminDrawer(tabName) {
+  if (!appState.currentUser || appState.currentUser.role !== "admin") return;
   const bd = $("#adminDrawerBackdrop");
   const panel = $("#adminDrawer");
   if (!bd || !panel) return;
@@ -61,6 +84,7 @@ export function openAdminDrawer(tabName) {
   loadPoolPolicy();
   loadProxies();
   pollPoolLogs(true);
+  if (tabName === "users") loadAdminUsers();
   if (wasClosed) {
     openDialogFocus(panel, $("#btnCloseAdmin"));
   }
@@ -77,14 +101,20 @@ export function closeAdminDrawer() {
 }
 
 export function switchView(name) {
-  if (name === "pool") {
+  if (name === "library") {
+    closeAdminDrawer();
+    setMainView("library");
+  } else if (name === "pool") {
     openAdminDrawer("pool");
   } else if (name === "network" || name === "policy") {
     openAdminDrawer("policy");
   } else if (name === "update") {
     openAdminDrawer("update");
+  } else if (name === "users") {
+    openAdminDrawer("users");
   } else {
     closeAdminDrawer();
+    setMainView("search");
   }
 }
 
@@ -188,13 +218,74 @@ function initDrawerTabs() {
   });
 }
 
-function bootstrap() {
+function bootAuthenticatedApp() {
+  const isAdmin = !!(appState.currentUser && appState.currentUser.role === "admin");
+  if (!appBooted) {
+    appBooted = true;
+    initTransferPopover();
+    initTransferTabs();
+    initSearchDl({ onReadOnline: fetchAndOpenBook });
+    initLibrary({
+      openReader,
+      onBackToSearch: () => setMainView("search"),
+    });
+    initReader({
+      onClose: () => {
+        if (appState.activeView === "library") {
+          loadLibrary({ silent: false });
+        } else {
+          loadLibrary({ silent: true });
+        }
+      },
+    });
+    initPool({ refreshStatus });
+    initNetwork({ loadPool, refreshStatus });
+    if (isAdmin) {
+      initUiUpdate();
+    }
+  } else if (isAdmin) {
+    initUiUpdate();
+  }
+
+  loadPool().then(() => {
+    const accs = (appState.lastPool && appState.lastPool.accounts) || [];
+    if (!accs.length) refreshStatus();
+  });
+  pollJobs({ includeFiles: false });
+  loadLibrary({ silent: appState.activeView !== "library" });
+
+  // Deep-link #read/<bookId> or #library
+  const h = location.hash || "";
+  if (h.startsWith("#read/")) {
+    const bid = decodeURIComponent(h.slice("#read/".length));
+    if (bid) openReader(bid);
+  } else if (h === "#library") {
+    setMainView("library");
+  }
+}
+
+async function bootstrap() {
   applyTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
   if ($("#btnTheme")) {
     $("#btnTheme").onclick = () => {
       const cur = document.documentElement.getAttribute("data-theme") || "dark";
       applyTheme(cur === "light" ? "dark" : "light", true);
     };
+  }
+
+  if ($("#btnNavLibrary")) {
+    $("#btnNavLibrary").onclick = () => {
+      setMainView(appState.activeView === "library" ? "search" : "library");
+    };
+  }
+
+  if ($("#brandHome")) {
+    $("#brandHome").addEventListener("click", (e) => {
+      if (appState.activeView === "library") {
+        e.preventDefault();
+        setMainView("search");
+      }
+    });
   }
 
   if ($("#btnOpenAdmin")) $("#btnOpenAdmin").onclick = () => openAdminDrawer("pool");
@@ -208,6 +299,9 @@ function bootstrap() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if ($("#readerOverlay") && !$("#readerOverlay").classList.contains("hide")) return;
+    if ($("#authOverlay") && !$("#authOverlay").classList.contains("hide")) return;
+    if ($("#pwdModalBackdrop") && !$("#pwdModalBackdrop").classList.contains("hide")) return;
     if ($("#updateModalBackdrop") && !$("#updateModalBackdrop").classList.contains("hide")) return;
     if ($("#loginBackdrop") && !$("#loginBackdrop").classList.contains("hide")) return;
     if ($("#adminDrawerBackdrop") && !$("#adminDrawerBackdrop").classList.contains("hide")) {
@@ -215,20 +309,13 @@ function bootstrap() {
     }
   });
 
-  initTransferPopover();
-  initTransferTabs();
-  initSearchDl();
-  initPool({ refreshStatus });
-  initNetwork({ loadPool, refreshStatus });
-  initUiUpdate();
-
-  // Lightweight first-paint boot: only fetch visible topbar pool quota + active job check.
-  // Policy, proxies, live logs, and cached file lists load on demand when drawer/popover opens.
-  loadPool().then(() => {
-    const accs = (appState.lastPool && appState.lastPool.accounts) || [];
-    if (!accs.length) refreshStatus();
+  const me = await initAuth({
+    onAuthenticated: () => bootAuthenticatedApp(),
+    onOpenUsersTab: () => openAdminDrawer("users"),
   });
-  pollJobs({ includeFiles: false });
+  if (me && me.authenticated) {
+    bootAuthenticatedApp();
+  }
 }
 
 bootstrap();

@@ -12,58 +12,77 @@ from starlette.middleware.gzip import GZipMiddleware
 
 if __package__:
     from .adapters.zlib_cli import ZlibCliAdapter
-    from .core.auth import make_basic_auth
+    from .core.auth import make_auth_deps
     from .core.config import Settings
     from .db.connection import Database
     from .db.migrate_json import migrate_legacy_json
     from .db.schema import initialize_schema
-    from .routers import network, pool, search_dl, system
+    from .routers import auth as auth_router
+    from .routers import library as library_router
+    from .routers import network, pool, reader as reader_router, search_dl, system
+    from .services.auth_service import AuthService
     from .services.download_service import DownloadWorkerPool
     from .services.event_log import PoolEventLogger
+    from .services.library_service import LibraryService
     from .services.pool_service import PoolService
     from .services.probe_service import ProbeService
     from .services.proxy_service import ProxyService
+    from .services.reader_service import ReaderService
     from .services.search_service import SearchService
     from .services.sync_service import SyncService
     from .services.ui_update_service import UiUpdateService
 else:
     from adapters.zlib_cli import ZlibCliAdapter
-    from core.auth import make_basic_auth
+    from core.auth import make_auth_deps
     from core.config import Settings
     from db.connection import Database
     from db.migrate_json import migrate_legacy_json
     from db.schema import initialize_schema
-    from routers import network, pool, search_dl, system
+    from routers import auth as auth_router
+    from routers import library as library_router
+    from routers import network, pool, reader as reader_router, search_dl, system
+    from services.auth_service import AuthService
     from services.download_service import DownloadWorkerPool
     from services.event_log import PoolEventLogger
+    from services.library_service import LibraryService
     from services.pool_service import PoolService
     from services.probe_service import ProbeService
     from services.proxy_service import ProxyService
+    from services.reader_service import ReaderService
     from services.search_service import SearchService
     from services.sync_service import SyncService
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "2.0.0"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     cli_adapter = cli if cli is not None else ZlibCliAdapter(cfg)
     db = Database(cfg.db_file)
+    auth_svc = AuthService(cfg, db)
+    reader_svc = ReaderService()
+    library_svc = LibraryService(cfg, db, reader_svc)
     event_log = PoolEventLogger(db)
     proxy_svc = ProxyService(cfg, db, cli_adapter)
     probe_svc = ProbeService()
     pool_svc = PoolService(cfg, db, proxy_svc)
     search_svc = SearchService(cfg, pool_svc, proxy_svc)
-    download_svc = DownloadWorkerPool(cfg, db, search_svc)
+    download_svc = DownloadWorkerPool(cfg, db, search_svc, library_service=library_svc)
     sync_svc = SyncService(cfg, db, probe_svc, pool=pool_svc, proxy=proxy_svc, event_log=event_log)
     pool_svc.set_on_pool_deficit(sync_svc.request_replenish)
     ui_update_svc = UiUpdateService(cfg, db, proxy=proxy_svc)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        for directory in (cfg.download_dir, cfg.local_download_dir, cfg.home / ".config" / "zlib", cfg.accounts_dir):
+        for directory in (
+            cfg.download_dir,
+            cfg.local_download_dir,
+            cfg.library_dir,
+            cfg.home / ".config" / "zlib",
+            cfg.accounts_dir,
+        ):
             try:
                 directory.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
@@ -71,6 +90,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
 
         initialize_schema(db)
         migrate_legacy_json(db, cfg)
+        auth_svc.ensure_env_admin()
         event_log.hydrate()
 
         try:
@@ -84,8 +104,9 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
         sync_svc.start_pool_watchdog()
 
         print(
-            f"[zweb] dl={cfg.download_dir} home={cfg.home} "
-            f"auth={'on' if cfg.username else 'off'} pool={pool_svc.status_counts()['total']}",
+            f"[zweb] dl={cfg.download_dir} lib={cfg.library_dir} home={cfg.home} "
+            f"auth={'basic' if cfg.username else cfg.auth_mode} users={auth_svc.count_users()} "
+            f"pool={pool_svc.status_counts()['total']}",
             flush=True,
         )
         try:
@@ -104,6 +125,9 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application = FastAPI(title="zweb", version=APP_VERSION, docs_url=None, redoc_url=None, lifespan=lifespan)
     application.state.settings = cfg
     application.state.db = db
+    application.state.auth = auth_svc
+    application.state.reader = reader_svc
+    application.state.library = library_svc
     application.state.cli = cli_adapter
     application.state.cli_version = "unknown"
     application.state.proxy = proxy_svc
@@ -115,11 +139,14 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.state.event_log = event_log
     application.state.ui_update = ui_update_svc
 
-    auth_dep = make_basic_auth(cfg)
-    application.include_router(system.make_router(auth_dep))
-    application.include_router(search_dl.make_router(auth_dep))
-    application.include_router(pool.make_router(auth_dep))
-    application.include_router(network.make_router(auth_dep))
+    require_user, require_admin, optional_user = make_auth_deps(cfg, auth_svc)
+    application.include_router(auth_router.make_router(require_user, require_admin, optional_user))
+    application.include_router(system.make_router(require_user, require_admin, optional_user))
+    application.include_router(search_dl.make_router(require_user))
+    application.include_router(pool.make_router(require_user, require_admin))
+    application.include_router(network.make_router(require_user, require_admin))
+    application.include_router(library_router.make_router(require_user))
+    application.include_router(reader_router.make_router(require_user))
 
     application.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)
 

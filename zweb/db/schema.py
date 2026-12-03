@@ -82,6 +82,94 @@ _SCHEMA = (
         stage TEXT NOT NULL,
         message TEXT NOT NULL
     ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        prefs_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(prefs_json)),
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS user_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at REAL NOT NULL,
+        user_agent TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS library_books (
+        id TEXT PRIMARY KEY,
+        sha256 TEXT NOT NULL UNIQUE,
+        z_ref TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        author TEXT NOT NULL DEFAULT '',
+        ext TEXT NOT NULL,
+        size INTEGER NOT NULL DEFAULT 0,
+        file_path TEXT NOT NULL,
+        cover_path TEXT NOT NULL DEFAULT '',
+        chapter_count INTEGER NOT NULL DEFAULT 0,
+        meta_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(meta_json)),
+        created_at REAL NOT NULL
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS user_bookshelf (
+        user_id TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'unread' CHECK (status IN ('unread', 'reading', 'finished')),
+        added_at REAL NOT NULL,
+        last_read_at REAL NOT NULL DEFAULT 0,
+        finished_at REAL NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, book_id)
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS reading_progress (
+        user_id TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        chapter_idx INTEGER NOT NULL DEFAULT 0,
+        chapter_title TEXT NOT NULL DEFAULT '',
+        scroll_ratio REAL NOT NULL DEFAULT 0,
+        percent REAL NOT NULL DEFAULT 0,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (user_id, book_id)
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS reading_bookmarks (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        chapter_idx INTEGER NOT NULL DEFAULT 0,
+        chapter_title TEXT NOT NULL DEFAULT '',
+        scroll_ratio REAL NOT NULL DEFAULT 0,
+        excerpt TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS reading_annotations (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        chapter_idx INTEGER NOT NULL DEFAULT 0,
+        chapter_title TEXT NOT NULL DEFAULT '',
+        quote TEXT NOT NULL,
+        prefix TEXT NOT NULL DEFAULT '',
+        suffix TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT 'indigo' CHECK (color IN ('indigo', 'mint', 'sky', 'rose')),
+        note TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS user_collections (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        UNIQUE (user_id, name)
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS collection_books (
+        collection_id TEXT NOT NULL,
+        book_id TEXT NOT NULL,
+        added_at REAL NOT NULL,
+        PRIMARY KEY (collection_id, book_id)
+    ) STRICT""",
     "CREATE INDEX IF NOT EXISTS pool_accounts_enabled_idx ON pool_accounts (enabled, last_used_at)",
     "CREATE INDEX IF NOT EXISTS pool_accounts_domain_idx ON pool_accounts (domain)",
     "CREATE INDEX IF NOT EXISTS proxies_enabled_idx ON proxies (enabled, fail_count, last_used_at)",
@@ -91,6 +179,14 @@ _SCHEMA = (
     "CREATE INDEX IF NOT EXISTS credential_cache_host_idx ON credential_cache (host, found_at DESC)",
     "CREATE INDEX IF NOT EXISTS credential_cache_found_idx ON credential_cache (found_at DESC)",
     "CREATE INDEX IF NOT EXISTS pool_logs_ts_idx ON pool_logs (ts DESC, id DESC)",
+    "CREATE INDEX IF NOT EXISTS user_sessions_user_idx ON user_sessions (user_id, expires_at)",
+    "CREATE INDEX IF NOT EXISTS library_books_zref_idx ON library_books (z_ref)",
+    "CREATE INDEX IF NOT EXISTS library_books_created_idx ON library_books (created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS bookshelf_user_idx ON user_bookshelf (user_id, last_read_at DESC, added_at DESC)",
+    "CREATE INDEX IF NOT EXISTS progress_user_idx ON reading_progress (user_id, updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS bookmarks_user_book_idx ON reading_bookmarks (user_id, book_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS annotations_user_book_idx ON reading_annotations (user_id, book_id, chapter_idx, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS collections_user_idx ON user_collections (user_id, created_at DESC)",
 )
 
 
@@ -98,3 +194,9 @@ def initialize_schema(database: Database) -> None:
     with database.transaction() as connection:
         for statement in _SCHEMA:
             connection.execute(statement)
+        cols = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(user_bookshelf)").fetchall()
+        }
+        if "finished_at" not in cols:
+            connection.execute("ALTER TABLE user_bookshelf ADD COLUMN finished_at REAL NOT NULL DEFAULT 0")

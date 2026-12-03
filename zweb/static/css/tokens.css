@@ -219,7 +219,7 @@ button {
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease, opacity .15s ease;
 }
 
-button:not(.chip):not(.ghost):not(.rail-tab):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.drawer-tab):not(.tb-btn):not(.btn-success):not(.btn-done):not(.btn-confirm-del):not(.q-clear-btn):hover:not(:disabled) {
+:where(button:not(.chip):not(.ghost):not(.rail-tab):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.drawer-tab):not(.tb-btn):not(.btn-success):not(.btn-done):not(.btn-confirm-del):not(.q-clear-btn):hover:not(:disabled)) {
   background: var(--acc-hover);
 }
 button:active:not(:disabled) { transform: translateY(1px); }

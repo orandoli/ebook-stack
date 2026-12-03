@@ -30,7 +30,7 @@ RUN apk add --no-cache ca-certificates tzdata curl tar && \
 RUN pip install --no-cache-dir -i "$PIP_INDEX" \
     "fastapi==0.115.6" "uvicorn==0.34.0" "pydantic==2.10.4"
 
-RUN mkdir -p /app/static /home/zlib /downloads /harvest
+RUN mkdir -p /app/static /home/zlib /downloads /harvest /library
 COPY app.py /app/app.py
 COPY harvest.py /app/harvest.py
 COPY harvest_loop.py /app/harvest_loop.py

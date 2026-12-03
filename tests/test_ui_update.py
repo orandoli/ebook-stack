@@ -199,7 +199,8 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
     real_html = (real_static / "index.html").read_bytes()
     assert b"\r\n" not in real_html
     assert zweb_entry["sha256"] == hashlib.sha256(real_html).hexdigest()
-    assert len(zweb_entry["assets"]) == 8
+    from zweb.services.ui_update_service import _ZWEB_STATIC_ASSETS
+    assert len(zweb_entry["assets"]) == len(_ZWEB_STATIC_ASSETS)
 
     for asset in zweb_entry["assets"]:
         asset_bytes = (real_static / asset["path"]).read_bytes()

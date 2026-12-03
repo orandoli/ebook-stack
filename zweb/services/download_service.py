@@ -145,10 +145,17 @@ def _pick_downloaded_file(target_dir: Path, reported_path: Optional[str]) -> Opt
 class DownloadWorkerPool:
     """Bounded asyncio.Queue worker pool with SQLite job persistence and cancellation."""
 
-    def __init__(self, settings: Settings, db: Database, search_service: Any):
+    def __init__(
+        self,
+        settings: Settings,
+        db: Database,
+        search_service: Any,
+        library_service: Any = None,
+    ):
         self._settings = settings
         self._db = db
         self._search = search_service
+        self._library = library_service
         self._jobs = JobRepo(db)
         self._queue: asyncio.Queue[str] = asyncio.Queue()
         self._workers: list[asyncio.Task[Any]] = []
@@ -187,19 +194,30 @@ class DownloadWorkerPool:
     def list_jobs(self, limit: int = 40) -> list[dict[str, Any]]:
         return self._jobs.list(limit=limit)
 
-    def submit(self, ref: str, *, account: str = "", mode: str = "ingest") -> dict[str, Any]:
+    def submit(
+        self,
+        ref: str,
+        *,
+        account: str = "",
+        mode: str = "ingest",
+        user_id: str = "",
+        book_title: str = "",
+        book_author: str = "",
+    ) -> dict[str, Any]:
         cleaned_ref = (ref or "").strip()
         if not cleaned_ref:
             raise HTTPException(400, "missing id")
         if cleaned_ref.startswith("-") or not _REF_RE.fullmatch(cleaned_ref):
             raise HTTPException(400, "invalid id")
         cleaned_mode = (mode or "ingest").strip().lower()
-        if cleaned_mode not in ("ingest", "local", "both"):
+        if cleaned_mode not in ("ingest", "local", "both", "library"):
             raise HTTPException(400, "invalid download mode")
 
         self._settings.download_dir.mkdir(parents=True, exist_ok=True)
-        if cleaned_mode in ("local", "both"):
+        if cleaned_mode in ("local", "both", "library"):
             self._settings.local_download_dir.mkdir(parents=True, exist_ok=True)
+        if cleaned_mode == "library":
+            self._settings.library_dir.mkdir(parents=True, exist_ok=True)
 
         now = time.time()
         job_id = "j" + uuid.uuid4().hex[:12]
@@ -209,6 +227,9 @@ class DownloadWorkerPool:
             "mode": cleaned_mode,
             "status": "queued",
             "account": (account or "").strip(),
+            "userId": (user_id or "").strip(),
+            "bookTitle": (book_title or "").strip(),
+            "bookAuthor": (book_author or "").strip(),
             "createdAt": now,
             "startedAt": now,
         }
@@ -286,7 +307,11 @@ class DownloadWorkerPool:
         job["startedAt"] = time.time()
         self._jobs.upsert(job)
 
-        target_dir = self._settings.local_download_dir if mode in ("local", "both") else self._settings.download_dir
+        target_dir = (
+            self._settings.local_download_dir
+            if mode in ("local", "both", "library")
+            else self._settings.download_dir
+        )
         target_dir.mkdir(parents=True, exist_ok=True)
         stage_dir = target_dir / f".tmp_{job_id}"
         stage_dir.mkdir(parents=True, exist_ok=True)
@@ -309,51 +334,78 @@ class DownloadWorkerPool:
             if code == 0 and isinstance(data, dict):
                 reported = data.get("path")
                 staged_file = _pick_downloaded_file(stage_dir, reported)
-                saved: Optional[Path] = None
-                if staged_file is not None:
-                    saved = await self._place_file_uniquely(staged_file, target_dir)
+                if mode == "library":
+                    if self._library is None:
+                        job.update(status="error", error="云书库服务未初始化", endedAt=time.time())
+                    elif staged_file is None:
+                        job.update(status="error", error="下载完成但未找到可入库的电子书文件", endedAt=time.time())
+                    else:
+                        book = await asyncio.to_thread(
+                            self._library.ingest_file,
+                            staged_file,
+                            user_id=str(job.get("userId") or "__local__"),
+                            title=str(job.get("bookTitle") or data.get("name") or ""),
+                            author=str(job.get("bookAuthor") or ""),
+                            z_ref=ref,
+                            move=True,
+                        )
+                        job.update(
+                            status="done",
+                            bookId=book["id"],
+                            name=book["title"],
+                            fileName=f"{book['title']}.{book['ext']}",
+                            downloadUrl=book["downloadUrl"],
+                            ingested=True,
+                            size=book["size"],
+                            isbn=data.get("isbn"),
+                            endedAt=time.time(),
+                        )
+                else:
+                    saved: Optional[Path] = None
+                    if staged_file is not None:
+                        saved = await self._place_file_uniquely(staged_file, target_dir)
 
-                fname = saved.name if saved else (Path(reported).name if reported else "")
-                dl_url = ""
-                if fname:
-                    prefix = "/api/local-files/" if mode in ("local", "both") else "/api/files/"
-                    dl_url = prefix + urllib.parse.quote(fname, safe="")
+                    fname = saved.name if saved else (Path(reported).name if reported else "")
+                    dl_url = ""
+                    if fname:
+                        prefix = "/api/local-files/" if mode in ("local", "both") else "/api/files/"
+                        dl_url = prefix + urllib.parse.quote(fname, safe="")
 
-                if mode == "both" and saved and saved.is_file():
-                    self._settings.download_dir.mkdir(parents=True, exist_ok=True)
-                    ingest_dest = self._settings.download_dir / saved.name
-                    ingest_tmp = self._settings.download_dir / (".tmp_" + uuid.uuid4().hex[:8] + "_" + saved.name)
-                    try:
-                        await asyncio.to_thread(shutil.copyfile, str(saved), str(ingest_tmp))
-                        ingest_tmp.replace(ingest_dest)
-                    finally:
-                        if ingest_tmp.exists():
-                            with suppress(OSError):
-                                ingest_tmp.unlink()
+                    if mode == "both" and saved and saved.is_file():
+                        self._settings.download_dir.mkdir(parents=True, exist_ok=True)
+                        ingest_dest = self._settings.download_dir / saved.name
+                        ingest_tmp = self._settings.download_dir / (".tmp_" + uuid.uuid4().hex[:8] + "_" + saved.name)
+                        try:
+                            await asyncio.to_thread(shutil.copyfile, str(saved), str(ingest_tmp))
+                            ingest_tmp.replace(ingest_dest)
+                        finally:
+                            if ingest_tmp.exists():
+                                with suppress(OSError):
+                                    ingest_tmp.unlink()
 
-                if mode in ("local", "both"):
-                    _prune_local_files(self._settings.local_download_dir, limit=50)
+                    if mode in ("local", "both"):
+                        _prune_local_files(self._settings.local_download_dir, limit=50)
 
-                file_size: Optional[int] = None
-                raw_size = data.get("size")
-                if isinstance(raw_size, int) and not isinstance(raw_size, bool) and raw_size >= 0:
-                    file_size = raw_size
-                elif isinstance(raw_size, str) and raw_size.strip().isdigit():
-                    file_size = int(raw_size.strip())
-                if file_size is None and saved and saved.is_file():
-                    file_size = saved.stat().st_size
+                    file_size: Optional[int] = None
+                    raw_size = data.get("size")
+                    if isinstance(raw_size, int) and not isinstance(raw_size, bool) and raw_size >= 0:
+                        file_size = raw_size
+                    elif isinstance(raw_size, str) and raw_size.strip().isdigit():
+                        file_size = int(raw_size.strip())
+                    if file_size is None and saved and saved.is_file():
+                        file_size = saved.stat().st_size
 
-                job.update(
-                    status="done",
-                    name=data.get("name"),
-                    path=str(saved) if saved else reported,
-                    fileName=fname,
-                    downloadUrl=dl_url,
-                    ingested=(mode in ("ingest", "both")),
-                    size=file_size,
-                    isbn=data.get("isbn"),
-                    endedAt=time.time(),
-                )
+                    job.update(
+                        status="done",
+                        name=data.get("name"),
+                        path=str(saved) if saved else reported,
+                        fileName=fname,
+                        downloadUrl=dl_url,
+                        ingested=(mode in ("ingest", "both")),
+                        size=file_size,
+                        isbn=data.get("isbn"),
+                        endedAt=time.time(),
+                    )
             else:
                 job.update(
                     status="error",

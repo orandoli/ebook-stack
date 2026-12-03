@@ -1,36 +1,56 @@
 {
-  "version": "1.0.3",
-  "publishedAt": "2026-12-02T10:06:27Z",
-  "notes": "v1.0.3 下载完成状态优化：电脑端自动保存后变为「已下载」，手机端点击保存后变为「已下载」，避免误点二次下载",
+  "version": "2.0.0",
+  "publishedAt": "2026-12-03T03:21:08Z",
+  "notes": "v2.0.0 重大升级：仿现代 Apple Books 私人云书库（书单/双视图/排序）与全屏在线阅读器（水平分页/双栏对开/连续滚动/进度滑块预览/返回原位/书内全文搜索/划词高亮批注）",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "e3f7e576eb5563a19f408cf4546325a7de3a946d7a934e8d713756bc245696f0",
+      "sha256": "4cf9296896c79246f1c90d36a901563b2a5784f83c735a7b847375f6ebdd8a8a",
       "assets": [
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
-          "sha256": "dcfb64bdf60dbf08734965890f15ea0b1664c08c93fd3a27362c122d0ce276c3"
+          "sha256": "70acbcb61c38a35b4154b5f474fe7a1ffca180361b3b33ab4684d6bd52f4d356"
         },
         {
           "path": "css/workstation.css",
           "url": "zweb/static/css/workstation.css",
-          "sha256": "a39df9231db5c00f0b5d46263d029548f48418e435f4772c0bc6bdc41dc836dd"
+          "sha256": "77b6de904983b6a2c328d9ef59f26b366d803c4e384c113f7932fd9c575be57e"
+        },
+        {
+          "path": "css/reader.css",
+          "url": "zweb/static/css/reader.css",
+          "sha256": "f75249d55dcbf8419c016ddc89584abca40dc7652d4ca65ac54dabdffc658c49"
         },
         {
           "path": "js/api.js",
           "url": "zweb/static/js/api.js",
-          "sha256": "e0269c56ef17bd0d5c81df44e505518ed84ad546e4b03eacc4ec2ee6b2f60def"
+          "sha256": "cec8b6769cef2eeeb05eda7277b7a8640b0451268e39db1e98f956428161ae84"
+        },
+        {
+          "path": "js/auth.js",
+          "url": "zweb/static/js/auth.js",
+          "sha256": "90286229a1d95446815eb8394a506483f59e855ffdd9504ab56d248c1e1ae3ed"
+        },
+        {
+          "path": "js/library.js",
+          "url": "zweb/static/js/library.js",
+          "sha256": "3503f3b6eadaeca1c54a2e7d6fbef9756e119b30ec9096ba3d58e3509ea3364c"
+        },
+        {
+          "path": "js/reader.js",
+          "url": "zweb/static/js/reader.js",
+          "sha256": "18bf68ebe6cecb8844415fadfb43e0deae967742108c95d59c900737ec86487a"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "07bce3528603f0b276678af43e9ee1766a6c994a425651488f43b0442c667129"
+          "sha256": "a067233e50d849f0ce282741a56435b8c059a10491ca621d1ba6521550473de8"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "06a519102003d48b1e18a86dd1f2e19031989277dce3f04bd0533f3ab71e4437"
+          "sha256": "e17398b8e05c89a36579ba076a4ac235d7b33e48ded072fd2944c69282a8764c"
         },
         {
           "path": "js/pool.js",

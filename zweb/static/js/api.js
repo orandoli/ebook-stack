@@ -3,6 +3,9 @@ export const appState = {
   lastDomains: null,
   lastProxies: null,
   lastStatus: null,
+  currentUser: null,
+  authInfo: null,
+  activeView: "search",
 };
 
 let lastAuthToastAt = 0;
@@ -160,34 +163,73 @@ export function closeDialogFocus(dialogEl) {
 }
 
 export function hasOpenOverlay() {
-  const ids = ["#adminDrawerBackdrop", "#loginBackdrop", "#updateModalBackdrop"];
+  const ids = [
+    "#adminDrawerBackdrop",
+    "#loginBackdrop",
+    "#updateModalBackdrop",
+    "#authOverlay",
+    "#pwdModalBackdrop",
+    "#readerOverlay",
+  ];
   return ids.some((id) => {
     const el = $(id);
     return !!(el && !el.classList.contains("hide"));
   });
 }
 
-export function api(path, body) {
+function handleUnauthorized(r, data) {
+  const detail = data && data.detail ? String(data.detail) : "";
+  if (detail === "need login") {
+    window.dispatchEvent(new CustomEvent("zweb:auth-required"));
+    return;
+  }
+  const stateEl = $("#state");
+  if (stateEl) {
+    stateEl.innerHTML = '<span class="dot"></span><span>需认证</span>';
+  }
+  const now = Date.now();
+  if (now - lastAuthToastAt > 5000) {
+    lastAuthToastAt = now;
+    showToast("需要登录认证，请重新登录后重试", "bad");
+  }
+}
+
+export function api(path, body, methodOverride) {
   const opt = body === undefined
-    ? {}
+    ? (methodOverride ? { method: methodOverride } : {})
     : {
-        method: "POST",
+        method: methodOverride || "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       };
-  return fetch(path, opt).then((r) => {
+  return fetch(path, opt).then(async (r) => {
+    const data = await r.json().catch(() => null);
     if (r.status === 401) {
-      const stateEl = $("#state");
-      if (stateEl) {
-        stateEl.innerHTML = '<span class="dot"></span><span>需认证</span>';
-      }
-      const now = Date.now();
-      if (now - lastAuthToastAt > 5000) {
-        lastAuthToastAt = now;
-        showToast("需要 HTTP 认证，请检查 ZWEB_USER / ZWEB_PASS", "bad");
-      }
+      handleUnauthorized(r, data);
       return null;
     }
-    return r.json().catch(() => null);
+    if (r.status === 403 && data && data.detail) {
+      showToast(String(data.detail), "warn");
+    }
+    return data;
+  });
+}
+
+export function apiDelete(path) {
+  return api(path, undefined, "DELETE");
+}
+
+export function apiUpload(path, file) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  }).then(async (r) => {
+    const data = await r.json().catch(() => null);
+    if (r.status === 401) {
+      handleUnauthorized(r, data);
+      return null;
+    }
+    return data;
   });
 }

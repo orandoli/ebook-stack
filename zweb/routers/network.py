@@ -34,9 +34,12 @@ class ProbeReq(BaseModel):
     domain: str
 
 
-def make_router(auth_dep: Callable[..., bool]) -> APIRouter:
+def make_router(
+    auth_dep: Callable[..., Any],
+    admin_dep: Optional[Callable[..., Any]] = None,
+) -> APIRouter:
     router = APIRouter()
-    auth = [Depends(auth_dep)]
+    auth = [Depends(admin_dep or auth_dep)]
 
     @router.get("/api/proxies", dependencies=auth)
     async def proxies_get(request: Request):
