@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.2.6">
+<meta name="zweb-ui-version" content="2.3.0">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.6-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.2.6-66f717">
-<link rel="stylesheet" href="/static/css/books.css?v=2.2.6-93599c">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.3.0-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.3.0-66f717">
+<link rel="stylesheet" href="/static/css/books.css?v=2.3.0-fbc081">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -205,48 +205,21 @@
           <div class="bk-head-left">
             <button type="button" class="bk-back-btn hide" id="bkLibBackBtn">
               <span aria-hidden="true">‹</span>
-              <span>书库</span>
+              <span id="bkLibBackLabel">书库</span>
             </button>
             <h1 class="bk-large-title" id="bkLibTitle">书库</h1>
           </div>
           <div class="bk-head-actions">
-            <div class="bk-pop-anchor">
-              <button type="button" class="bk-circle-btn" id="bkLibMoreBtn" aria-label="排序、视图与上传" aria-expanded="false" title="视图与排序">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
-                </svg>
-              </button>
-              <!-- 右上角苹果风格选项弹窗 -->
-              <div class="bk-popover hide" id="bkLibMorePop" role="menu" aria-label="书库选项">
-                <div class="bk-pop-seg" role="group" aria-label="视图样式">
-                  <button type="button" class="bk-pop-seg-btn active" id="bkViewGridBtn">网格</button>
-                  <button type="button" class="bk-pop-seg-btn" id="bkViewListBtn">列表</button>
-                </div>
-                <div class="bk-pop-sep"></div>
-                <div class="bk-pop-label">排序方式</div>
-                <button type="button" class="bk-pop-item" data-bk-sort="recent" role="menuitemradio">
-                  <span>最近阅读</span><span class="bk-pop-chk">✓</span>
-                </button>
-                <button type="button" class="bk-pop-item" data-bk-sort="added" role="menuitemradio">
-                  <span>最近添加</span><span class="bk-pop-chk">✓</span>
-                </button>
-                <button type="button" class="bk-pop-item" data-bk-sort="title" role="menuitemradio">
-                  <span>书名</span><span class="bk-pop-chk">✓</span>
-                </button>
-                <button type="button" class="bk-pop-item" data-bk-sort="author" role="menuitemradio">
-                  <span>作者</span><span class="bk-pop-chk">✓</span>
-                </button>
-                <div class="bk-pop-sep"></div>
-                <button type="button" class="bk-pop-item" id="bkPopUploadBtn" role="menuitem">
-                  <span>上传本地图书…</span>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                </button>
-                <button type="button" class="bk-pop-item" id="bkPopNewColBtn" role="menuitem">
-                  <span>新建藏书书单…</span>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-              </div>
+            <div class="bk-sel-top hide" id="bkSelBarTop">
+              <span class="bk-sel-count" id="bkSelCountText">已选 0 本</span>
+              <button type="button" class="bk-text-btn" id="bkSelToggleAllBtn">全选</button>
+              <button type="button" class="bk-text-btn" id="bkSelDoneBtn">完成</button>
             </div>
+            <button type="button" class="bk-circle-btn" id="bkLibMoreBtn" aria-label="排序、视图与多选" aria-haspopup="menu" aria-expanded="false" title="视图与排序">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -285,7 +258,7 @@
         </div>
       </div>
 
-      <!-- 藏书二级子视图（1:1 苹果图书「藏书」列表页） -->
+      <!-- 藏书二级子视图（1:1 苹果图书「藏书」通栏扁平列表 + 编辑模式） -->
       <div class="hide" id="bkCollectionsPane">
         <div class="bk-page-head">
           <div class="bk-head-left">
@@ -296,14 +269,11 @@
             <h1 class="bk-large-title">藏书</h1>
           </div>
           <div class="bk-head-actions">
-            <button type="button" class="bk-text-btn" id="bkColNewBtn">+ 新建</button>
+            <button type="button" class="bk-text-btn" id="bkColEditBtn">编辑</button>
           </div>
         </div>
 
-        <div class="bk-ios-list" id="bkSystemGroupsList"></div>
-
-        <div class="bk-list-section-label">我的书单</div>
-        <div class="bk-ios-list" id="bkCustomColsList"></div>
+        <div class="bk-col-flat-list" id="bkCollectionsFlatList"></div>
       </div>
     </section>
 
@@ -404,8 +374,8 @@
     <form id="bkRenameForm">
       <div class="modal-body">
         <label class="field-col">
-          <span class="small">图书名称</span>
-          <input type="text" id="bkRenameInput" maxlength="200" required placeholder="输入新书名">
+          <span class="small" id="bkRenameLabel">图书名称</span>
+          <input type="text" id="bkRenameInput" maxlength="200" required placeholder="输入新名称">
         </label>
       </div>
       <div class="modal-foot">
@@ -868,6 +838,19 @@
       <div class="reader-toc-list hide" id="readerAnnList"></div>
     </aside>
   </div>
+</div>
+
+<!-- 多选批量操作底栏 -->
+<div class="bk-select-bar hide" id="bkSelectBar" role="toolbar" aria-label="批量图书操作">
+  <button type="button" class="bk-select-act" id="bkSelAddColBtn" disabled>
+    <span>添加到藏书</span>
+  </button>
+  <button type="button" class="bk-select-act" id="bkSelFinishBtn" disabled>
+    <span>标记为已读完</span>
+  </button>
+  <button type="button" class="bk-select-act danger" id="bkSelDeleteBtn" disabled>
+    <span>移除</span>
+  </button>
 </div>
 
 <!-- 1:1 苹果图书悬浮磨砂操作菜单 -->

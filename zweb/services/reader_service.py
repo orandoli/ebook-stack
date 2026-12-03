@@ -654,20 +654,50 @@ class ReaderService:
         if ext_l in ("mobi", "azw3", "prc", "kf8"):
             return self._inspect_mobi(path)
         if ext_l == "pdf":
-            return {
-                "title": path.stem,
-                "author": "",
-                "coverBytes": None,
-                "coverExt": "",
-                "chapters": [{"index": 0, "title": path.stem}],
-                "chapterCount": 1,
-                "encoding": "",
-                "renderMode": "pdf",
-                "unsupportedReason": "",
-            }
+            return self._inspect_pdf(path)
         if ext_l in _DOWNLOAD_ONLY_EXTS:
             return self._inspect_download_only(path, ext_l)
         return self._inspect_download_only(path, ext_l)
+
+    def _inspect_pdf(self, path: Path) -> dict[str, Any]:
+        """Inspect PDF metadata and extract page-0 thumbnail JPEG if PyMuPDF (fitz) is installed."""
+        title = path.stem
+        author = ""
+        cover_bytes: Optional[bytes] = None
+        cover_ext = ""
+        page_count = 1
+        try:
+            import fitz  # type: ignore
+
+            with fitz.open(str(path)) as doc:
+                page_count = max(1, len(doc))
+                meta = doc.metadata or {}
+                if str(meta.get("title") or "").strip():
+                    title = str(meta["title"]).strip()[:200]
+                if str(meta.get("author") or "").strip():
+                    author = str(meta["author"]).strip()[:120]
+                if len(doc) > 0:
+                    page = doc[0]
+                    rect = page.rect
+                    scale = min(2.0, max(0.5, 360.0 / max(100.0, float(rect.width or 360.0))))
+                    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                    raw_jpg = pix.tobytes("jpeg", jpg_quality=84)
+                    if raw_jpg and len(raw_jpg) >= 512:
+                        cover_bytes = raw_jpg
+                        cover_ext = "jpg"
+        except Exception:
+            pass
+        return {
+            "title": title,
+            "author": author,
+            "coverBytes": cover_bytes,
+            "coverExt": cover_ext,
+            "chapters": [{"index": 0, "title": title}],
+            "chapterCount": page_count,
+            "encoding": "",
+            "renderMode": "pdf",
+            "unsupportedReason": "",
+        }
 
     def _inspect_epub(self, path: Path) -> dict[str, Any]:
         with _open_safe_epub(path) as zf:

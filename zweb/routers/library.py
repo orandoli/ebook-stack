@@ -42,6 +42,20 @@ class CollectionBookReq(BaseModel):
     bookId: str
 
 
+class ReorderCollectionsReq(BaseModel):
+    collectionIds: list[str] = Field(default_factory=list)
+
+
+class ReorderBooksReq(BaseModel):
+    bookIds: list[str] = Field(default_factory=list)
+
+
+class BatchBooksReq(BaseModel):
+    bookIds: list[str] = Field(default_factory=list)
+    action: str
+    collectionId: str = ""
+
+
 def make_router(
     require_user: Callable[..., dict[str, Any]],
     require_admin: Optional[Callable[..., dict[str, Any]]] = None,
@@ -74,6 +88,32 @@ def make_router(
         user: dict[str, Any] = Depends(require_user),
     ):
         return request.app.state.library.create_collection(user["id"], req.name)
+
+    @router.patch("/api/library/collections/reorder")
+    async def reorder_collections(
+        req: ReorderCollectionsReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return request.app.state.library.reorder_collections(user["id"], req.collectionIds)
+
+    @router.patch("/api/library/collections/{collection_id}")
+    async def rename_collection(
+        collection_id: str,
+        req: CollectionReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return request.app.state.library.rename_collection(user["id"], collection_id, req.name)
+
+    @router.patch("/api/library/collections/{collection_id}/order")
+    async def reorder_collection_books(
+        collection_id: str,
+        req: ReorderBooksReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return request.app.state.library.reorder_collection_books(user["id"], collection_id, req.bookIds)
 
     @router.delete("/api/library/collections/{collection_id}")
     async def delete_collection(
@@ -168,6 +208,24 @@ def make_router(
     ):
         request.app.state.library.get_book_for_user(user["id"], book_id)
         return request.app.state.library.serve_cover(book_id)
+
+    @router.post("/api/library/books/batch")
+    async def batch_update_books(
+        req: BatchBooksReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return request.app.state.library.batch_update_books(
+            user["id"], req.bookIds, req.action, collection_id=req.collectionId,
+        )
+
+    @router.patch("/api/library/books/order")
+    async def reorder_bookshelf(
+        req: ReorderBooksReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        return request.app.state.library.reorder_bookshelf(user["id"], req.bookIds)
 
     @router.patch("/api/library/books/{book_id}")
     async def update_book_meta(

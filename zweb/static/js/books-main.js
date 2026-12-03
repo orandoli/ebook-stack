@@ -36,6 +36,15 @@ const ICON_IOS_CIRCLE_CHECK = '<svg width="19" height="19" viewBox="0 0 24 24" f
 const ICON_IOS_RENAME = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><text x="2" y="16.5" fill="currentColor" stroke="none" font-size="13.5" font-weight="600" font-family="-apple-system,PingFang SC,sans-serif">字</text><line x1="18" y1="5" x2="18" y2="19"/><line x1="15.5" y1="5" x2="20.5" y2="5"/><line x1="15.5" y1="19" x2="20.5" y2="19"/></svg>';
 const ICON_EYE_OFF = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
 const ICON_IOS_TRASH = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M19 6l-1 13.5A2 2 0 0 1 16 21H8a2 2 0 0 1-2-1.5L5 6"/><line x1="10" y1="10.5" x2="10" y2="16.5"/><line x1="14" y1="10.5" x2="14" y2="16.5"/></svg>';
+const ICON_IOS_GRID = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></svg>';
+const ICON_IOS_LIST = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4.2" cy="6" r="1" fill="currentColor"/><circle cx="4.2" cy="12" r="1" fill="currentColor"/><circle cx="4.2" cy="18" r="1" fill="currentColor"/></svg>';
+const ICON_IOS_UPLOAD = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
+const ICON_IOS_PLUS = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+const ICON_SYS_WANT = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm3.8 10.7-3.4 3.4a1 1 0 0 1-1.4-1.4l1.7-1.7H8a1 1 0 0 1 0-2h4.7L11 9.3a1 1 0 0 1 1.4-1.4l3.4 3.4a1 1 0 0 1 0 1.4Z"/></svg>';
+const ICON_SYS_DONE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm4.7 8.2-5.4 5.4a1 1 0 0 1-1.4 0l-2.6-2.6a1 1 0 0 1 1.4-1.4l1.9 1.9 4.7-4.7a1 1 0 0 1 1.4 1.4Z"/></svg>';
+const ICON_SYS_BOOK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.25 6.2A4.8 4.8 0 0 0 6.8 4.5H3.5A1.5 1.5 0 0 0 2 6v12a1 1 0 0 0 1 1h4.2a4.3 4.3 0 0 1 4.05 2V6.2Zm1.5 0V21a4.3 4.3 0 0 1 4.05-2H21a1 1 0 0 0 1-1V6a1.5 1.5 0 0 0-1.5-1.5h-3.3a4.8 4.8 0 0 0-4.45 1.7Z"/></svg>';
+const ICON_SYS_PDF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5L13.5 2H6Zm7 1.8L18.2 9H14a1 1 0 0 1-1-1V3.8ZM8 12.5h8a.9.9 0 0 1 0 1.8H8a.9.9 0 0 1 0-1.8Zm0 3.8h5.5a.9.9 0 0 1 0 1.8H8a.9.9 0 0 1 0-1.8Z"/></svg>';
+const ICON_COL_LINES = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="18" y2="6"/><line x1="4" y1="10" x2="15" y2="10"/><line x1="4" y1="14" x2="20" y2="14"/><line x1="4" y1="18" x2="13" y2="18"/></svg>';
 
 const CATEGORY_RECOMMENDATIONS = [
   {
@@ -134,13 +143,23 @@ let libCollectionId = "";
 let libFilterTitle = "书库";
 let libSort = "recent";
 let libViewMode = "grid";
-let activeCtxBookId = "";
+let libNavOrigin = "root"; // root | collections
+let colEditMode = false;
+let selectMode = false;
+const selectedBookIds = new Set();
+let activeCtxKey = "";
 let activeCtxAnchorBtn = null;
 let libFilterTimer = null;
-let renameBookId = "";
+let renameMode = "book"; // book | collection
+let renameTargetId = "";
 let pickColBookId = "";
+let pickColBatchIds = [];
+let dragBookId = "";
+let dragColId = "";
 let homeLoadSeq = 0;
 let libLoadSeq = 0;
+let colOrderSeq = 0;
+let bookOrderSeq = 0;
 let activeRecCatId = CATEGORY_RECOMMENDATIONS[0].id;
 
 // Search & Sources state
@@ -271,7 +290,7 @@ function initMobileDoubleTapFullscreen() {
     if (!target || !target.closest) return false;
     return !!target.closest(
       "button, a, input, textarea, select, label, [contenteditable='true'], [role='button'], [data-open-book], " +
-      ".bk-tabbar, .bk-topnav, .bk-popover, .bk-ctx-backdrop, .bk-ctx-menu, .user-popover, " +
+      ".bk-tabbar, .bk-topnav, .bk-popover, .bk-ctx-backdrop, .bk-ctx-menu, .bk-select-bar, .bk-sel-top, .bk-col-flat-list, .user-popover, " +
       ".reader-sheet-backdrop, .reader-toc-backdrop, .reader-search-backdrop, " +
       ".reader-stack-menu, .reader-sel-bar, .modal-backdrop, .auth-overlay"
     );
@@ -468,8 +487,9 @@ function renderCoverHtml(book, opts) {
   const extUpper = String(book.ext || "file").toUpperCase();
   const coverSrc = safeAssetUrl(book.coverUrl || book.cover || "");
   const pal = hashPaletteIndex(book.id || book.title);
+  const sheetCls = extUpper === "PDF" ? " is-pdf-sheet" : "";
   const genCover =
-    '<div class="gen-cover pal-' + pal + (isMini ? " is-mini" : "") + (coverSrc ? " hide" : "") + '">' +
+    '<div class="gen-cover pal-' + pal + sheetCls + (isMini ? " is-mini" : "") + (coverSrc ? " hide" : "") + '">' +
       '<span class="gen-cover-ext">' + esc(extUpper) + "</span>" +
       '<div class="gen-cover-title">' + esc(book.title || "未命名") + "</div>" +
       '<div class="gen-cover-foot"><div class="gen-cover-author">' + esc(book.author || "云书房") + "</div></div>" +
@@ -509,7 +529,7 @@ function findBookById(bookId) {
 }
 
 function closeBookContextMenu() {
-  activeCtxBookId = "";
+  activeCtxKey = "";
   if (activeCtxAnchorBtn) {
     activeCtxAnchorBtn.classList.remove("is-active");
     activeCtxAnchorBtn.setAttribute("aria-expanded", "false");
@@ -526,9 +546,35 @@ function closeBookContextMenu() {
 
 function closeAllPopovers() {
   closeBookContextMenu();
-  const libPop = $("#bkLibMorePop");
-  if (libPop) libPop.classList.add("hide");
-  if ($("#bkLibMoreBtn")) $("#bkLibMoreBtn").setAttribute("aria-expanded", "false");
+}
+
+function positionFloatingMenu(menu, anchorBtn) {
+  const vw = window.innerWidth || 390;
+  const vh = window.innerHeight || 844;
+  const btnRect = anchorBtn.getBoundingClientRect();
+  const safeBottom = vh - (vw <= 820 ? 84 : 14);
+  const maxMenuH = Math.max(160, safeBottom - 12);
+  menu.style.maxHeight = maxMenuH + "px";
+  const menuW = Math.min(menu.offsetWidth || 238, vw - 24);
+  const menuH = Math.min(menu.offsetHeight || 280, maxMenuH);
+
+  let rawLeft = btnRect.left < vw * 0.55
+    ? Math.max(18, btnRect.left - menuW * 0.42)
+    : (btnRect.right - menuW);
+  const left = Math.max(12, Math.min(vw - menuW - 12, rawLeft));
+
+  let top = btnRect.bottom + 8;
+  let originY = "top";
+  if (top + menuH > safeBottom && btnRect.top - menuH - 8 >= 12) {
+    top = btnRect.top - menuH - 8;
+    originY = "bottom";
+  } else {
+    top = Math.max(12, Math.min(Math.max(12, safeBottom - menuH), top));
+  }
+  const originX = Math.max(16, Math.min(menuW - 16, btnRect.left + btnRect.width / 2 - left)).toFixed(0) + "px";
+  menu.style.left = left.toFixed(0) + "px";
+  menu.style.top = top.toFixed(0) + "px";
+  menu.style.transformOrigin = originX + " " + originY;
 }
 
 function shareOrDownloadBook(book) {
@@ -559,7 +605,8 @@ function shareOrDownloadBook(book) {
 
 function openBookContextMenu(bookId, anchorBtn, opts) {
   const options = opts || {};
-  if (activeCtxBookId === bookId && activeCtxAnchorBtn === anchorBtn) {
+  const ctxKey = "book:" + bookId;
+  if (activeCtxKey === ctxKey && activeCtxAnchorBtn === anchorBtn) {
     closeBookContextMenu();
     return;
   }
@@ -569,7 +616,7 @@ function openBookContextMenu(bookId, anchorBtn, opts) {
   if (!book || !bd || !menu || !anchorBtn) return;
 
   closeAllPopovers();
-  activeCtxBookId = bookId;
+  activeCtxKey = ctxKey;
   activeCtxAnchorBtn = anchorBtn;
   anchorBtn.classList.add("is-active");
   anchorBtn.setAttribute("aria-expanded", "true");
@@ -589,35 +636,9 @@ function openBookContextMenu(bookId, anchorBtn, opts) {
     removeContinueHtml +
     '<button type="button" class="bk-ctx-item danger" id="bkCtxDelete" role="menuitem"><span>移除...</span>' + ICON_IOS_TRASH + "</button>";
 
-  // Position fixed portal strictly within viewport & above mobile dock
   bd.classList.remove("hide");
   bd.setAttribute("aria-hidden", "false");
-  const vw = window.innerWidth || 390;
-  const vh = window.innerHeight || 844;
-  const btnRect = anchorBtn.getBoundingClientRect();
-  const safeBottom = vh - (vw <= 820 ? 84 : 14);
-  const maxMenuH = Math.max(160, safeBottom - 12);
-  menu.style.maxHeight = maxMenuH + "px";
-  const menuW = Math.min(menu.offsetWidth || 238, vw - 24);
-  const menuH = Math.min(menu.offsetHeight || 280, maxMenuH);
-
-  let rawLeft = btnRect.left < vw * 0.55
-    ? Math.max(18, btnRect.left - menuW * 0.42)
-    : (btnRect.right - menuW);
-  const left = Math.max(12, Math.min(vw - menuW - 12, rawLeft));
-
-  let top = btnRect.bottom + 8;
-  let originY = "top";
-  if (top + menuH > safeBottom && btnRect.top - menuH - 8 >= 12) {
-    top = btnRect.top - menuH - 8;
-    originY = "bottom";
-  } else {
-    top = Math.max(12, Math.min(Math.max(12, safeBottom - menuH), top));
-  }
-  const originX = Math.max(16, Math.min(menuW - 16, btnRect.left + btnRect.width / 2 - left)).toFixed(0) + "px";
-  menu.style.left = left.toFixed(0) + "px";
-  menu.style.top = top.toFixed(0) + "px";
-  menu.style.transformOrigin = originX + " " + originY;
+  positionFloatingMenu(menu, anchorBtn);
 
   const btnShare = $("#bkCtxShare");
   if (btnShare) {
@@ -713,13 +734,142 @@ function openBookContextMenu(bookId, anchorBtn, opts) {
   }
 }
 
+function openLibraryMoreMenu(anchorBtn) {
+  if (!anchorBtn) return;
+  if (activeCtxKey === "lib-more" && activeCtxAnchorBtn === anchorBtn) {
+    closeBookContextMenu();
+    return;
+  }
+  const bd = $("#bkCtxBackdrop");
+  const menu = $("#bkCtxMenu");
+  if (!bd || !menu) return;
+  closeAllPopovers();
+  activeCtxKey = "lib-more";
+  activeCtxAnchorBtn = anchorBtn;
+  anchorBtn.classList.add("is-active");
+  anchorBtn.setAttribute("aria-expanded", "true");
+
+  const books = (libPayload && Array.isArray(libPayload.books)) ? libPayload.books : [];
+  const hasBooks = books.length > 0;
+  const isFinishedView = libStatus === "finished";
+  const sortOptions = [
+    { key: "recent", label: "最近阅读" },
+    { key: "title", label: "书名" },
+    { key: "author", label: "作者" },
+    { key: "manual", label: "手动" },
+  ];
+
+  const viewSortHtml = isFinishedView ? "" : (
+    '<div class="bk-ctx-sep"></div>' +
+    '<button type="button" class="bk-ctx-item has-check' + (libViewMode === "grid" ? " is-checked" : "") + '" data-ctx-view="grid" role="menuitemradio">' +
+      '<span class="bk-ctx-chk">✓</span><span class="bk-ctx-lbl">网格</span>' + ICON_IOS_GRID +
+    "</button>" +
+    '<button type="button" class="bk-ctx-item has-check' + (libViewMode === "list" ? " is-checked" : "") + '" data-ctx-view="list" role="menuitemradio">' +
+      '<span class="bk-ctx-chk">✓</span><span class="bk-ctx-lbl">列表</span>' + ICON_IOS_LIST +
+    "</button>" +
+    '<div class="bk-ctx-sep"></div>' +
+    '<div class="bk-ctx-section-lbl">排序方式...</div>' +
+    sortOptions.map((s) => (
+      '<button type="button" class="bk-ctx-item has-check' + (libSort === s.key ? " is-checked" : "") + '" data-ctx-sort="' + s.key + '" role="menuitemradio">' +
+        '<span class="bk-ctx-chk">✓</span><span class="bk-ctx-lbl">' + s.label + "</span>" +
+      "</button>"
+    )).join("")
+  );
+
+  const curCol = libCollectionId ? currentCollections.find((c) => c.id === libCollectionId) : null;
+  const customColHtml = curCol
+    ? '<button type="button" class="bk-ctx-item" id="bkLibCtxRenameCol" role="menuitem"><span>重命名藏书...</span>' + ICON_IOS_RENAME + "</button>" +
+      '<button type="button" class="bk-ctx-item danger" id="bkLibCtxDelCol" role="menuitem"><span>删除藏书...</span>' + ICON_IOS_TRASH + "</button>"
+    : '<button type="button" class="bk-ctx-item" id="bkLibCtxUpload" role="menuitem"><span>上传本地图书...</span>' + ICON_IOS_UPLOAD + "</button>" +
+      '<button type="button" class="bk-ctx-item" id="bkLibCtxNewCol" role="menuitem"><span>新建藏书...</span>' + ICON_IOS_PLUS + "</button>";
+
+  menu.innerHTML =
+    '<button type="button" class="bk-ctx-item" id="bkLibCtxSelect" role="menuitem"' + (hasBooks ? "" : " disabled") + "><span>选择</span>" + ICON_IOS_CIRCLE_CHECK + "</button>" +
+    viewSortHtml +
+    '<div class="bk-ctx-sep"></div>' +
+    customColHtml;
+
+  bd.classList.remove("hide");
+  bd.setAttribute("aria-hidden", "false");
+  positionFloatingMenu(menu, anchorBtn);
+
+  const btnSelect = $("#bkLibCtxSelect");
+  if (btnSelect && hasBooks) {
+    btnSelect.onclick = () => {
+      closeBookContextMenu();
+      enterSelectMode();
+    };
+  }
+  menu.querySelectorAll("button[data-ctx-view]").forEach((btn) => {
+    btn.onclick = () => {
+      const next = btn.getAttribute("data-ctx-view") || "grid";
+      libViewMode = next === "list" ? "list" : "grid";
+      try { localStorage.setItem(VIEW_MODE_KEY, libViewMode); } catch (_) { }
+      closeBookContextMenu();
+      renderLibraryGrid();
+    };
+  });
+  menu.querySelectorAll("button[data-ctx-sort]").forEach((btn) => {
+    btn.onclick = () => {
+      libSort = btn.getAttribute("data-ctx-sort") || "recent";
+      closeBookContextMenu();
+      loadFilteredLibrary({ silent: false });
+    };
+  });
+  if ($("#bkLibCtxUpload")) {
+    $("#bkLibCtxUpload").onclick = () => {
+      closeBookContextMenu();
+      const inp = $("#bkFileInput");
+      if (inp) { inp.value = ""; inp.click(); }
+    };
+  }
+  if ($("#bkLibCtxNewCol")) {
+    $("#bkLibCtxNewCol").onclick = () => {
+      closeBookContextMenu();
+      openNewColModal();
+    };
+  }
+  if ($("#bkLibCtxRenameCol") && curCol) {
+    $("#bkLibCtxRenameCol").onclick = () => {
+      closeBookContextMenu();
+      openRenameModal(curCol.id, curCol.name, "collection");
+    };
+  }
+  if ($("#bkLibCtxDelCol") && curCol) {
+    $("#bkLibCtxDelCol").onclick = (e) => {
+      e.stopPropagation();
+      confirmInline($("#bkLibCtxDelCol"), "确认删除?", () => {
+        apiDelete("/api/library/collections/" + encodeURIComponent(curCol.id)).then((r) => {
+          closeBookContextMenu();
+          if (r && r.ok) {
+            currentCollections = currentCollections.filter((c) => c.id !== curCol.id);
+            libNavOrigin = "root";
+            libCollectionId = "";
+            libFilterTitle = "书库";
+            showToast("藏书已删除（图书仍在书库中）", "warn");
+            showCollectionsPane(true);
+            refreshAllLibraryData({ silent: true });
+          } else {
+            showToast((r && r.detail) || "删除失败", "bad");
+          }
+        });
+      });
+    };
+  }
+}
+
 function bindBookActions(container) {
   if (!container) return;
 
   container.querySelectorAll("[data-open-book]").forEach((el) => {
     const activate = () => {
+      const bid = el.getAttribute("data-open-book") || "";
+      if (selectMode && container.id === "bkLibGrid") {
+        toggleBookSelection(bid);
+        return;
+      }
       closeAllPopovers();
-      openReader(el.getAttribute("data-open-book"));
+      openReader(bid);
     };
     el.onclick = activate;
     const tag = (el.tagName || "").toLowerCase();
@@ -751,6 +901,9 @@ function setTab(tabName, opts) {
   const next = ["home", "library", "search"].includes(tabName) ? tabName : "home";
   activeTab = next;
   closeAllPopovers();
+  if (next !== "library" && selectMode) {
+    exitSelectMode({ skipRender: true });
+  }
 
   if ($("#booksHomeView")) $("#booksHomeView").classList.toggle("hide", next !== "home");
   if ($("#booksLibraryView")) $("#booksLibraryView").classList.toggle("hide", next !== "library");
@@ -881,6 +1034,8 @@ function renderMiniShelfCard(b) {
 /* ==================== Library & Collections Rendering ==================== */
 function showCollectionsPane(open) {
   inCollectionsView = !!open;
+  if (selectMode) exitSelectMode({ skipRender: true });
+  if (!inCollectionsView) colEditMode = false;
   if ($("#bkLibMainPane")) $("#bkLibMainPane").classList.toggle("hide", inCollectionsView);
   if ($("#bkCollectionsPane")) $("#bkCollectionsPane").classList.toggle("hide", !inCollectionsView);
   if (inCollectionsView) {
@@ -888,124 +1043,349 @@ function showCollectionsPane(open) {
   }
 }
 
+function updateSelectChrome() {
+  const books = (libPayload && Array.isArray(libPayload.books)) ? libPayload.books : [];
+  const validIds = new Set(books.map((b) => b.id));
+  Array.from(selectedBookIds).forEach((id) => {
+    if (!validIds.has(id)) selectedBookIds.delete(id);
+  });
+  const count = selectedBookIds.size;
+  if ($("#bkSelBarTop")) $("#bkSelBarTop").classList.toggle("hide", !selectMode);
+  if ($("#bkLibMoreBtn")) $("#bkLibMoreBtn").classList.toggle("hide", selectMode);
+  if ($("#bkSelCountText")) $("#bkSelCountText").textContent = "已选 " + count + " 本";
+  if ($("#bkSelToggleAllBtn")) {
+    $("#bkSelToggleAllBtn").textContent = (books.length > 0 && count === books.length) ? "取消全选" : "全选";
+  }
+  const bar = $("#bkSelectBar");
+  if (bar) bar.classList.toggle("hide", !selectMode);
+  if ($("#bkSelAddColBtn")) $("#bkSelAddColBtn").disabled = count === 0;
+  if ($("#bkSelFinishBtn")) $("#bkSelFinishBtn").disabled = count === 0;
+  if ($("#bkSelDeleteBtn")) $("#bkSelDeleteBtn").disabled = count === 0;
+}
+
+function enterSelectMode() {
+  selectMode = true;
+  selectedBookIds.clear();
+  updateSelectChrome();
+  renderLibraryGrid();
+}
+
+function exitSelectMode(opts) {
+  const options = opts || {};
+  selectMode = false;
+  selectedBookIds.clear();
+  updateSelectChrome();
+  if (!options.skipRender && activeTab === "library" && !inCollectionsView) {
+    renderLibraryGrid();
+  }
+}
+
+function toggleBookSelection(bookId) {
+  if (!bookId) return;
+  if (selectedBookIds.has(bookId)) selectedBookIds.delete(bookId);
+  else selectedBookIds.add(bookId);
+  updateSelectChrome();
+  renderLibraryGrid();
+}
+
+function persistCollectionOrder(nextIds) {
+  const prev = currentCollections.slice();
+  const seq = ++colOrderSeq;
+  const mapById = new Map(currentCollections.map((c) => [c.id, c]));
+  currentCollections = nextIds.map((id) => mapById.get(id)).filter(Boolean);
+  renderCollectionsPane();
+  api("/api/library/collections/reorder", { collectionIds: nextIds }, "PATCH").then((r) => {
+    if (seq !== colOrderSeq) return;
+    if (r && r.ok && Array.isArray(r.collections)) {
+      currentCollections = r.collections;
+      renderCollectionsPane();
+      notifyLibraryChanged("collection-order");
+    } else {
+      currentCollections = prev;
+      renderCollectionsPane();
+      showToast((r && r.detail) || "保存藏书顺序失败", "bad");
+    }
+  }).catch(() => {
+    if (seq !== colOrderSeq) return;
+    currentCollections = prev;
+    renderCollectionsPane();
+    showToast("网络异常，未能保存藏书顺序", "bad");
+  });
+}
+
+function persistBookManualOrder(nextIds) {
+  if (!libPayload || !Array.isArray(libPayload.books)) return;
+  const prev = libPayload.books.slice();
+  const seq = ++bookOrderSeq;
+  const byId = new Map(libPayload.books.map((b) => [b.id, b]));
+  libPayload.books = nextIds.map((id) => byId.get(id)).filter(Boolean);
+  renderLibraryGrid();
+  const endpoint = libCollectionId
+    ? ("/api/library/collections/" + encodeURIComponent(libCollectionId) + "/order")
+    : "/api/library/books/order";
+  api(endpoint, { bookIds: nextIds }, "PATCH").then((r) => {
+    if (seq !== bookOrderSeq) return;
+    if (!r || !r.ok) {
+      libPayload.books = prev;
+      renderLibraryGrid();
+      showToast((r && r.detail) || "保存排序失败", "bad");
+    } else {
+      notifyLibraryChanged("book-order");
+    }
+  }).catch(() => {
+    if (seq !== bookOrderSeq) return;
+    libPayload.books = prev;
+    renderLibraryGrid();
+    showToast("网络异常，未能保存排序", "bad");
+  });
+}
+
 function renderCollectionsPane() {
   const counts = (allBooksPayload && allBooksPayload.counts) || (libPayload && libPayload.counts) || {};
-  const sysList = $("#bkSystemGroupsList");
-  const customList = $("#bkCustomColsList");
+  const listEl = $("#bkCollectionsFlatList");
+  const editBtn = $("#bkColEditBtn");
+  if (editBtn) editBtn.textContent = colEditMode ? "完成" : "编辑";
+  if (!listEl) return;
 
-  const groups = [
-    { key: "all", label: "全部图书", count: Number(counts.all || 0), ico: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>' },
-    { key: "want", label: "欲读清单", count: Number(counts.want || 0), ico: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>' },
-    { key: "finished", label: "已读完", count: Number(counts.finished || 0), ico: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>' },
-    { key: "ebooks", label: "图书", count: Number(counts.ebooks || 0), ico: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>' },
-    { key: "pdf", label: "PDF", count: Number(counts.pdf || 0), ico: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>' },
+  const sysGroups = [
+    { key: "want", label: "欲读清单", count: Number(counts.want || 0), ico: ICON_SYS_WANT },
+    { key: "finished", label: "已读完", count: Number(counts.finished || 0), ico: ICON_SYS_DONE },
+    { key: "ebooks", label: "图书", count: Number(counts.ebooks || 0), ico: ICON_SYS_BOOK },
+    { key: "pdf", label: "PDF", count: Number(counts.pdf || 0), ico: ICON_SYS_PDF },
   ];
 
-  if (sysList) {
-    sysList.innerHTML = groups.map((g) => (
-      '<button type="button" class="bk-ios-row-item" data-sys-group="' + g.key + '">' +
-        '<span class="bk-ios-row-l"><span class="bk-ios-row-ico">' + g.ico + "</span><span>" + esc(g.label) + "</span></span>" +
-        '<span class="bk-ios-row-r"><span class="num">' + g.count + '</span><span class="bk-chev">›</span></span>' +
+  const sysHtml = sysGroups.map((g) => {
+    const cntHtml = g.count > 0 ? '<span class="num">' + g.count + "</span>" : "";
+    return '<div class="bk-col-flat-row' + (colEditMode ? " is-locked" : "") + '">' +
+      '<button type="button" class="bk-col-row-btn" data-sys-group="' + g.key + '"' + (colEditMode ? " disabled" : "") + ">" +
+        '<span class="bk-col-row-main"><span class="bk-col-row-ico">' + g.ico + '</span><span class="bk-col-row-title">' + esc(g.label) + "</span></span>" +
+        '<span class="bk-col-row-tail">' + cntHtml + '<span class="bk-chev" aria-hidden="true">›</span></span>' +
+      "</button>" +
+    "</div>";
+  }).join("");
+
+  const customHtml = currentCollections.map((c, idx) => {
+    const cnt = Number(c.bookCount || 0);
+    const cntHtml = cnt > 0 ? '<span class="num">' + cnt + "</span>" : "";
+    if (colEditMode) {
+      return '<div class="bk-col-flat-row" data-col-row="' + esc(c.id) + '" draggable="true">' +
+        '<button type="button" class="bk-col-minus-btn" data-del-col="' + esc(c.id) + '" aria-label="删除 ' + esc(c.name) + '">−</button>' +
+        '<div class="bk-col-row-btn" style="cursor:default">' +
+          '<span class="bk-col-row-main"><span class="bk-col-row-ico is-custom">' + ICON_COL_LINES + '</span><span class="bk-col-row-title">' + esc(c.name) + "</span></span>" +
+        "</div>" +
+        '<div class="bk-col-edit-acts">' +
+          '<button type="button" class="bk-col-edit-pill" data-rename-col="' + esc(c.id) + '" data-col-name="' + esc(c.name) + '">改名</button>' +
+          '<button type="button" class="bk-manual-btn" data-col-move="-1" data-col-idx="' + idx + '"' + (idx === 0 ? " disabled" : "") + ' aria-label="上移">↑</button>' +
+          '<button type="button" class="bk-manual-btn" data-col-move="1" data-col-idx="' + idx + '"' + (idx === currentCollections.length - 1 ? " disabled" : "") + ' aria-label="下移">↓</button>' +
+          '<span class="bk-col-drag-ico" aria-hidden="true">≡</span>' +
+        "</div>" +
+      "</div>";
+    }
+    return '<div class="bk-col-flat-row">' +
+      '<button type="button" class="bk-col-row-btn" data-pick-col="' + esc(c.id) + '" data-col-name="' + esc(c.name) + '">' +
+        '<span class="bk-col-row-main"><span class="bk-col-row-ico is-custom">' + ICON_COL_LINES + '</span><span class="bk-col-row-title">' + esc(c.name) + "</span></span>" +
+        '<span class="bk-col-row-tail">' + cntHtml + '<span class="bk-chev" aria-hidden="true">›</span></span>' +
+      "</button>" +
+    "</div>";
+  }).join("");
+
+  const addRowHtml = (colEditMode || !currentCollections.length)
+    ? '<button type="button" class="bk-col-add-row" id="bkColFlatAddBtn">' +
+        '<span class="bk-col-row-ico" style="color:var(--bk-blue)">' + ICON_IOS_PLUS + "</span>" +
+        "<span>新建藏书…</span>" +
       "</button>"
-    )).join("");
-    sysList.querySelectorAll("button[data-sys-group]").forEach((btn) => {
-      btn.onclick = () => {
-        const key = btn.getAttribute("data-sys-group") || "all";
-        libCollectionId = "";
-        libStatus = "";
-        libExt = "";
-        if (key === "want") {
-          libStatus = "want";
-          libFilterTitle = "欲读清单";
-        } else if (key === "finished") {
-          libStatus = "finished";
-          libFilterTitle = "已读完";
-        } else if (key === "ebooks") {
-          libExt = "ebooks";
-          libFilterTitle = "图书";
-        } else if (key === "pdf") {
-          libExt = "pdf";
-          libFilterTitle = "PDF";
-        } else {
-          libFilterTitle = "书库";
-        }
-        showCollectionsPane(false);
-        loadFilteredLibrary({ silent: false });
+    : "";
+
+  listEl.innerHTML = sysHtml + customHtml + addRowHtml;
+
+  listEl.querySelectorAll("button[data-sys-group]").forEach((btn) => {
+    btn.onclick = () => {
+      const key = btn.getAttribute("data-sys-group") || "all";
+      libNavOrigin = "collections";
+      libCollectionId = "";
+      libStatus = "";
+      libExt = "";
+      if (key === "want") {
+        libStatus = "want";
+        libFilterTitle = "欲读清单";
+      } else if (key === "finished") {
+        libStatus = "finished";
+        libFilterTitle = "已读完";
+      } else if (key === "ebooks") {
+        libExt = "ebooks";
+        libFilterTitle = "图书";
+      } else if (key === "pdf") {
+        libExt = "pdf";
+        libFilterTitle = "PDF";
+      } else {
+        libFilterTitle = "书库";
+      }
+      showCollectionsPane(false);
+      loadFilteredLibrary({ silent: false });
+    };
+  });
+
+  listEl.querySelectorAll("button[data-pick-col]").forEach((btn) => {
+    btn.onclick = () => {
+      libNavOrigin = "collections";
+      libCollectionId = btn.getAttribute("data-pick-col") || "";
+      libStatus = "";
+      libExt = "";
+      libFilterTitle = btn.getAttribute("data-col-name") || "藏书";
+      showCollectionsPane(false);
+      loadFilteredLibrary({ silent: false });
+    };
+  });
+
+  listEl.querySelectorAll("button[data-del-col]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const cid = btn.getAttribute("data-del-col");
+      confirmInline(btn, "删除", () => {
+        btn.disabled = true;
+        apiDelete("/api/library/collections/" + encodeURIComponent(cid)).then((r) => {
+          if (r && r.ok) {
+            currentCollections = currentCollections.filter((c) => c.id !== cid);
+            if (libCollectionId === cid) {
+              libCollectionId = "";
+              libFilterTitle = "书库";
+            }
+            showToast("藏书已删除（图书仍在书库中）", "warn");
+            renderCollectionsPane();
+            refreshAllLibraryData({ silent: true });
+          } else {
+            btn.disabled = false;
+            showToast((r && r.detail) || "删除藏书失败", "bad");
+          }
+        });
+      });
+    };
+  });
+
+  listEl.querySelectorAll("button[data-rename-col]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      openRenameModal(btn.getAttribute("data-rename-col") || "", btn.getAttribute("data-col-name") || "", "collection");
+    };
+  });
+
+  listEl.querySelectorAll("button[data-col-move]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.getAttribute("data-col-idx"));
+      const delta = Number(btn.getAttribute("data-col-move"));
+      const target = idx + delta;
+      if (target < 0 || target >= currentCollections.length) return;
+      const ids = currentCollections.map((c) => c.id);
+      const tmp = ids[idx];
+      ids[idx] = ids[target];
+      ids[target] = tmp;
+      persistCollectionOrder(ids);
+    };
+  });
+
+  if (colEditMode) {
+    listEl.querySelectorAll(".bk-col-flat-row[data-col-row]").forEach((row) => {
+      const cid = row.getAttribute("data-col-row") || "";
+      row.ondragstart = () => {
+        dragColId = cid;
+        row.classList.add("is-dragging");
+      };
+      row.ondragend = () => {
+        dragColId = "";
+        row.classList.remove("is-dragging");
+      };
+      row.ondragover = (e) => e.preventDefault();
+      row.ondrop = (e) => {
+        e.preventDefault();
+        if (!dragColId || dragColId === cid) return;
+        const ids = currentCollections.map((c) => c.id);
+        const fromIdx = ids.indexOf(dragColId);
+        const toIdx = ids.indexOf(cid);
+        if (fromIdx < 0 || toIdx < 0) return;
+        ids.splice(fromIdx, 1);
+        ids.splice(toIdx, 0, dragColId);
+        dragColId = "";
+        persistCollectionOrder(ids);
       };
     });
   }
 
-  if (customList) {
-    if (!currentCollections.length) {
-      customList.innerHTML =
-        '<button type="button" class="bk-ios-row-item" id="bkEmptyCreateColBtn">' +
-          '<span class="bk-ios-row-l"><span class="bk-ios-row-ico">+</span><span>新建第一个自定义书单…</span></span>' +
-          '<span class="bk-ios-row-r"><span class="bk-chev">›</span></span>' +
-        "</button>";
-      const emptyBtn = $("#bkEmptyCreateColBtn");
-      if (emptyBtn) emptyBtn.onclick = () => openNewColModal();
-    } else {
-      customList.innerHTML = currentCollections.map((c) => (
-        '<div class="bk-col-item-wrap">' +
-          '<button type="button" class="bk-ios-row-item" data-pick-col="' + esc(c.id) + '" data-col-name="' + esc(c.name) + '">' +
-            '<span class="bk-ios-row-l">' +
-              '<span class="bk-ios-row-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span>' +
-              "<span>" + esc(c.name) + "</span>" +
-            "</span>" +
-            '<span class="bk-ios-row-r"><span class="num">' + Number(c.bookCount || 0) + '</span><span class="bk-chev">›</span></span>' +
-          "</button>" +
-          '<button type="button" class="bk-col-del-btn" data-del-col="' + esc(c.id) + '">删除</button>' +
-        "</div>"
-      )).join("");
-
-      customList.querySelectorAll("button[data-pick-col]").forEach((btn) => {
-        btn.onclick = () => {
-          libCollectionId = btn.getAttribute("data-pick-col") || "";
-          libStatus = "";
-          libExt = "";
-          libFilterTitle = btn.getAttribute("data-col-name") || "藏书";
-          showCollectionsPane(false);
-          loadFilteredLibrary({ silent: false });
-        };
-      });
-      customList.querySelectorAll("button[data-del-col]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          const cid = btn.getAttribute("data-del-col");
-          confirmInline(btn, "确认删?", () => {
-            apiDelete("/api/library/collections/" + encodeURIComponent(cid)).then((r) => {
-              if (r && r.ok) {
-                if (libCollectionId === cid) {
-                  libCollectionId = "";
-                  libFilterTitle = "书库";
-                }
-                showToast("书单已删除（图书仍在书库中）", "warn");
-                refreshAllLibraryData({ silent: true });
-              }
-            });
-          });
-        };
-      });
-    }
-  }
+  const addFlatBtn = $("#bkColFlatAddBtn");
+  if (addFlatBtn) addFlatBtn.onclick = () => openNewColModal();
 }
 
 function updateLibraryHeaderChrome() {
   const isFiltered = !!(libStatus || libExt || libCollectionId);
   if ($("#bkLibTitle")) $("#bkLibTitle").textContent = isFiltered ? libFilterTitle : "书库";
   if ($("#bkLibBackBtn")) $("#bkLibBackBtn").classList.toggle("hide", !isFiltered);
+  if ($("#bkLibBackLabel")) $("#bkLibBackLabel").textContent = libNavOrigin === "collections" ? "藏书" : "书库";
   if ($("#bkOpenCollectionsBtn")) $("#bkOpenCollectionsBtn").classList.toggle("hide", isFiltered);
   if ($("#bkActiveFilterChip")) {
-    $("#bkActiveFilterChip").classList.toggle("hide", !isFiltered);
+    $("#bkActiveFilterChip").classList.toggle("hide", !isFiltered || libNavOrigin === "collections");
     if ($("#bkActiveFilterText")) $("#bkActiveFilterText").textContent = libFilterTitle;
   }
   const total = Number(((allBooksPayload && allBooksPayload.counts) || (libPayload && libPayload.counts) || {}).all || 0);
   if ($("#bkLibTotalCount")) $("#bkLibTotalCount").textContent = String(total);
+  updateSelectChrome();
+}
 
-  if ($("#bkViewGridBtn")) $("#bkViewGridBtn").classList.toggle("active", libViewMode === "grid");
-  if ($("#bkViewListBtn")) $("#bkViewListBtn").classList.toggle("active", libViewMode === "list");
-  document.querySelectorAll("button[data-bk-sort]").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-bk-sort") === libSort);
+function formatFinishedDateHtml(book) {
+  const ts = Number(book.finishedAt || book.lastReadAt || book.addedAt || 0);
+  if (!ts) return "最近";
+  const d = new Date(ts * 1000);
+  const nowYear = new Date().getFullYear();
+  const y = d.getFullYear();
+  const md = (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  return y === nowYear ? esc(md) : (esc(y + "年") + "<br>" + esc(md));
+}
+
+function renderFinishedTimeline(books, grid) {
+  grid.classList.remove("is-list");
+  grid.classList.add("is-timeline");
+  grid.innerHTML = books.map((b) => {
+    const sel = selectedBookIds.has(b.id);
+    const selBadge = selectMode
+      ? '<span class="bk-sel-badge' + (sel ? " is-on" : "") + '">' + (sel ? "✓" : "") + "</span>"
+      : "";
+    return '<article class="bk-timeline-row' + (sel ? " is-selected" : "") + '" data-book-row="' + esc(b.id) + '">' +
+      '<div class="bk-tl-rail">' +
+        '<span class="bk-tl-date">' + formatFinishedDateHtml(b) + "</span>" +
+        '<span class="bk-tl-node" aria-hidden="true"></span>' +
+      "</div>" +
+      '<div class="bk-tl-item">' +
+        '<div class="bk-tl-cover" data-open-book="' + esc(b.id) + '">' + selBadge + renderCoverHtml(b, { mini: false }) + "</div>" +
+        '<div class="bk-tl-body">' +
+          '<div class="bk-tl-title" data-open-book="' + esc(b.id) + '">' + esc(b.title) + "</div>" +
+          '<div class="bk-tl-author">' + esc(b.author || "未知作者") + "</div>" +
+          '<button type="button" class="bk-tl-done-pill" data-tl-toggle="' + esc(b.id) + '"' + (selectMode ? " disabled" : "") + ">已读完</button>" +
+          (selectMode ? "" : (
+            '<div class="bk-tl-actions">' +
+              '<button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button>" +
+            "</div>"
+          )) +
+        "</div>" +
+      "</div>" +
+    "</article>";
+  }).join("");
+
+  grid.querySelectorAll("button[data-tl-toggle]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const bid = btn.getAttribute("data-tl-toggle");
+      if (!bid) return;
+      btn.disabled = true;
+      api("/api/library/books/" + encodeURIComponent(bid), { status: "reading" }, "PATCH").then((r) => {
+        if (r && r.ok) {
+          showToast("已恢复为在读", "ok");
+          refreshAllLibraryData({ silent: true });
+          notifyLibraryChanged("status");
+        } else {
+          btn.disabled = false;
+          showToast((r && r.detail) || "操作失败", "bad");
+        }
+      });
+    };
   });
 }
 
@@ -1014,26 +1394,55 @@ function renderLibraryGrid() {
   const grid = $("#bkLibGrid");
   if (!grid) return;
   const books = (libPayload && Array.isArray(libPayload.books)) ? libPayload.books : [];
+  grid.classList.remove("is-timeline");
   grid.classList.toggle("is-list", libViewMode === "list");
 
   if (!books.length) {
+    if (selectMode) exitSelectMode({ skipRender: true });
     const isFiltered = !!(libStatus || libExt || libCollectionId || libQuery);
-    const msg = isFiltered
-      ? "当前分类或筛选下暂无图书。"
-      : "云书库里还没有图书。去「搜索」一键获取，或点右上角「… → 上传本地图书」。";
-    grid.innerHTML = '<div class="bk-empty-box">' + esc(msg) + "</div>";
+    let emptySub = "去「搜索」一键获取图书，或点右上角「… → 上传本地图书」。";
+    if (libStatus === "want") {
+      emptySub = "若要添加到此藏书，请点击任意图书卡片下的「…」并选择“添加到欲读清单”。";
+    } else if (libStatus === "finished") {
+      emptySub = "读完的图书会自动记录在这里；也可点击图书「…」选择“标记为已读完”。";
+    } else if (isFiltered) {
+      emptySub = "该藏书或筛选下暂无符合条件的图书。";
+    }
+    grid.innerHTML =
+      '<div class="bk-col-empty">' +
+        '<div class="bk-col-empty-title">无图书</div>' +
+        '<div class="bk-col-empty-sub">' + esc(emptySub) + "</div>" +
+      "</div>";
     return;
   }
 
+  if (libStatus === "finished" && libViewMode !== "list") {
+    renderFinishedTimeline(books, grid);
+    bindCoverFallbacks(grid);
+    bindBookActions(grid);
+    return;
+  }
+
+  const isManual = libSort === "manual" && !libQuery;
   if (libViewMode === "list") {
-    grid.innerHTML = books.map((b) => {
+    grid.innerHTML = books.map((b, idx) => {
       const pct = Math.round(Number((b.progress && b.progress.percent) || 0));
       const isNew = b.status === "unread" && pct === 0;
       const progBadge = b.status === "finished"
         ? '<span class="bk-badge-done">已读完</span>'
         : (isNew ? '<span class="bk-badge-new">新增</span>' : '<span class="bk-badge-pct num">' + pct + "%</span>");
       const wantTag = b.wantToRead ? '<span class="bk-badge-want">欲读</span>' : "";
-      return '<article class="bk-list-row">' +
+      const sel = selectedBookIds.has(b.id);
+      const manualHtml = isManual
+        ? '<div class="bk-manual-bar">' +
+            '<button type="button" class="bk-manual-btn" data-book-move="-1" data-book-idx="' + idx + '"' + (idx === 0 ? " disabled" : "") + ' aria-label="上移">↑</button>' +
+            '<button type="button" class="bk-manual-btn" data-book-move="1" data-book-idx="' + idx + '"' + (idx === books.length - 1 ? " disabled" : "") + ' aria-label="下移">↓</button>' +
+          "</div>"
+        : "";
+      const rightAction = selectMode
+        ? '<span class="bk-pick-col-check' + (sel ? " is-on" : "") + '">' + (sel ? "✓" : "") + "</span>"
+        : manualHtml + '<div class="bk-more-wrap"><button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button></div>";
+      return '<article class="bk-list-row' + (sel ? " is-selected" : "") + '" data-book-drag="' + esc(b.id) + '"' + (isManual ? ' draggable="true"' : "") + ">" +
         '<div class="bk-list-cover" data-open-book="' + esc(b.id) + '">' + renderCoverHtml(b, { mini: true }) + "</div>" +
         '<div class="bk-list-main" data-open-book="' + esc(b.id) + '">' +
           '<div class="bk-list-title">' + esc(b.title) + "</div>" +
@@ -1044,32 +1453,80 @@ function renderLibraryGrid() {
             progBadge + wantTag +
           "</div>" +
         "</div>" +
-        '<div class="bk-more-wrap">' +
-          '<button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button>" +
-        "</div>" +
+        rightAction +
       "</article>";
     }).join("");
   } else {
-    grid.innerHTML = books.map((b) => {
+    grid.innerHTML = books.map((b, idx) => {
       const pct = Math.round(Number((b.progress && b.progress.percent) || 0));
       const isNew = b.status === "unread" && pct === 0;
       const progBadge = b.status === "finished"
         ? '<span class="bk-badge-done">已读完</span>'
         : (isNew ? '<span class="bk-badge-new">新增</span>' : '<span class="bk-badge-pct num">' + pct + "%</span>");
-      const wantTag = b.wantToRead ? '<span class="bk-badge-want">欲读</span>' : "";
-      return '<article class="bk-book-card">' +
-        '<button type="button" class="bk-book-cover-btn" data-open-book="' + esc(b.id) + '" aria-label="阅读 ' + esc(b.title) + '">' +
-          renderCoverHtml(b, { mini: false }) +
+      const sel = selectedBookIds.has(b.id);
+      const selBadge = selectMode
+        ? '<span class="bk-sel-badge' + (sel ? " is-on" : "") + '">' + (sel ? "✓" : "") + "</span>"
+        : "";
+      const manualHtml = (isManual && !selectMode)
+        ? '<div class="bk-manual-bar">' +
+            '<button type="button" class="bk-manual-btn" data-book-move="-1" data-book-idx="' + idx + '"' + (idx === 0 ? " disabled" : "") + ' aria-label="前移">‹</button>' +
+            '<button type="button" class="bk-manual-btn" data-book-move="1" data-book-idx="' + idx + '"' + (idx === books.length - 1 ? " disabled" : "") + ' aria-label="后移">›</button>' +
+          "</div>"
+        : "";
+      const footRight = selectMode
+        ? ""
+        : manualHtml + '<div class="bk-more-wrap"><button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button></div>";
+      return '<article class="bk-book-card' + (sel ? " is-selected" : "") + '" data-book-drag="' + esc(b.id) + '"' + (isManual ? ' draggable="true"' : "") + ">" +
+        '<button type="button" class="bk-book-cover-btn" data-open-book="' + esc(b.id) + '" title="' + esc(b.title) + '" aria-label="阅读 ' + esc(b.title) + '">' +
+          selBadge + renderCoverHtml(b, { mini: false }) +
         "</button>" +
-        '<div class="bk-book-title" data-open-book="' + esc(b.id) + '" title="' + esc(b.title) + '">' + esc(b.title) + "</div>" +
         '<div class="bk-book-foot">' +
-          '<div class="bk-book-badges">' + progBadge + wantTag + "</div>" +
-          '<div class="bk-more-wrap">' +
-            '<button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button>" +
-          "</div>" +
+          '<div class="bk-book-badges">' + progBadge + "</div>" +
+          footRight +
         "</div>" +
       "</article>";
     }).join("");
+  }
+
+  if (isManual) {
+    grid.querySelectorAll("button[data-book-move]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.getAttribute("data-book-idx"));
+        const delta = Number(btn.getAttribute("data-book-move"));
+        const target = idx + delta;
+        if (target < 0 || target >= books.length) return;
+        const ids = books.map((b) => b.id);
+        const tmp = ids[idx];
+        ids[idx] = ids[target];
+        ids[target] = tmp;
+        persistBookManualOrder(ids);
+      };
+    });
+    grid.querySelectorAll("[data-book-drag]").forEach((card) => {
+      const bid = card.getAttribute("data-book-drag") || "";
+      card.ondragstart = () => {
+        dragBookId = bid;
+        card.classList.add("is-dragging");
+      };
+      card.ondragend = () => {
+        dragBookId = "";
+        card.classList.remove("is-dragging");
+      };
+      card.ondragover = (e) => e.preventDefault();
+      card.ondrop = (e) => {
+        e.preventDefault();
+        if (!dragBookId || dragBookId === bid) return;
+        const ids = books.map((b) => b.id);
+        const fromIdx = ids.indexOf(dragBookId);
+        const toIdx = ids.indexOf(bid);
+        if (fromIdx < 0 || toIdx < 0) return;
+        ids.splice(fromIdx, 1);
+        ids.splice(toIdx, 0, dragBookId);
+        dragBookId = "";
+        persistBookManualOrder(ids);
+      };
+    });
   }
 
   bindCoverFallbacks(grid);
@@ -1157,12 +1614,16 @@ function handleUploadFiles(fileList) {
   });
 }
 
-/* ==================== Modals: Rename & New Collection ==================== */
-function openRenameModal(bookId, currentTitle) {
-  renameBookId = bookId || "";
+/* ==================== Modals: Rename, New Collection & Batch Pick ==================== */
+function openRenameModal(targetId, currentTitle, mode) {
+  renameMode = mode === "collection" ? "collection" : "book";
+  renameTargetId = targetId || "";
   const bd = $("#bkRenameBackdrop");
   const inp = $("#bkRenameInput");
-  if (!bd || !inp || !renameBookId) return;
+  if (!bd || !inp || !renameTargetId) return;
+  if ($("#bkRenameTitle")) $("#bkRenameTitle").textContent = renameMode === "collection" ? "重命名藏书" : "重新命名图书";
+  if ($("#bkRenameLabel")) $("#bkRenameLabel").textContent = renameMode === "collection" ? "藏书名称" : "图书名称";
+  inp.maxLength = renameMode === "collection" ? 40 : 200;
   inp.value = currentTitle || "";
   bd.classList.remove("hide");
   openDialogFocus($("#bkRenameBox"), inp);
@@ -1173,7 +1634,8 @@ function closeRenameModal() {
   const bd = $("#bkRenameBackdrop");
   if (!bd || bd.classList.contains("hide")) return;
   bd.classList.add("hide");
-  renameBookId = "";
+  renameTargetId = "";
+  renameMode = "book";
   closeDialogFocus($("#bkRenameBox"));
 }
 
@@ -1193,14 +1655,22 @@ function closeNewColModal() {
   closeDialogFocus($("#bkNewColBox"));
 }
 
-function openPickCollectionModal(book) {
-  if (!book) return;
-  pickColBookId = book.id || "";
+function openPickCollectionModal(bookOrBatchIds) {
   const bd = $("#bkPickColBackdrop");
   const sub = $("#bkPickColBookName");
   const inp = $("#bkPickColNewInput");
-  if (!bd || !pickColBookId) return;
-  if (sub) sub.textContent = "《" + (book.title || "未命名图书") + "》";
+  if (Array.isArray(bookOrBatchIds)) {
+    pickColBatchIds = bookOrBatchIds.slice();
+    pickColBookId = "";
+    if (!bd || !pickColBatchIds.length) return;
+    if (sub) sub.textContent = "已选 " + pickColBatchIds.length + " 本图书";
+  } else {
+    const book = bookOrBatchIds;
+    if (!book || !bd || !book.id) return;
+    pickColBookId = book.id;
+    pickColBatchIds = [];
+    if (sub) sub.textContent = "《" + (book.title || "未命名图书") + "》";
+  }
   if (inp) inp.value = "";
   renderPickCollectionList();
   bd.classList.remove("hide");
@@ -1212,20 +1682,23 @@ function closePickCollectionModal() {
   if (!bd || bd.classList.contains("hide")) return;
   bd.classList.add("hide");
   pickColBookId = "";
+  pickColBatchIds = [];
   closeDialogFocus($("#bkPickColBox"));
 }
 
 function renderPickCollectionList() {
   const list = $("#bkPickColList");
-  const book = findBookById(pickColBookId);
-  if (!list || !book) return;
-  const colIds = Array.isArray(book.collectionIds) ? book.collectionIds : [];
+  if (!list) return;
+  const isBatch = pickColBatchIds.length > 0;
+  const book = isBatch ? null : findBookById(pickColBookId);
+  if (!isBatch && !book) return;
+  const colIds = isBatch ? [] : (Array.isArray(book.collectionIds) ? book.collectionIds : []);
   if (!currentCollections.length) {
     list.innerHTML = '<div class="bk-pick-empty">还没有自定义书单，在下方输入名称即可创建并加入。</div>';
     return;
   }
   list.innerHTML = currentCollections.map((c) => {
-    const checked = colIds.includes(c.id);
+    const checked = !isBatch && colIds.includes(c.id);
     return '<button type="button" class="bk-pick-col-row" data-modal-toggle-col="' + esc(c.id) + '" data-in-col="' + (checked ? "1" : "0") + '">' +
       "<span>" + esc(c.name) + "</span>" +
       '<span class="bk-pick-col-meta">' +
@@ -1239,7 +1712,24 @@ function renderPickCollectionList() {
     btn.onclick = () => {
       const cid = btn.getAttribute("data-modal-toggle-col");
       const inCol = btn.getAttribute("data-in-col") === "1";
-      if (!cid || !pickColBookId) return;
+      if (!cid) return;
+      if (isBatch) {
+        btn.disabled = true;
+        api("/api/library/books/batch", { bookIds: pickColBatchIds, action: "add_collection", collectionId: cid }).then((r) => {
+          btn.disabled = false;
+          if (r && r.ok) {
+            showToast("已将 " + pickColBatchIds.length + " 本图书添加到藏书", "ok");
+            closePickCollectionModal();
+            exitSelectMode({ skipRender: true });
+            refreshAllLibraryData({ silent: true });
+            notifyLibraryChanged("collection");
+          } else {
+            showToast((r && r.detail) || "批量添加失败", "bad");
+          }
+        });
+        return;
+      }
+      if (!pickColBookId) return;
       btn.disabled = true;
       const req = inCol
         ? apiDelete("/api/library/collections/" + encodeURIComponent(cid) + "/books/" + encodeURIComponent(pickColBookId))
@@ -1835,73 +2325,107 @@ async function initBooksUi() {
     });
   }
 
-  // Library top-right `...` popover
-  if ($("#bkLibMoreBtn") && $("#bkLibMorePop")) {
+  // Library top-right `...` unified frosted portal
+  if ($("#bkLibMoreBtn")) {
     $("#bkLibMoreBtn").onclick = (e) => {
       e.stopPropagation();
-      const willOpen = $("#bkLibMorePop").classList.contains("hide");
-      closeAllPopovers();
-      if (willOpen) {
-        $("#bkLibMorePop").classList.remove("hide");
-        $("#bkLibMoreBtn").setAttribute("aria-expanded", "true");
-      }
-    };
-  }
-  if ($("#bkViewGridBtn")) {
-    $("#bkViewGridBtn").onclick = () => {
-      libViewMode = "grid";
-      try { localStorage.setItem(VIEW_MODE_KEY, "grid"); } catch (_) { }
-      closeAllPopovers();
-      renderLibraryGrid();
-    };
-  }
-  if ($("#bkViewListBtn")) {
-    $("#bkViewListBtn").onclick = () => {
-      libViewMode = "list";
-      try { localStorage.setItem(VIEW_MODE_KEY, "list"); } catch (_) { }
-      closeAllPopovers();
-      renderLibraryGrid();
-    };
-  }
-  document.querySelectorAll("button[data-bk-sort]").forEach((btn) => {
-    btn.onclick = () => {
-      libSort = btn.getAttribute("data-bk-sort") || "recent";
-      closeAllPopovers();
-      loadFilteredLibrary({ silent: false });
-    };
-  });
-  if ($("#bkPopUploadBtn")) {
-    $("#bkPopUploadBtn").onclick = () => {
-      closeAllPopovers();
-      triggerUpload();
-    };
-  }
-  if ($("#bkPopNewColBtn")) {
-    $("#bkPopNewColBtn").onclick = () => {
-      closeAllPopovers();
-      openNewColModal();
+      openLibraryMoreMenu($("#bkLibMoreBtn"));
     };
   }
 
-  // Collections navigation
+  // Collections navigation & inline Edit mode
   if ($("#bkOpenCollectionsBtn")) {
-    $("#bkOpenCollectionsBtn").onclick = () => showCollectionsPane(true);
+    $("#bkOpenCollectionsBtn").onclick = () => {
+      colEditMode = false;
+      showCollectionsPane(true);
+    };
   }
   if ($("#bkColBackBtn")) {
-    $("#bkColBackBtn").onclick = () => showCollectionsPane(false);
+    $("#bkColBackBtn").onclick = () => {
+      colEditMode = false;
+      showCollectionsPane(false);
+    };
   }
-  if ($("#bkColNewBtn")) {
-    $("#bkColNewBtn").onclick = () => openNewColModal();
+  if ($("#bkColEditBtn")) {
+    $("#bkColEditBtn").onclick = () => {
+      colEditMode = !colEditMode;
+      renderCollectionsPane();
+    };
   }
   const clearLibFilter = () => {
+    const returnToCols = libNavOrigin === "collections";
+    libNavOrigin = "root";
     libStatus = "";
     libExt = "";
     libCollectionId = "";
     libFilterTitle = "书库";
-    loadFilteredLibrary({ silent: false });
+    if (selectMode) exitSelectMode({ skipRender: true });
+    if (returnToCols) {
+      showCollectionsPane(true);
+    } else {
+      loadFilteredLibrary({ silent: false });
+    }
   };
   if ($("#bkLibBackBtn")) $("#bkLibBackBtn").onclick = clearLibFilter;
   if ($("#bkActiveFilterChip")) $("#bkActiveFilterChip").onclick = clearLibFilter;
+
+  // Multi-select header & bottom action dock
+  if ($("#bkSelDoneBtn")) $("#bkSelDoneBtn").onclick = () => exitSelectMode();
+  if ($("#bkSelToggleAllBtn")) {
+    $("#bkSelToggleAllBtn").onclick = () => {
+      const books = (libPayload && Array.isArray(libPayload.books)) ? libPayload.books : [];
+      if (!books.length) return;
+      if (selectedBookIds.size === books.length) selectedBookIds.clear();
+      else books.forEach((b) => selectedBookIds.add(b.id));
+      updateSelectChrome();
+      renderLibraryGrid();
+    };
+  }
+  if ($("#bkSelAddColBtn")) {
+    $("#bkSelAddColBtn").onclick = () => {
+      if (!selectedBookIds.size) return;
+      openPickCollectionModal(Array.from(selectedBookIds));
+    };
+  }
+  if ($("#bkSelFinishBtn")) {
+    $("#bkSelFinishBtn").onclick = () => {
+      const ids = Array.from(selectedBookIds);
+      if (!ids.length) return;
+      $("#bkSelFinishBtn").disabled = true;
+      api("/api/library/books/batch", { bookIds: ids, action: "mark_finished" }).then((r) => {
+        if (r && r.ok) {
+          showToast("已将 " + ids.length + " 本图书标记为已读完", "ok");
+          exitSelectMode({ skipRender: true });
+          refreshAllLibraryData({ silent: true });
+          notifyLibraryChanged("status");
+        } else {
+          updateSelectChrome();
+          showToast((r && r.detail) || "批量操作失败", "bad");
+        }
+      });
+    };
+  }
+  if ($("#bkSelDeleteBtn")) {
+    $("#bkSelDeleteBtn").onclick = (e) => {
+      e.stopPropagation();
+      const ids = Array.from(selectedBookIds);
+      if (!ids.length) return;
+      confirmInline($("#bkSelDeleteBtn"), "确认移除 " + ids.length + " 本?", () => {
+        $("#bkSelDeleteBtn").disabled = true;
+        api("/api/library/books/batch", { bookIds: ids, action: "delete" }).then((r) => {
+          if (r && r.ok) {
+            showToast("已从云书库移除 " + ids.length + " 本图书", "warn");
+            exitSelectMode({ skipRender: true });
+            refreshAllLibraryData({ silent: true });
+            notifyLibraryChanged("delete");
+          } else {
+            updateSelectChrome();
+            showToast((r && r.detail) || "批量移除失败", "bad");
+          }
+        });
+      });
+    };
+  }
 
   if ($("#bkLibFilterInput")) {
     $("#bkLibFilterInput").oninput = (e) => {
@@ -1911,7 +2435,7 @@ async function initBooksUi() {
     };
   }
 
-  // Rename Modal
+  // Rename Modal (supports both book rename & collection rename)
   if ($("#btnCloseRename")) $("#btnCloseRename").onclick = closeRenameModal;
   if ($("#btnCancelRename")) $("#btnCancelRename").onclick = closeRenameModal;
   if ($("#bkRenameBackdrop")) {
@@ -1923,10 +2447,28 @@ async function initBooksUi() {
     $("#bkRenameForm").onsubmit = (e) => {
       e.preventDefault();
       const newTitle = ($("#bkRenameInput") && $("#bkRenameInput").value || "").trim();
-      if (!newTitle || !renameBookId) return;
+      if (!newTitle || !renameTargetId) return;
       const btn = $("#btnSaveRename");
       if (btn) btn.disabled = true;
-      api("/api/library/books/" + encodeURIComponent(renameBookId), { title: newTitle }, "PATCH").then((r) => {
+      if (renameMode === "collection") {
+        api("/api/library/collections/" + encodeURIComponent(renameTargetId), { name: newTitle }, "PATCH").then((r) => {
+          if (btn) btn.disabled = false;
+          if (r && r.ok) {
+            if (libCollectionId === renameTargetId) {
+              libFilterTitle = newTitle;
+              if ($("#bkLibTitle")) $("#bkLibTitle").textContent = newTitle;
+            }
+            closeRenameModal();
+            showToast("藏书名称已更新", "ok");
+            refreshAllLibraryData({ silent: true });
+            notifyLibraryChanged("collection-rename");
+          } else {
+            showToast((r && r.detail) || "重命名失败", "bad");
+          }
+        });
+        return;
+      }
+      api("/api/library/books/" + encodeURIComponent(renameTargetId), { title: newTitle }, "PATCH").then((r) => {
         if (btn) btn.disabled = false;
         if (r && r.ok) {
           closeRenameModal();
@@ -1980,9 +2522,10 @@ async function initBooksUi() {
     $("#bkPickColCreateForm").onsubmit = (e) => {
       e.preventDefault();
       const name = ($("#bkPickColNewInput") && $("#bkPickColNewInput").value || "").trim();
-      if (!name || !pickColBookId) return;
+      const batchSnap = pickColBatchIds.slice();
+      const singleSnap = pickColBookId;
+      if (!name || (!singleSnap && !batchSnap.length)) return;
       const btn = $("#btnPickColCreate");
-      const targetBookId = pickColBookId;
       if (btn) btn.disabled = true;
       api("/api/library/collections", { name }).then((r) => {
         if (!r || !r.ok || !r.collection || !r.collection.id) {
@@ -1991,11 +2534,26 @@ async function initBooksUi() {
           return;
         }
         const newCid = r.collection.id;
-        return api("/api/library/collections/" + encodeURIComponent(newCid) + "/books", { bookId: targetBookId }).then((r2) => {
+        if (batchSnap.length) {
+          return api("/api/library/books/batch", { bookIds: batchSnap, action: "add_collection", collectionId: newCid }).then((r2) => {
+            if (btn) btn.disabled = false;
+            if ($("#bkPickColNewInput")) $("#bkPickColNewInput").value = "";
+            if (r2 && r2.ok) {
+              showToast("已创建藏书「" + name + "」并加入 " + batchSnap.length + " 本图书", "ok");
+              closePickCollectionModal();
+              exitSelectMode({ skipRender: true });
+              refreshAllLibraryData({ silent: true });
+              notifyLibraryChanged("collection");
+            } else {
+              showToast((r2 && r2.detail) || "加入书单失败", "bad");
+            }
+          });
+        }
+        return api("/api/library/collections/" + encodeURIComponent(newCid) + "/books", { bookId: singleSnap }).then((r2) => {
           if (btn) btn.disabled = false;
           if ($("#bkPickColNewInput")) $("#bkPickColNewInput").value = "";
           if (r2 && r2.ok) {
-            const curBook = findBookById(targetBookId);
+            const curBook = findBookById(singleSnap);
             if (curBook) {
               const nextIds = new Set(Array.isArray(curBook.collectionIds) ? curBook.collectionIds : []);
               nextIds.add(newCid);
@@ -2078,15 +2636,15 @@ async function initBooksUi() {
     };
   }
   window.addEventListener("scroll", (e) => {
-    if (!activeCtxBookId) return;
+    if (!activeCtxKey) return;
     if (e.target && e.target.closest && e.target.closest("#bkCtxMenu")) return;
     closeBookContextMenu();
   }, { passive: true, capture: true });
   window.addEventListener("resize", () => {
-    if (activeCtxBookId) closeBookContextMenu();
+    if (activeCtxKey) closeBookContextMenu();
   }, { passive: true });
   document.addEventListener("click", (e) => {
-    if (e.target && e.target.closest && (e.target.closest("#bkCtxMenu") || e.target.closest(".bk-popover"))) return;
+    if (e.target && e.target.closest && e.target.closest("#bkCtxMenu")) return;
     closeAllPopovers();
   });
   document.addEventListener("keydown", (e) => {

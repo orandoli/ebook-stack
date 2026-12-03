@@ -93,6 +93,11 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
         assert "bkGoalGaugeArc" in r_books.text
         assert "bkStreakWeek" in r_books.text
         assert "bkGoalModalBackdrop" in r_books.text
+        assert "bkCollectionsFlatList" in r_books.text
+        assert "bkColEditBtn" in r_books.text
+        assert "bkSelectBar" in r_books.text
+        assert "bkSelBarTop" in r_books.text
+        assert "bkLibMorePop" not in r_books.text
         assert "探索我的书库" not in r_books.text
         assert "快捷发现" not in r_books.text
         assert "bkTrendingChips" not in r_books.text
@@ -451,3 +456,79 @@ def test_multiformat_upload_parse_read_and_download_fallback(tmp_path: Path):
 
         # 9. Unsafe executables remain blocked
         assert client.post("/api/library/upload?filename=malware.exe", content=b"MZ").status_code == 400
+
+
+def test_collections_phase_ab_rename_reorder_manual_sort_batch_and_pdf_cover(tmp_path: Path):
+    import fitz
+
+    settings = _make_settings(tmp_path, auth_mode="auto")
+    app = create_app(settings, cli=FakeSourceCli())
+
+    with TestClient(app) as client:
+        # Upload 2 TXT books + 1 real PDF (generated via PyMuPDF) to test PDF cover extraction
+        b1 = client.post("/api/library/upload?filename=alpha.txt", content="正文一\n\n内容。\n".encode("utf-8")).json()["book"]
+        b2 = client.post("/api/library/upload?filename=beta.txt", content="正文二\n\n内容。\n".encode("utf-8")).json()["book"]
+
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((72, 120), "LTCC Design Reference", fontsize=22)
+        doc.set_metadata({"title": "LTCC PDF Cover Test", "author": "Lab"})
+        pdf_bytes = doc.tobytes()
+        doc.close()
+
+        pdf_up = client.post("/api/library/upload?filename=ltcc.pdf", content=pdf_bytes)
+        assert pdf_up.status_code == 200
+        pdf_book = pdf_up.json()["book"]
+        assert pdf_book["hasCover"] is True
+        assert pdf_book["author"] == "Lab"
+        cov_resp = client.get(pdf_book["coverUrl"])
+        assert cov_resp.status_code == 200
+        assert cov_resp.content[:3] == b"\xff\xd8\xff"
+
+        # Create 2 collections, rename one, check 409 duplicate protection, reorder them
+        c1 = client.post("/api/library/collections", json={"name": "网络编程"}).json()["collection"]
+        c2 = client.post("/api/library/collections", json={"name": "考研"}).json()["collection"]
+        assert c1["sortOrder"] < c2["sortOrder"]
+
+        rn = client.patch(f"/api/library/collections/{c1['id']}", json={"name": "小说精选"})
+        assert rn.status_code == 200
+        assert rn.json()["collection"]["name"] == "小说精选"
+        assert client.patch(f"/api/library/collections/{c2['id']}", json={"name": "小说精选"}).status_code == 409
+
+        ro = client.patch("/api/library/collections/reorder", json={"collectionIds": [c2["id"], c1["id"]]})
+        assert ro.status_code == 200
+        assert [c["id"] for c in ro.json()["collections"]] == [c2["id"], c1["id"]]
+
+        # Batch add 3 books to collection c1, then reorder inside collection c1 and check sort=manual
+        ba = client.post("/api/library/books/batch", json={
+            "bookIds": [b1["id"], b2["id"], pdf_book["id"]],
+            "action": "add_collection",
+            "collectionId": c1["id"],
+        })
+        assert ba.status_code == 200
+        assert ba.json()["affected"] == 3
+
+        desired_col_order = [pdf_book["id"], b2["id"], b1["id"]]
+        co = client.patch(f"/api/library/collections/{c1['id']}/order", json={"bookIds": desired_col_order})
+        assert co.status_code == 200
+        col_lib = client.get(f"/api/library?collection={c1['id']}&sort=manual").json()
+        assert [b["id"] for b in col_lib["books"]] == desired_col_order
+
+        # Bookshelf manual order independent of collection order
+        desired_shelf_order = [b2["id"], b1["id"], pdf_book["id"]]
+        bo = client.patch("/api/library/books/order", json={"bookIds": desired_shelf_order})
+        assert bo.status_code == 200
+        shelf_lib = client.get("/api/library?sort=manual").json()
+        assert [b["id"] for b in shelf_lib["books"]] == desired_shelf_order
+
+        # Batch mark_finished -> verify finished count & finishedAt populated, then batch delete 1 book
+        bf = client.post("/api/library/books/batch", json={"bookIds": [b1["id"], b2["id"]], "action": "mark_finished"})
+        assert bf.status_code == 200
+        assert bf.json()["affected"] == 2
+        fin_lib = client.get("/api/library?status=finished").json()
+        assert len(fin_lib["books"]) == 2
+        assert all(b["finishedAt"] > 0 for b in fin_lib["books"])
+
+        bd = client.post("/api/library/books/batch", json={"bookIds": [b1["id"]], "action": "delete"})
+        assert bd.status_code == 200
+        assert client.get("/api/library").json()["counts"]["all"] == 2

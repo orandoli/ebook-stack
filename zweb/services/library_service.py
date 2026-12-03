@@ -376,18 +376,19 @@ class LibraryService:
     def list_collections(self, user_id: str) -> list[dict[str, Any]]:
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
-                "SELECT c.id, c.name, c.created_at, COUNT(cb.book_id) AS book_count "
+                "SELECT c.id, c.name, c.sort_order, c.created_at, COUNT(cb.book_id) AS book_count "
                 "FROM user_collections c "
                 "LEFT JOIN collection_books cb ON cb.collection_id = c.id "
                 "WHERE c.user_id = ? "
                 "GROUP BY c.id "
-                "ORDER BY c.created_at ASC",
+                "ORDER BY c.sort_order ASC, c.created_at ASC",
                 (user_id,),
             ).fetchall()
         return [
             {
                 "id": str(r["id"]),
                 "name": str(r["name"]),
+                "sortOrder": int(r["sort_order"] or 0),
                 "bookCount": int(r["book_count"] or 0),
                 "createdAt": float(r["created_at"]),
             }
@@ -402,13 +403,67 @@ class LibraryService:
         now = time.time()
         try:
             with self._db.transaction() as conn:
+                row = conn.execute(
+                    "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_pos FROM user_collections WHERE user_id = ?",
+                    (user_id,),
+                ).fetchone()
+                sort_order = int(row["next_pos"] if row is not None else 0)
                 conn.execute(
-                    "INSERT INTO user_collections (id, user_id, name, created_at) VALUES (?, ?, ?, ?)",
-                    (cid, user_id, clean, now),
+                    "INSERT INTO user_collections (id, user_id, name, sort_order, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (cid, user_id, clean, sort_order, now),
                 )
         except sqlite3.IntegrityError as exc:
             raise HTTPException(409, "已有同名书单") from exc
-        return {"ok": True, "collection": {"id": cid, "name": clean, "bookCount": 0, "createdAt": now}}
+        return {
+            "ok": True,
+            "collection": {"id": cid, "name": clean, "sortOrder": sort_order, "bookCount": 0, "createdAt": now},
+        }
+
+    def rename_collection(self, user_id: str, collection_id: str, name: str) -> dict[str, Any]:
+        clean = (name or "").strip()
+        if not clean or len(clean) > 40:
+            raise HTTPException(400, "书单名称需为 1–40 字")
+        try:
+            with self._db.transaction() as conn:
+                row = conn.execute(
+                    "SELECT id FROM user_collections WHERE id = ? AND user_id = ?",
+                    (collection_id, user_id),
+                ).fetchone()
+                if row is None:
+                    raise HTTPException(404, "书单不存在")
+                conn.execute(
+                    "UPDATE user_collections SET name = ? WHERE id = ? AND user_id = ?",
+                    (clean, collection_id, user_id),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "已有同名书单") from exc
+        cols = self.list_collections(user_id)
+        updated = next((c for c in cols if c["id"] == collection_id), {"id": collection_id, "name": clean})
+        return {"ok": True, "collection": updated}
+
+    def reorder_collections(self, user_id: str, collection_ids: list[str]) -> dict[str, Any]:
+        ordered_in = [str(cid or "").strip() for cid in collection_ids if str(cid or "").strip()]
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT id FROM user_collections WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC",
+                (user_id,),
+            ).fetchall()
+            existing = [str(r["id"]) for r in rows]
+            seen = set()
+            final_order = []
+            for cid in ordered_in:
+                if cid in existing and cid not in seen:
+                    final_order.append(cid)
+                    seen.add(cid)
+            for cid in existing:
+                if cid not in seen:
+                    final_order.append(cid)
+            for idx, cid in enumerate(final_order):
+                conn.execute(
+                    "UPDATE user_collections SET sort_order = ? WHERE id = ? AND user_id = ?",
+                    (idx, cid, user_id),
+                )
+        return {"ok": True, "collections": self.list_collections(user_id)}
 
     def delete_collection(self, user_id: str, collection_id: str) -> dict[str, Any]:
         with self._db.transaction() as conn:
@@ -436,10 +491,15 @@ class LibraryService:
             ).fetchone()
             if brow is None:
                 raise HTTPException(404, "书库中未找到该书")
+            prow = conn.execute(
+                "SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM collection_books WHERE collection_id = ?",
+                (collection_id,),
+            ).fetchone()
+            next_pos = int(prow["next_pos"] if prow is not None else 0)
             conn.execute(
-                "INSERT INTO collection_books (collection_id, book_id, added_at) VALUES (?, ?, ?) "
+                "INSERT INTO collection_books (collection_id, book_id, position, added_at) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT (collection_id, book_id) DO NOTHING",
-                (collection_id, book_id, time.time()),
+                (collection_id, book_id, next_pos, time.time()),
             )
         return {"ok": True, "collectionId": collection_id, "bookId": book_id}
 
@@ -457,6 +517,205 @@ class LibraryService:
             )
         return {"ok": True, "collectionId": collection_id, "bookId": book_id}
 
+    def reorder_collection_books(self, user_id: str, collection_id: str, book_ids: list[str]) -> dict[str, Any]:
+        ordered_in = [str(bid or "").strip() for bid in book_ids if str(bid or "").strip()]
+        with self._db.transaction() as conn:
+            crow = conn.execute(
+                "SELECT id FROM user_collections WHERE id = ? AND user_id = ?",
+                (collection_id, user_id),
+            ).fetchone()
+            if crow is None:
+                raise HTTPException(404, "书单不存在")
+            rows = conn.execute(
+                "SELECT book_id FROM collection_books WHERE collection_id = ? ORDER BY position ASC, added_at ASC",
+                (collection_id,),
+            ).fetchall()
+            existing = [str(r["book_id"]) for r in rows]
+            seen = set()
+            final_order = []
+            for bid in ordered_in:
+                if bid in existing and bid not in seen:
+                    final_order.append(bid)
+                    seen.add(bid)
+            for bid in existing:
+                if bid not in seen:
+                    final_order.append(bid)
+            for idx, bid in enumerate(final_order):
+                conn.execute(
+                    "UPDATE collection_books SET position = ? WHERE collection_id = ? AND book_id = ?",
+                    (idx, collection_id, bid),
+                )
+        return {"ok": True, "collectionId": collection_id, "order": final_order}
+
+    def reorder_bookshelf(self, user_id: str, book_ids: list[str]) -> dict[str, Any]:
+        ordered_in = [str(bid or "").strip() for bid in book_ids if str(bid or "").strip()]
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT book_id FROM user_bookshelf WHERE user_id = ? ORDER BY manual_order ASC, added_at DESC",
+                (user_id,),
+            ).fetchall()
+            existing = [str(r["book_id"]) for r in rows]
+            seen = set()
+            final_order = []
+            for bid in ordered_in:
+                if bid in existing and bid not in seen:
+                    final_order.append(bid)
+                    seen.add(bid)
+            for bid in existing:
+                if bid not in seen:
+                    final_order.append(bid)
+            for idx, bid in enumerate(final_order):
+                conn.execute(
+                    "UPDATE user_bookshelf SET manual_order = ? WHERE user_id = ? AND book_id = ?",
+                    (idx + 1, user_id, bid),
+                )
+        return {"ok": True, "order": final_order}
+
+    def batch_update_books(
+        self,
+        user_id: str,
+        book_ids: list[str],
+        action: str,
+        collection_id: str = "",
+    ) -> dict[str, Any]:
+        clean_ids = list(dict.fromkeys(str(bid or "").strip() for bid in book_ids if str(bid or "").strip()))
+        if not clean_ids:
+            raise HTTPException(400, "请先选择至少一本图书")
+        if len(clean_ids) > 500:
+            raise HTTPException(400, "单次批量操作最多支持 500 本图书")
+        act = (action or "").strip().lower()
+        cid = (collection_id or "").strip()
+        if act in ("add_collection", "remove_collection") and not cid:
+            raise HTTPException(400, "请指定目标藏书书单")
+        if act not in (
+            "add_collection", "remove_collection", "mark_finished", "mark_reading",
+            "add_want", "remove_want", "delete",
+        ):
+            raise HTTPException(400, f"不支持的批量操作: {action}")
+
+        if act == "delete":
+            placeholders = ",".join("?" for _ in clean_ids)
+            orphans_to_unlink: list[tuple[str, str]] = []
+            with self._db.transaction() as conn:
+                owned_rows = conn.execute(
+                    f"SELECT book_id FROM user_bookshelf WHERE user_id = ? AND book_id IN ({placeholders})",
+                    [user_id, *clean_ids],
+                ).fetchall()
+                owned = [str(r["book_id"]) for r in owned_rows]
+                if not owned:
+                    return {"ok": True, "action": act, "affected": 0}
+                owned_ph = ",".join("?" for _ in owned)
+                cur = conn.execute(
+                    f"DELETE FROM user_bookshelf WHERE user_id = ? AND book_id IN ({owned_ph})",
+                    [user_id, *owned],
+                )
+                removed = int(cur.rowcount or 0)
+                conn.execute(f"DELETE FROM reading_progress WHERE user_id = ? AND book_id IN ({owned_ph})", [user_id, *owned])
+                conn.execute(f"DELETE FROM reading_bookmarks WHERE user_id = ? AND book_id IN ({owned_ph})", [user_id, *owned])
+                conn.execute(f"DELETE FROM reading_annotations WHERE user_id = ? AND book_id IN ({owned_ph})", [user_id, *owned])
+                conn.execute(
+                    f"DELETE FROM collection_books WHERE book_id IN ({owned_ph}) AND collection_id IN "
+                    "(SELECT id FROM user_collections WHERE user_id = ?)",
+                    [*owned, user_id],
+                )
+                for bid in owned:
+                    remaining = conn.execute(
+                        "SELECT COUNT(*) FROM user_bookshelf WHERE book_id = ?", (bid,)
+                    ).fetchone()[0]
+                    if int(remaining) == 0:
+                        orow = conn.execute(
+                            "SELECT file_path, cover_path FROM library_books WHERE id = ?", (bid,)
+                        ).fetchone()
+                        conn.execute("DELETE FROM library_books WHERE id = ?", (bid,))
+                        if orow is not None:
+                            orphans_to_unlink.append((str(orow["file_path"] or ""), str(orow["cover_path"] or "")))
+            for fp, cp in orphans_to_unlink:
+                if fp:
+                    with suppress(Exception):
+                        f = (self.library_dir / fp).resolve()
+                        if f.parent == self.library_dir.resolve() and f.is_file():
+                            f.unlink()
+                if cp:
+                    with suppress(Exception):
+                        c = (self.covers_dir / cp).resolve()
+                        if c.parent == self.covers_dir.resolve() and c.is_file():
+                            c.unlink()
+            return {"ok": True, "action": act, "affected": removed}
+
+        now = time.time()
+        affected = 0
+        with self._db.transaction() as conn:
+            placeholders = ",".join("?" for _ in clean_ids)
+            owned_rows = conn.execute(
+                f"SELECT book_id FROM user_bookshelf WHERE user_id = ? AND book_id IN ({placeholders})",
+                [user_id, *clean_ids],
+            ).fetchall()
+            owned = [str(r["book_id"]) for r in owned_rows]
+            if not owned:
+                return {"ok": True, "action": act, "affected": 0}
+            owned_ph = ",".join("?" for _ in owned)
+
+            if act == "add_collection":
+                crow = conn.execute(
+                    "SELECT id FROM user_collections WHERE id = ? AND user_id = ?",
+                    (cid, user_id),
+                ).fetchone()
+                if crow is None:
+                    raise HTTPException(404, "书单不存在")
+                prow = conn.execute(
+                    "SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM collection_books WHERE collection_id = ?",
+                    (cid,),
+                ).fetchone()
+                pos = int(prow["next_pos"] if prow is not None else 0)
+                for bid in owned:
+                    cur = conn.execute(
+                        "INSERT INTO collection_books (collection_id, book_id, position, added_at) VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT (collection_id, book_id) DO NOTHING",
+                        (cid, bid, pos, now),
+                    )
+                    if cur.rowcount:
+                        pos += 1
+                        affected += 1
+            elif act == "remove_collection":
+                crow = conn.execute(
+                    "SELECT id FROM user_collections WHERE id = ? AND user_id = ?",
+                    (cid, user_id),
+                ).fetchone()
+                if crow is None:
+                    raise HTTPException(404, "书单不存在")
+                cur = conn.execute(
+                    f"DELETE FROM collection_books WHERE collection_id = ? AND book_id IN ({owned_ph})",
+                    [cid, *owned],
+                )
+                affected = int(cur.rowcount or 0)
+            elif act == "mark_finished":
+                cur = conn.execute(
+                    f"UPDATE user_bookshelf SET status = 'finished', finished_at = CASE WHEN finished_at > 0 THEN finished_at ELSE ? END "
+                    f"WHERE user_id = ? AND book_id IN ({owned_ph})",
+                    [now, user_id, *owned],
+                )
+                affected = int(cur.rowcount or 0)
+            elif act == "mark_reading":
+                cur = conn.execute(
+                    f"UPDATE user_bookshelf SET status = 'reading', finished_at = 0 "
+                    f"WHERE user_id = ? AND book_id IN ({owned_ph})",
+                    [user_id, *owned],
+                )
+                affected = int(cur.rowcount or 0)
+            elif act == "add_want":
+                cur = conn.execute(
+                    f"UPDATE user_bookshelf SET want_to_read = 1 WHERE user_id = ? AND book_id IN ({owned_ph})",
+                    [user_id, *owned],
+                )
+                affected = int(cur.rowcount or 0)
+            elif act == "remove_want":
+                cur = conn.execute(
+                    f"UPDATE user_bookshelf SET want_to_read = 0 WHERE user_id = ? AND book_id IN ({owned_ph})",
+                    [user_id, *owned],
+                )
+                affected = int(cur.rowcount or 0)
+        return {"ok": True, "action": act, "affected": affected}
+
     def list_bookshelf(
         self,
         user_id: str,
@@ -470,7 +729,7 @@ class LibraryService:
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
                 "SELECT b.*, s.status, s.added_at, s.last_read_at, s.finished_at, "
-                "s.want_to_read, s.hidden_from_continue, "
+                "s.want_to_read, s.hidden_from_continue, s.manual_order, "
                 "p.chapter_idx, p.chapter_title, p.scroll_ratio, p.percent, p.updated_at AS prog_updated_at "
                 "FROM user_bookshelf s "
                 "JOIN library_books b ON b.id = s.book_id "
@@ -480,21 +739,29 @@ class LibraryService:
                 (user_id,),
             ).fetchall()
             cb_rows = conn.execute(
-                "SELECT cb.collection_id, cb.book_id "
+                "SELECT cb.collection_id, cb.book_id, cb.position, cb.added_at AS col_added_at "
                 "FROM collection_books cb "
                 "JOIN user_collections c ON c.id = cb.collection_id "
-                "WHERE c.user_id = ?",
+                "WHERE c.user_id = ? "
+                "ORDER BY cb.position ASC, cb.added_at ASC",
                 (user_id,),
             ).fetchall()
 
         book_col_map: dict[str, list[str]] = {}
+        col_pos_map: dict[str, tuple[int, float]] = {}
+        col_clean = (collection_id or "").strip()
         for r in cb_rows:
-            book_col_map.setdefault(str(r["book_id"]), []).append(str(r["collection_id"]))
+            bid_s = str(r["book_id"])
+            cid_s = str(r["collection_id"])
+            book_col_map.setdefault(bid_s, []).append(cid_s)
+            if col_clean and cid_s == col_clean:
+                col_pos_map[bid_s] = (int(r["position"] or 0), float(r["col_added_at"] or 0.0))
 
         all_books = []
         for r in rows:
             item = self._serialize_book(r)
             item["collectionIds"] = book_col_map.get(item["id"], [])
+            item["manualOrder"] = int(r["manual_order"] or 0)
             all_books.append(item)
 
         counts = {
@@ -514,7 +781,6 @@ class LibraryService:
         ][:6]
 
         filtered = all_books
-        col_clean = (collection_id or "").strip()
         if col_clean:
             filtered = [b for b in filtered if col_clean in b["collectionIds"]]
         st_clean = (status or "").strip().lower()
@@ -541,6 +807,22 @@ class LibraryService:
             filtered.sort(key=lambda x: x["title"].lower())
         elif sort_key == "author":
             filtered.sort(key=lambda x: (x["author"] or "zzz").lower())
+        elif sort_key == "manual":
+            if col_clean:
+                filtered.sort(key=lambda x: col_pos_map.get(x["id"], (999999, x["addedAt"])))
+            else:
+                filtered.sort(
+                    key=lambda x: (
+                        0 if x["manualOrder"] > 0 else 1,
+                        x["manualOrder"],
+                        -(x["addedAt"] or 0.0),
+                    )
+                )
+        elif st_clean == "finished":
+            filtered.sort(
+                key=lambda x: x["finishedAt"] if x["finishedAt"] > 0 else (x["lastReadAt"] if x["lastReadAt"] > 0 else x["addedAt"]),
+                reverse=True,
+            )
         else:
             filtered.sort(key=lambda x: x["lastReadAt"] if x["lastReadAt"] > 0 else x["addedAt"], reverse=True)
 

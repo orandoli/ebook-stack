@@ -1,16 +1,16 @@
 {
-  "version": "2.2.6",
-  "publishedAt": "2026-12-03T09:20:50Z",
-  "notes": "Fix .gitattributes binary handling for bundled cover JPEGs",
+  "version": "2.3.0",
+  "publishedAt": "2026-12-03T09:46:52Z",
+  "notes": "1:1 Apple Books Collections (flat list, edit mode, finished timeline, frosted menu, multi-select, manual sort & PDF covers)",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "e9a601ea93dd46f5122de391f4ec5b605f5115a1cc62fe11456dd85266eff115",
+      "sha256": "ea20c46314614221acee7b22bcd6cbb97f741a04fd6b05006440b4306e867421",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "8dc6fdac08bd7806b9ebb5b8d68a7ee89a5d52a41f5c92152a338b0638a1eb50"
+          "sha256": "7b1ead83c3d30f922feee69fc106351b0b939ba026205d33bce3a31325788cc9"
         },
         {
           "path": "css/tokens.css",
@@ -30,7 +30,7 @@
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "93599c311d2691205cccb2efd703af3a3849fd12a5f8d5710ae29bacd5fd224e"
+          "sha256": "fbc081d28e3406b53dde1231acf39998609f62569d851b9c728a8123fa636873"
         },
         {
           "path": "js/api.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "4d3e6a51fffb1b73bc2e64794c7613ad5b07cb8dbf9b02077667dd7c16caf2bc"
+          "sha256": "ec20f9f3dd3dd181ed242c05500022be29d209bbb8b315cc0660af9a5e14706e"
         },
         {
           "path": "js/search-dl.js",

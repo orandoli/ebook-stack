@@ -163,12 +163,14 @@ _SCHEMA = (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
         created_at REAL NOT NULL,
         UNIQUE (user_id, name)
     ) STRICT""",
     """CREATE TABLE IF NOT EXISTS collection_books (
         collection_id TEXT NOT NULL,
         book_id TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
         added_at REAL NOT NULL,
         PRIMARY KEY (collection_id, book_id)
     ) STRICT""",
@@ -206,3 +208,14 @@ def initialize_schema(database: Database) -> None:
             connection.execute("ALTER TABLE user_bookshelf ADD COLUMN want_to_read INTEGER NOT NULL DEFAULT 0")
         if "hidden_from_continue" not in cols:
             connection.execute("ALTER TABLE user_bookshelf ADD COLUMN hidden_from_continue INTEGER NOT NULL DEFAULT 0")
+        if "manual_order" not in cols:
+            connection.execute("ALTER TABLE user_bookshelf ADD COLUMN manual_order INTEGER NOT NULL DEFAULT 0")
+        col_cols = {row[1] for row in connection.execute("PRAGMA table_info(user_collections)").fetchall()}
+        if "sort_order" not in col_cols:
+            connection.execute("ALTER TABLE user_collections ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+        cb_cols = {row[1] for row in connection.execute("PRAGMA table_info(collection_books)").fetchall()}
+        if "position" not in cb_cols:
+            connection.execute("ALTER TABLE collection_books ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS collection_books_pos_idx ON collection_books (collection_id, position, added_at)"
+        )
