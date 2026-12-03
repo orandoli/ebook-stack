@@ -1,4 +1,4 @@
-data/
+/data/
 backup/
 .env
 .env.*
@@ -17,3 +17,9 @@ preview/
 __pycache__/
 *.pyc
 tools/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
