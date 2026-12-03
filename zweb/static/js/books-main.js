@@ -24,6 +24,7 @@ const VIEW_MODE_KEY = "ebook_zweb_lib_view";
 const SEARCH_HIST_KEY = "ebook_books_search_hist_v1";
 const GOAL_PRESETS = [15, 30, 60, 120];
 const CHANNEL_NAME = "ebook_stack_library";
+const SUPPORTED_LIB_EXT_RE = /\.(epub|pdf|txt|mobi|azw3|kf8|prc|fb2|md|markdown|html|htm|xhtml|docx|doc|rtf|djvu|cbz|cbr|chm)$/i;
 
 const ICON_MORE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 const ICON_BOOK = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
@@ -921,9 +922,9 @@ function refreshAllLibraryData(opts) {
 function handleUploadFiles(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
-  const supported = files.filter((f) => /\.(epub|txt|pdf)$/i.test(f.name));
+  const supported = files.filter((f) => SUPPORTED_LIB_EXT_RE.test(f.name));
   if (!supported.length) {
-    showToast("仅支持上传 EPUB、TXT、PDF 电子书", "warn");
+    showToast("暂不支持该文件格式，支持 EPUB / PDF / MOBI / AZW3 / TXT / FB2 / DOCX 等电子书", "warn");
     return;
   }
   showToast("正在上传 " + supported.length + " 本图书到云书库…", "");
@@ -1211,7 +1212,7 @@ function renderSearchResults() {
       actBtn = '<button type="button" class="bk-act-pill is-read" data-res-read="' + esc(readyBookId) + '">阅读</button>';
     } else if (activeJob) {
       actBtn = '<button type="button" class="bk-act-pill is-busy" disabled>' + (activeJob.mode === "local" ? "下载中…" : "入库中…") + "</button>";
-    } else if (it.canReadOnline) {
+    } else if (it.canIngest !== false) {
       actBtn = '<button type="button" class="bk-act-pill is-get" data-res-get="' + idx + '">获取</button>';
     } else {
       actBtn = '<button type="button" class="bk-act-pill is-dl" data-res-dl="' + idx + '">下载</button>';

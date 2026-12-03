@@ -1,16 +1,16 @@
 {
-  "version": "2.2.1",
-  "publishedAt": "2026-12-03T07:48:45Z",
-  "notes": "v2.2.1 用户端 /books 彻底隐藏 Z-Library 与书源状态标签，融合苹果图书统一搜书",
+  "version": "2.2.2",
+  "publishedAt": "2026-12-03T08:19:38Z",
+  "notes": "v2.2.2 全格式电子书接收（20种格式）、纯Python多格式解析器与搜索全格式筛选",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "f910cc981cd1a8d6986632a7097f04aeaa17e04b1b178f7e5fbbdaf3d267f062",
+      "sha256": "fdb1ee2f7e76b99c5faeea47504c44c19f14e032f2362461e4d0cfe0369fa59e",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "16214c725ca1f18d88b3cb29be8c48317d69a60aebde92c489301845a100d361"
+          "sha256": "244c53de80eee8c22b4784c141eff96931687f4e596648a1bd5c5d4633a3e2e8"
         },
         {
           "path": "css/tokens.css",
@@ -25,12 +25,12 @@
         {
           "path": "css/reader.css",
           "url": "zweb/static/css/reader.css",
-          "sha256": "8e4bff4eb1a8bb4fa59cc34cd693ff83c5c160f933ecdfd46212a0f0dd1c2203"
+          "sha256": "66f7172bec136996ab588567517e704815b8a5415a9a1f1a5eaa16e1f23efd8f"
         },
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "7f817de2eb974584b319abecde7ce30e750e3cbec1eb1d6ad2277ad8d966152f"
+          "sha256": "146e0427f5b34bba35850120d86bc24ba98d86a640dbc27fa53b21e19fb353f3"
         },
         {
           "path": "js/api.js",
@@ -50,7 +50,7 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "f1ed22ed15aa41ea9dd1b5e879ac8c29c98360babf733e8508d077370a7b39df"
+          "sha256": "39f68e829f3300dadd953d10e3265f6e90a64c140b7b4b1f0f6bf043cb2d6fdb"
         },
         {
           "path": "js/main.js",
@@ -60,12 +60,12 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "7ae2fcdb77f5e654fef0026ddc03e841ff16dab7ce59dd596a40910bc0ba379c"
+          "sha256": "f9b221e0d6b1b460bb34a11215bb048e3e3785231b5ea5ec7bcd673e9f917e4b"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "a08f488cc811f6a1e59f7aef86218a70c7d92f0a485d8480103c776ec852a2f6"
+          "sha256": "cff9f7671c1371722051302b4881356606824f39f37026b3b6ac2bbe5c8bfd7d"
         },
         {
           "path": "js/pool.js",

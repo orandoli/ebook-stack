@@ -25,7 +25,16 @@ else:
     from ..db.connection import Database
     from .reader_service import ReaderService
 
-SUPPORTED_READER_EXTS = frozenset({"epub", "txt", "pdf"})
+SUPPORTED_LIBRARY_EXTS = frozenset({
+    "epub", "pdf", "txt", "mobi", "azw3", "kf8", "prc", "fb2",
+    "md", "markdown", "html", "htm", "xhtml", "docx", "rtf",
+    "djvu", "cbz", "cbr", "chm", "doc",
+})
+SUPPORTED_READER_EXTS = frozenset({
+    "epub", "txt", "pdf",
+    "md", "markdown", "html", "htm", "xhtml",
+    "fb2", "docx", "rtf", "mobi", "azw3", "prc", "kf8",
+})
 _MAX_UPLOAD_BYTES = 120 * 1024 * 1024
 
 
@@ -77,6 +86,7 @@ class LibraryService:
             "size": int(row["size"] or 0),
             "chapterCount": int(row["chapter_count"] or 0),
             "hasCover": bool(cover_path),
+            "canReadOnline": ext in SUPPORTED_READER_EXTS,
             "coverUrl": f"/api/library/books/{urllib.parse.quote(bid, safe='')}/cover" if cover_path else "",
             "downloadUrl": f"/api/reader/books/{urllib.parse.quote(bid, safe='')}/file",
             "inlineUrl": f"/api/reader/books/{urllib.parse.quote(bid, safe='')}/file?inline=1",
@@ -213,8 +223,11 @@ class LibraryService:
         if not src_path.is_file():
             raise HTTPException(404, "源文件不存在")
         ext = src_path.suffix.lstrip(".").lower()
-        if ext not in SUPPORTED_READER_EXTS:
-            raise HTTPException(400, f"在线书库仅支持 EPUB / TXT / PDF（当前为 .{ext or '未知'}）")
+        if ext not in SUPPORTED_LIBRARY_EXTS:
+            raise HTTPException(
+                400,
+                f"不支持的文件格式 .{ext or '未知'}，支持 EPUB / PDF / MOBI / AZW3 / TXT / FB2 / DOCX / MD / HTML / RTF / DJVU 等电子书格式",
+            )
         size = src_path.stat().st_size
         if size <= 0:
             raise HTTPException(400, "文件为空")
@@ -311,16 +324,20 @@ class LibraryService:
             raise HTTPException(413, "上传文件超过 120 MB 上限")
         clean_name = Path(filename or "").name
         ext = Path(clean_name).suffix.lstrip(".").lower()
-        if ext not in SUPPORTED_READER_EXTS:
-            raise HTTPException(400, "仅支持上传 EPUB / TXT / PDF 格式电子书")
+        if ext not in SUPPORTED_LIBRARY_EXTS:
+            raise HTTPException(
+                400,
+                f"不支持的文件格式 .{ext or '未知'}，支持 EPUB / PDF / MOBI / AZW3 / TXT / FB2 / DOCX / MD / HTML / RTF / DJVU 等电子书格式",
+            )
         self.library_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.library_dir / f".upload_{uuid.uuid4().hex[:10]}.{ext}"
         try:
             tmp.write_bytes(data)
+            meta_title_exts = ("epub", "fb2", "mobi", "azw3", "prc", "kf8", "docx")
             return self.ingest_file(
                 tmp,
                 user_id=user_id,
-                title="" if ext == "epub" else Path(clean_name).stem,
+                title="" if ext in meta_title_exts else Path(clean_name).stem,
                 fallback_title=Path(clean_name).stem,
                 move=True,
             )
@@ -344,7 +361,7 @@ class LibraryService:
         else:
             for p in sorted(local_dir.iterdir(), key=lambda x: x.stat().st_mtime if x.is_file() else 0, reverse=True):
                 if p.is_file() and not p.is_symlink() and not p.name.startswith(".tmp_"):
-                    if p.suffix.lstrip(".").lower() in SUPPORTED_READER_EXTS:
+                    if p.suffix.lstrip(".").lower() in SUPPORTED_LIBRARY_EXTS:
                         candidates.append(p)
 
         imported: list[dict[str, Any]] = []
@@ -486,7 +503,7 @@ class LibraryService:
             "unread": sum(1 for b in all_books if b["status"] == "unread"),
             "finished": sum(1 for b in all_books if b["status"] == "finished"),
             "want": sum(1 for b in all_books if b.get("wantToRead")),
-            "ebooks": sum(1 for b in all_books if b["ext"] in ("epub", "txt")),
+            "ebooks": sum(1 for b in all_books if b["ext"] != "pdf"),
             "epub": sum(1 for b in all_books if b["ext"] == "epub"),
             "txt": sum(1 for b in all_books if b["ext"] == "txt"),
             "pdf": sum(1 for b in all_books if b["ext"] == "pdf"),
@@ -507,8 +524,8 @@ class LibraryService:
             filtered = [b for b in filtered if b["status"] == st_clean]
         ext_clean = (ext or "").strip().lower()
         if ext_clean == "ebooks":
-            filtered = [b for b in filtered if b["ext"] in ("epub", "txt")]
-        elif ext_clean in SUPPORTED_READER_EXTS:
+            filtered = [b for b in filtered if b["ext"] != "pdf"]
+        elif ext_clean in SUPPORTED_LIBRARY_EXTS:
             filtered = [b for b in filtered if b["ext"] == ext_clean]
         q_clean = (query or "").strip().lower()
         if q_clean:
@@ -530,7 +547,7 @@ class LibraryService:
         importable = 0
         if self._settings.local_download_dir.exists():
             for p in self._settings.local_download_dir.iterdir():
-                if p.is_file() and not p.name.startswith(".tmp_") and p.suffix.lstrip(".").lower() in SUPPORTED_READER_EXTS:
+                if p.is_file() and not p.name.startswith(".tmp_") and p.suffix.lstrip(".").lower() in SUPPORTED_LIBRARY_EXTS:
                     importable += 1
 
         return {

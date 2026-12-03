@@ -173,12 +173,14 @@ def test_sources_search_sanitization_and_admin_toggle(tmp_path: Path):
         assert len(z_res["items"]) == 2
         item0 = z_res["items"][0]
         assert item0["canReadOnline"] is True
+        assert item0["canIngest"] is True
         assert item0["source"] == "catalog"
         assert item0["cover"].startswith("/api/cover?url=")
         assert "secret-mirror" not in json.dumps(z_res)
         assert "acc-secret-01" not in json.dumps(z_res)
         assert "zlib" not in json.dumps(z_res).lower()
-        assert z_res["items"][1]["canReadOnline"] is False
+        assert z_res["items"][1]["canReadOnline"] is True
+        assert z_res["items"][1]["canIngest"] is True
 
         # Admin disables Z-Library source -> disappears from /api/sources & blocks explicit search/fetch/download
         dis = client.post("/api/admin/sources", json={"id": "zlib", "enabled": False})
@@ -277,3 +279,152 @@ def test_library_meta_patch_want_hidden_and_admin_search_enrichment(tmp_path: Pa
         assert sp.status_code == 200
         lib_after = client.get("/api/library").json()
         assert any(b["id"] == book_id for b in lib_after["continueReading"])
+
+
+def _build_minimal_mobi(title: str, author: str, html_body: str, *, encryption: int = 0) -> bytes:
+    """Construct a valid minimal uncompressed PalmDB + MOBI + EXTH binary for unit tests."""
+    import struct
+
+    text_bytes = html_body.encode("utf-8")
+    exth_records = []
+    for rtype, val in ((100, author.encode("utf-8")), (503, title.encode("utf-8"))):
+        rlen = 8 + len(val)
+        exth_records.append(struct.pack(">II", rtype, rlen) + val)
+    exth_block = b"EXTH" + struct.pack(">II", 12 + sum(len(x) for x in exth_records), len(exth_records)) + b"".join(exth_records)
+    mobi_hdr_len = 232
+    rec0_prefix = bytearray(16 + mobi_hdr_len)
+    struct.pack_into(">HHIHHH", rec0_prefix, 0, 1, 0, len(text_bytes), 1, 4096, encryption)
+    rec0_prefix[16:20] = b"MOBI"
+    struct.pack_into(">I", rec0_prefix, 20, mobi_hdr_len)
+    struct.pack_into(">I", rec0_prefix, 28, 65001)
+    title_bytes = title.encode("utf-8")
+    full_name_off = len(rec0_prefix) + len(exth_block)
+    struct.pack_into(">II", rec0_prefix, 84, full_name_off, len(title_bytes))
+    struct.pack_into(">I", rec0_prefix, 108, 0xFFFFFFFF)
+    struct.pack_into(">I", rec0_prefix, 128, 0x40)
+    rec0 = bytes(rec0_prefix) + exth_block + title_bytes + b"\x00\x00"
+
+    pdb_hdr = bytearray(78)
+    pdb_hdr[0:8] = b"TestBook"
+    pdb_hdr[60:68] = b"BOOKMOBI"
+    struct.pack_into(">H", pdb_hdr, 76, 2)
+    off0 = 78 + 16
+    off1 = off0 + len(rec0)
+    rec_tbl = struct.pack(">II", off0, 0) + struct.pack(">II", off1, 1)
+    return bytes(pdb_hdr) + rec_tbl + rec0 + text_bytes
+
+
+def test_multiformat_upload_parse_read_and_download_fallback(tmp_path: Path):
+    import io
+    import zipfile
+
+    settings = _make_settings(tmp_path, auth_mode="auto")
+    app = create_app(settings, cli=FakeSourceCli())
+
+    with TestClient(app) as client:
+        # 1. Verify /books HTML exposes extended format pills and accept list
+        r_html = client.get("/books")
+        assert r_html.status_code == 200
+        for ext_label in ("EPUB", "PDF", "MOBI", "AZW3", "TXT", "FB2", "DOCX"):
+            assert ext_label in r_html.text
+        assert ".mobi" in r_html.text and ".fb2" in r_html.text and ".docx" in r_html.text
+
+        # 2. Markdown upload -> multi-chapter HTML + full-text search
+        md_data = "# Markdown 手册\n\n简介。\n\n## 第一节 环境\n\n支持 **粗体** 与 `uvicorn` 命令。\n\n## 第二节 总结\n\n安全渲染结束。\n".encode("utf-8")
+        up_md = client.post("/api/library/upload?filename=manual.md", content=md_data)
+        assert up_md.status_code == 200
+        md_id = up_md.json()["book"]["id"]
+        meta_md = client.get(f"/api/reader/books/{md_id}/meta").json()
+        assert meta_md["renderMode"] == "flow"
+        assert len(meta_md["toc"]) >= 2
+        ch_md = client.get(f"/api/reader/books/{md_id}/chapter/1").json()
+        assert "<strong>粗体</strong>" in ch_md["html"]
+        assert "<code>uvicorn</code>" in ch_md["html"]
+        sr_md = client.get(f"/api/reader/books/{md_id}/search?q=uvicorn").json()
+        assert sr_md["total"] >= 1
+
+        # 3. HTML upload -> sanitized script stripped
+        html_data = "<html><head><title>HTML 示例书</title></head><body><h1>第一章</h1><p>安全正文</p><script>alert(1)</script><h2>第二章</h2><p>次章内容</p></body></html>".encode("utf-8")
+        up_html = client.post("/api/library/upload?filename=sample.html", content=html_data)
+        assert up_html.status_code == 200
+        html_id = up_html.json()["book"]["id"]
+        ch_html = client.get(f"/api/reader/books/{html_id}/chapter/0").json()
+        assert "<script" not in ch_html["html"].lower()
+        assert "安全正文" in ch_html["html"]
+
+        # 4. FB2 upload -> title, author, sections
+        fb2_data = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">'
+            "<description><title-info>"
+            "<author><first-name>林</first-name><last-name>青岚</last-name></author>"
+            "<book-title>FB2  测试集</book-title>"
+            "</title-info></description>"
+            "<body><section><title><p>序章</p></title><p>夜雨初歇。</p></section>"
+            "<section><title><p>正篇</p></title><p>云散星明。</p></section></body>"
+            "</FictionBook>"
+        ).encode("utf-8")
+        up_fb2 = client.post("/api/library/upload?filename=story.fb2", content=fb2_data)
+        assert up_fb2.status_code == 200
+        assert up_fb2.json()["book"]["title"] == "FB2  测试集"
+        assert "青岚" in up_fb2.json()["book"]["author"]
+        fb2_id = up_fb2.json()["book"]["id"]
+        assert len(client.get(f"/api/reader/books/{fb2_id}/meta").json()["toc"]) == 2
+
+        # 5. DOCX upload -> core title + headings
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr(
+                "docProps/core.xml",
+                '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+                'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>DOCX 规范书</dc:title><dc:creator>作者甲</dc:creator></cp:coreProperties>',
+            )
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第一章 总览</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>DOCX 段落一。</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第二章 细节</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>DOCX 段落二。</w:t></w:r></w:p>'
+                "</w:body></w:document>",
+            )
+        up_docx = client.post("/api/library/upload?filename=spec.docx", content=buf.getvalue())
+        assert up_docx.status_code == 200
+        assert up_docx.json()["book"]["title"] == "DOCX 规范书"
+        docx_id = up_docx.json()["book"]["id"]
+        assert len(client.get(f"/api/reader/books/{docx_id}/meta").json()["toc"]) == 2
+
+        # 6. RTF upload -> \u Unicode decode
+        rtf_data = rb"{\rtf1\ansi\ansicpg936 \u27979?\u35797?\par \u20869?\u23481?}"
+        up_rtf = client.post("/api/library/upload?filename=note.rtf", content=rtf_data)
+        assert up_rtf.status_code == 200
+        rtf_id = up_rtf.json()["book"]["id"]
+        ch_rtf = client.get(f"/api/reader/books/{rtf_id}/chapter/0").json()
+        assert "测试" in ch_rtf["html"] and "内容" in ch_rtf["html"]
+
+        # 7. Unencrypted MOBI -> parsed into flow reader; Encrypted MOBI & DJVU -> accepted safely with renderMode="download"
+        mobi_plain = _build_minimal_mobi("MOBI 奇书", "匿名作者", "<h1>第一回</h1><p>风起青萍之末。</p><script>bad()</script>")
+        up_mobi = client.post("/api/library/upload?filename=book.mobi", content=mobi_plain)
+        assert up_mobi.status_code == 200
+        assert up_mobi.json()["book"]["title"] == "MOBI 奇书"
+        mobi_id = up_mobi.json()["book"]["id"]
+        assert client.get(f"/api/reader/books/{mobi_id}/meta").json()["renderMode"] == "flow"
+        assert "风起青萍之末" in client.get(f"/api/reader/books/{mobi_id}/chapter/0").json()["html"]
+
+        mobi_drm = _build_minimal_mobi("DRM 加密书", "未知", "<p>hidden</p>", encryption=2)
+        up_drm = client.post("/api/library/upload?filename=drm.azw3", content=mobi_drm)
+        assert up_drm.status_code == 200
+        drm_id = up_drm.json()["book"]["id"]
+        assert client.get(f"/api/reader/books/{drm_id}/meta").json()["renderMode"] == "download"
+
+        up_djvu = client.post("/api/library/upload?filename=scan.djvu", content=b"AT&TFORM0000DJVM")
+        assert up_djvu.status_code == 200
+        djvu_id = up_djvu.json()["book"]["id"]
+        assert client.get(f"/api/reader/books/{djvu_id}/meta").json()["renderMode"] == "download"
+
+        # 8. Fetching mobi from online source succeeds (no longer rejected with 400!)
+        f_mobi = client.post("/api/library/fetch", json={"id": "102:def", "source": "catalog", "title": "旧版指南", "ext": "mobi"})
+        assert f_mobi.status_code == 200
+
+        # 9. Unsafe executables remain blocked
+        assert client.post("/api/library/upload?filename=malware.exe", content=b"MZ").status_code == 400

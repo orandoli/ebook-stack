@@ -357,13 +357,13 @@ export function doSearch(pageArg) {
             '<span class="cover-ext ' + fmtCls + '">' + esc(ext2 || "FILE") + '</span>' +
           '</div>'
         : '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>';
-      const canReadOnline = fmtKey === "epub" || fmtKey === "txt" || fmtKey === "pdf";
+      const canIngestLib = /^(epub|pdf|txt|mobi|azw3|kf8|prc|fb2|md|markdown|html|htm|xhtml|docx|doc|rtf|djvu|cbz|cbr|chm)?$/i.test(fmtKey);
       const inLibId = String(b.inLibraryBookId || "").trim();
       let readBtnHtml = "";
       if (inLibId) {
         readBtnHtml = '<a class="btn-link btn-done" href="/books#read/' + encodeURIComponent(inLibId) +
           '" title="已在云书房中，点击直达阅读">' + ICON_OK + "<span>已在书房 · 去阅读 ↗</span></a>";
-      } else if (canReadOnline) {
+      } else if (canIngestLib) {
         readBtnHtml = '<button type="button" class="ghost btn-sm" data-ingest-lib="' + i + '">' +
           ICON_READ + "<span>一键入库</span></button>";
       }

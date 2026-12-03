@@ -1145,7 +1145,20 @@ body.books-body {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+.bk-source-group::-webkit-scrollbar,
+.bk-ext-group::-webkit-scrollbar {
+  display: none;
+}
+.bk-source-pill,
+.bk-filter-pill {
+  flex: 0 0 auto;
 }
 .bk-source-pill {
   background: var(--bk-surface);

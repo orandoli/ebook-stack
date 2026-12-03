@@ -10,13 +10,13 @@ from fastapi import HTTPException
 if __package__ == "services":
     from db.connection import Database
     from db.repositories import KvRepo
-    from services.library_service import LibraryService, SUPPORTED_READER_EXTS
+    from services.library_service import LibraryService, SUPPORTED_LIBRARY_EXTS, SUPPORTED_READER_EXTS
     from services.pool_service import PoolService
     from services.search_service import SearchService
 else:
     from ..db.connection import Database
     from ..db.repositories import KvRepo
-    from .library_service import LibraryService, SUPPORTED_READER_EXTS
+    from .library_service import LibraryService, SUPPORTED_LIBRARY_EXTS, SUPPORTED_READER_EXTS
     from .pool_service import PoolService
     from .search_service import SearchService
 
@@ -30,7 +30,10 @@ _BUILTIN_SOURCES: tuple[dict[str, Any], ...] = (
         "publicName": "在线书城",
         "kind": "online",
         "description": "全球中英文电子书主书源，支持一键获取入库",
-        "formats": ["epub", "pdf", "txt", "mobi", "azw3"],
+        "formats": [
+            "epub", "pdf", "mobi", "azw3", "kf8", "prc", "txt",
+            "fb2", "docx", "rtf", "djvu", "md", "html", "cbz", "cbr", "chm",
+        ],
         "defaultEnabled": True,
         "canDisable": True,
     },
@@ -41,7 +44,7 @@ _BUILTIN_SOURCES: tuple[dict[str, Any], ...] = (
         "publicName": "我的书库",
         "kind": "local",
         "description": "检索当前云端书架中的全部藏书",
-        "formats": ["epub", "pdf", "txt"],
+        "formats": sorted(SUPPORTED_LIBRARY_EXTS),
         "defaultEnabled": True,
         "canDisable": False,
     },
@@ -201,6 +204,7 @@ class SourceRegistry:
                 "size": b["size"],
                 "language": "",
                 "cover": b["coverUrl"],
+                "canIngest": True,
                 "canReadOnline": b["ext"] in SUPPORTED_READER_EXTS,
                 "inLibraryBookId": b["id"],
                 "downloadUrl": b["downloadUrl"],
@@ -266,6 +270,7 @@ class SourceRegistry:
                 "size": b.get("size") or b.get("filesizeString") or b.get("filesize") or "",
                 "language": str(b.get("language") or "").strip(),
                 "cover": cover_proxy,
+                "canIngest": (not b_ext) or (b_ext in SUPPORTED_LIBRARY_EXTS),
                 "canReadOnline": b_ext in SUPPORTED_READER_EXTS,
                 "inLibraryBookId": in_lib_map.get(ref, ""),
             })

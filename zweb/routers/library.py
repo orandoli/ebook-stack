@@ -10,9 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 if __package__ == "routers":
-    from services.library_service import SUPPORTED_READER_EXTS
+    from services.library_service import SUPPORTED_LIBRARY_EXTS
 else:
-    from ..services.library_service import SUPPORTED_READER_EXTS
+    from ..services.library_service import SUPPORTED_LIBRARY_EXTS
 
 
 class FetchToLibraryReq(BaseModel):
@@ -116,8 +116,8 @@ def make_router(
         if src == "local":
             return {"ok": True, "ready": True, "book": request.app.state.library.get_book_for_user(user["id"], req.id)}
         ext_l = (req.ext or "").strip().lower().lstrip(".")
-        if ext_l and ext_l not in SUPPORTED_READER_EXTS:
-            raise HTTPException(400, f"暂不支持在线阅读 .{ext_l} 格式，请使用「下载到本机」")
+        if ext_l and ext_l not in SUPPORTED_LIBRARY_EXTS:
+            raise HTTPException(400, f"暂不支持自动入库 .{ext_l} 格式，请使用「下载到本机」")
         lib = request.app.state.library
         existing = lib.find_by_zref(req.id)
         if existing is not None:

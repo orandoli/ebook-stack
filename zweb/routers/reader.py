@@ -53,14 +53,16 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         reader = request.app.state.reader
         path, row = lib.get_book_path_and_meta(book_id)
         book = lib.get_book_for_user(user["id"], book_id)
-        toc = await asyncio.to_thread(reader.get_toc, book_id, path, str(row["ext"]))
+        r_info = await asyncio.to_thread(reader.get_render_info, book_id, path, str(row["ext"]))
         bookmarks = lib.list_bookmarks(user["id"], book_id)
         annotations = lib.list_annotations(user["id"], book_id)
         prefs = request.app.state.auth.get_prefs(user["id"])
         return {
             "ok": True,
             "book": book,
-            "toc": toc,
+            "toc": r_info["toc"],
+            "renderMode": r_info["renderMode"],
+            "unsupportedReason": r_info["unsupportedReason"],
             "bookmarks": bookmarks,
             "annotations": annotations,
             "prefs": prefs,

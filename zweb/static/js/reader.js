@@ -1681,19 +1681,42 @@ export async function openReader(bookId) {
     $("#btnMenuDownload").setAttribute("download", dlName);
   }
 
-  const isPdf = currentBook.ext === "pdf";
+  const isPdf = currentBook.ext === "pdf" || meta.renderMode === "pdf";
+  const isDownloadOnly = meta.renderMode === "download";
   if ($("#readerScroll")) $("#readerScroll").classList.toggle("hide", isPdf);
-  if ($("#readerMinimalBot")) $("#readerMinimalBot").classList.toggle("hide", isPdf);
-  if ($("#btnReaderCornerMenu")) $("#btnReaderCornerMenu").classList.toggle("hide", isPdf);
+  if ($("#readerMinimalBot")) $("#readerMinimalBot").classList.toggle("hide", isPdf || isDownloadOnly);
+  if ($("#btnReaderCornerMenu")) $("#btnReaderCornerMenu").classList.toggle("hide", isPdf || isDownloadOnly);
   if ($("#readerPdfWrap")) $("#readerPdfWrap").classList.toggle("hide", !isPdf);
   if ($("#btnReaderOpenPdf")) {
     $("#btnReaderOpenPdf").classList.toggle("hide", !isPdf);
     if (isPdf) $("#btnReaderOpenPdf").href = currentBook.inlineUrl;
   }
   if ($("#btnReaderDownload")) {
-    $("#btnReaderDownload").classList.toggle("hide", !isPdf);
+    $("#btnReaderDownload").classList.toggle("hide", !(isPdf || isDownloadOnly));
   }
   applyBrightnessVeil(currentPrefs.brightness);
+
+  if (isDownloadOnly) {
+    setReaderState("minimal");
+    if ($("#readerTopTitle")) $("#readerTopTitle").textContent = currentBook.title;
+    if ($("#readerBotCounter")) $("#readerBotCounter").textContent = "";
+    const art = $("#readerArticle");
+    if (art) {
+      const extUpper = String(currentBook.ext || "FILE").toUpperCase();
+      const reason = meta.unsupportedReason || "该格式已安全收录至云书房，浏览器暂不支持直接排版，请下载原文件使用本地阅读器打开。";
+      const dlHref = currentBook.downloadUrl || "#";
+      art.innerHTML =
+        '<div class="reader-dl-card">' +
+          '<div class="reader-dl-badge">' + esc(extUpper) + "</div>" +
+          '<h2 class="reader-dl-title">' + esc(currentBook.title) + "</h2>" +
+          (currentBook.author ? '<div class="reader-dl-author">' + esc(currentBook.author) + "</div>" : "") +
+          '<p class="reader-dl-desc">' + esc(reason) + "</p>" +
+          '<a class="reader-dl-btn" href="' + esc(dlHref) + '" download="' + esc(dlName) + '">下载原文件 (' + esc(extUpper) + ")</a>" +
+        "</div>";
+    }
+    return;
+  }
+
   startReadingStatTicker();
 
   if (isPdf) {

@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.2.1">
+<meta name="zweb-ui-version" content="2.2.2">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.1-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.2.1-8e4bff">
-<link rel="stylesheet" href="/static/css/books.css?v=2.2.1-7f817d">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.2-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.2.2-66f717">
+<link rel="stylesheet" href="/static/css/books.css?v=2.2.2-146e04">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -61,7 +61,7 @@
           <span class="num" id="bkDeskGoalText">0/30分</span>
         </button>
 
-        <button type="button" class="bk-pill-btn" id="bkDeskUploadBtn" title="上传本地 EPUB / PDF / TXT">
+        <button type="button" class="bk-pill-btn" id="bkDeskUploadBtn" title="上传本地电子书（支持 EPUB / PDF / MOBI / AZW3 / TXT / FB2 / DOCX 等）">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
@@ -97,8 +97,8 @@
     </div>
   </header>
 
-  <!-- 隐藏的本地上传 input -->
-  <input type="file" id="bkFileInput" accept=".epub,.txt,.pdf" multiple class="hide" aria-hidden="true">
+  <!-- 隐藏的本地上传 input（接收全主流电子书格式） -->
+  <input type="file" id="bkFileInput" accept=".epub,.pdf,.txt,.mobi,.azw3,.kf8,.prc,.fb2,.docx,.doc,.rtf,.md,.markdown,.html,.htm,.xhtml,.djvu,.cbz,.cbr,.chm" multiple class="hide" aria-hidden="true">
 
   <!-- 全局正在获取入库横幅（无任何 ZLI 细节，仅显示书名与进度） -->
   <div class="bk-jobs-banner hide" id="bkJobsBanner" aria-live="polite">
@@ -153,7 +153,7 @@
           </svg>
         </div>
         <h2 class="bk-empty-title">开始你的云端阅读</h2>
-        <p class="bk-empty-desc">搜索书源一键获取图书入库，或直接上传本地 EPUB / PDF / TXT 电子书，全端同步阅读进度与批注。</p>
+        <p class="bk-empty-desc">在「搜索」一键获取图书入库，或直接上传本地电子书（EPUB / PDF / MOBI / AZW3 / TXT / FB2 / DOCX 等全格式通用），全端同步阅读进度与批注。</p>
         <div class="bk-empty-actions">
           <button type="button" class="bk-primary-pill" id="bkEmptyGoSearch">去搜索图书</button>
           <button type="button" class="bk-secondary-pill" id="bkEmptyUpload">上传本地图书</button>
@@ -298,14 +298,18 @@
         <button type="submit" class="bk-search-submit" id="bkSearchSubmit">搜索</button>
       </form>
 
-      <!-- 格式筛选条（多在线书源时才按需展示中性换源胶囊，单源默认零透出） -->
+      <!-- 格式筛选条（单行横向可滚，覆盖主流全部电子书格式） -->
       <div class="bk-source-bar">
         <div class="bk-source-group hide" id="bkSourcePills" role="tablist" aria-label="切换书源"></div>
         <div class="bk-ext-group" id="bkExtPills" role="group" aria-label="筛选格式">
           <button type="button" class="bk-filter-pill active" data-bk-ext="">全部</button>
           <button type="button" class="bk-filter-pill" data-bk-ext="epub">EPUB</button>
           <button type="button" class="bk-filter-pill" data-bk-ext="pdf">PDF</button>
+          <button type="button" class="bk-filter-pill" data-bk-ext="mobi">MOBI</button>
+          <button type="button" class="bk-filter-pill" data-bk-ext="azw3">AZW3</button>
           <button type="button" class="bk-filter-pill" data-bk-ext="txt">TXT</button>
+          <button type="button" class="bk-filter-pill" data-bk-ext="fb2">FB2</button>
+          <button type="button" class="bk-filter-pill" data-bk-ext="docx">DOCX</button>
         </div>
       </div>
 
