@@ -9,6 +9,60 @@ import { initUiUpdate } from "./ui-update.js";
 
 const DRAWER_TABS = ["pool", "policy", "update", "users"];
 let appBooted = false;
+let mobileFullscreenInitialized = false;
+
+function isMobileBrowser() {
+  const ua = navigator.userAgent || "";
+  if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua)) return true;
+  const coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  const noHover = !!(window.matchMedia && window.matchMedia("(hover: none)").matches);
+  return coarse && noHover && Math.min(window.innerWidth, window.innerHeight) <= 960;
+}
+
+function isFullscreenActive() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+export function enterMobileFullscreen() {
+  if (!isMobileBrowser() || isFullscreenActive()) return;
+  const root = document.documentElement;
+  const req = root && (root.requestFullscreen || root.webkitRequestFullscreen);
+  if (typeof req !== "function") return;
+  try {
+    const res = req.call(root, { navigationUI: "hide" });
+    if (res && typeof res.catch === "function") {
+      res.catch(() => {
+        try {
+          const fallback = req.call(root);
+          if (fallback && typeof fallback.catch === "function") fallback.catch(() => {});
+        } catch (_) { }
+      });
+    }
+  } catch (_) {
+    try {
+      const fallback = req.call(root);
+      if (fallback && typeof fallback.catch === "function") fallback.catch(() => {});
+    } catch (_2) { }
+  }
+}
+
+function initMobileTapFullscreen() {
+  if (mobileFullscreenInitialized) return;
+  mobileFullscreenInitialized = true;
+  window.__zwebEnterMobileFullscreen = enterMobileFullscreen;
+  document.addEventListener("click", (e) => {
+    if (!isMobileBrowser() || isFullscreenActive()) return;
+    const target = e.target;
+    if (
+      target &&
+      target.closest &&
+      target.closest("input, textarea, select, [contenteditable='true'], a[download], label[for='libUploadInput']")
+    ) {
+      return;
+    }
+    enterMobileFullscreen();
+  }, true);
+}
 
 function applyTheme(t, suppressTransition) {
   const next = t === "light" ? "light" : "dark";
@@ -268,6 +322,7 @@ function bootAuthenticatedApp() {
 
 async function bootstrap() {
   applyTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
+  initMobileTapFullscreen();
   if ($("#btnTheme")) {
     $("#btnTheme").onclick = () => {
       const cur = document.documentElement.getAttribute("data-theme") || "dark";

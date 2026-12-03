@@ -1464,6 +1464,9 @@ export function initReader(callbacks) {
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+        if (typeof window.__zwebEnterMobileFullscreen === "function") {
+          window.__zwebEnterMobileFullscreen();
+        }
         goPageDelta(dx < 0 ? 1 : -1, true);
       }
     }, { passive: true });
@@ -1525,16 +1528,25 @@ export function initReader(callbacks) {
     });
   }
 
-  // Preserve reading anchor on window resize / screen rotation
-  window.addEventListener("resize", () => {
+  // Preserve reading anchor on window resize / screen rotation / fullscreen toggle
+  const scheduleRelayout = (delayMs) => {
     if (!isReaderOpen() || !currentBook || currentBook.ext === "pdf") return;
     if (resizeTimer) clearTimeout(resizeTimer);
     const anchorPidx = captureAnchorPidx();
     resizeTimer = setTimeout(() => {
       resizeTimer = null;
       layoutPaginated({ anchorPidx });
-    }, 120);
-  });
+    }, delayMs);
+  };
+  window.addEventListener("resize", () => scheduleRelayout(120));
+  const onFullscreenChange = () => {
+    if (!isReaderOpen() || !currentBook || currentBook.ext === "pdf") return;
+    const anchorPidx = captureAnchorPidx();
+    requestAnimationFrame(() => layoutPaginated({ anchorPidx }));
+    scheduleRelayout(180);
+  };
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+  document.addEventListener("webkitfullscreenchange", onFullscreenChange);
 
   // Flush progress when tab hides or closes
   document.addEventListener("visibilitychange", () => {

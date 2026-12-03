@@ -54,7 +54,7 @@ else:
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:

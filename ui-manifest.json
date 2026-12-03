@@ -1,16 +1,16 @@
 {
-  "version": "2.0.1",
-  "publishedAt": "2026-12-03T03:44:27Z",
-  "notes": "v2.0.1 移动端浏览器深度适配：行高整倍分页防裁行、Apple Books 底部抽屉式 aA 面板、紧凑型移动书库、100dvh 与安全区适配、翻页自动沉浸及状态栏主题联动",
+  "version": "2.0.2",
+  "publishedAt": "2026-12-03T03:52:18Z",
+  "notes": "v2.0.2 移动端单击屏幕任意处自动沉浸全屏：隐藏浏览器地址栏与系统状态/导航栏，并保持阅读分页锚点自适应",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "9f8b6e0965901f821fce9f73c0e7e59ed5e662d2a105f3c3817ca4478dc9eb66",
+      "sha256": "6d31638bbe66b070c9929338f11ff88d1501ce35145e616d78adb107c4701437",
       "assets": [
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
-          "sha256": "afe45a9289a0e10b95237d79dd11e1a00760a4c79dfdff0441b8596a688ec708"
+          "sha256": "08d93151cb0121d2bbc9a5b3473f2b7f137a94205518dfef5a2abd55bc0eba13"
         },
         {
           "path": "css/workstation.css",
@@ -40,12 +40,12 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "3343b21f7341ffca62099af9b264dfca23848e5210dd144651755c74f8d9492e"
+          "sha256": "49e66c28aea7f6ab9daa04d84e3f8a2f77d19d91e38772aee8e278d81c356b2e"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "60c9f2cdaa7aa8ee88db6a4fa46b92dde468f9a829e5edfa6887ff27403a46ad"
+          "sha256": "3dd29b1727aa627db466890b34f09d2f8b123ba27f4f5caabbd647bb4b834039"
         },
         {
           "path": "js/search-dl.js",
