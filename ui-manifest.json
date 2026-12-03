@@ -1,11 +1,11 @@
 {
-  "version": "2.0.2",
-  "publishedAt": "2026-12-03T03:52:18Z",
-  "notes": "v2.0.2 移动端单击屏幕任意处自动沉浸全屏：隐藏浏览器地址栏与系统状态/导航栏，并保持阅读分页锚点自适应",
+  "version": "2.1.0",
+  "publishedAt": "2026-12-03T05:56:35Z",
+  "notes": "v2.1.0 1:1 复刻最新 iPhone Apple Books 网页阅读器与书库交互：极简×/≡态、右下角4层磨砂堆叠胶囊、3×2双明暗主题矩阵与亮度条、自定义主题实时预览与字体内联展开、搜词/跳页双模与今日阅读目标圆环",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "6d31638bbe66b070c9929338f11ff88d1501ce35145e616d78adb107c4701437",
+      "sha256": "c85554ecd17e2dc43c519546162d469a68b76882fc7e0611cc21d194ba8d5a64",
       "assets": [
         {
           "path": "css/tokens.css",
@@ -20,7 +20,7 @@
         {
           "path": "css/reader.css",
           "url": "zweb/static/css/reader.css",
-          "sha256": "aecddc3abd0784486d648ca5a26a675abd9b336ae4c80cb418c8f70491fd6b34"
+          "sha256": "8e4bff4eb1a8bb4fa59cc34cd693ff83c5c160f933ecdfd46212a0f0dd1c2203"
         },
         {
           "path": "js/api.js",
@@ -35,12 +35,12 @@
         {
           "path": "js/library.js",
           "url": "zweb/static/js/library.js",
-          "sha256": "3503f3b6eadaeca1c54a2e7d6fbef9756e119b30ec9096ba3d58e3509ea3364c"
+          "sha256": "6eb8cccd2696c6303a621b1487d49138fa96254c61c537f385c75923d2a4bc3c"
         },
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "49e66c28aea7f6ab9daa04d84e3f8a2f77d19d91e38772aee8e278d81c356b2e"
+          "sha256": "4a9e2398e375e8d4d6f0b50b661943dcfc9a6d10f6b7ba809a9e7c3969a12f94"
         },
         {
           "path": "js/main.js",

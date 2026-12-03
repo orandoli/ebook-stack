@@ -1,6 +1,8 @@
 import { $, api, apiDelete, apiUpload, esc, fmt, fmtTime, showToast, confirmInline } from "./api.js";
+import { getTodayReadingStats, setDailyReadingGoal } from "./reader.js";
 
 const VIEW_MODE_KEY = "ebook_zweb_lib_view";
+const GOAL_PRESETS = [15, 30, 60, 120];
 let libStatus = "";
 let libExt = "";
 let libQuery = "";
@@ -15,6 +17,28 @@ let libraryInitialized = false;
 let callbacks = { openReader: null, onBackToSearch: null };
 
 const ICON_MORE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+const ICON_BOOK = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
+const ICON_CHECK = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>';
+const ICON_DL = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
+const ICON_TRASH = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+
+function renderReadingGoalRing() {
+  const stats = getTodayReadingStats();
+  const arc = $("#libGoalArc");
+  const txt = $("#libGoalText");
+  const btn = $("#btnLibGoal");
+  const circ = 65.97;
+  const ratio = Math.max(0, Math.min(1, stats.seconds / Math.max(60, stats.targetMins * 60)));
+  if (arc) {
+    arc.style.strokeDashoffset = (circ * (1 - ratio)).toFixed(2);
+  }
+  if (txt) {
+    txt.textContent = stats.minutes + "/" + stats.targetMins + "分";
+  }
+  if (btn) {
+    btn.title = "今日阅读 " + stats.minutes + " / " + stats.targetMins + " 分钟（点击切换每日目标）";
+  }
+}
 
 function hashPaletteIndex(bookId) {
   const s = String(bookId || "book");
@@ -77,27 +101,27 @@ function renderContinueRow(list) {
     const prog = b.progress || {};
     const pct = Math.round(Number(prog.percent || 0));
     const chLabel = prog.chapterTitle || (b.ext === "pdf" ? "PDF 文档" : "点击继续阅读");
-    return '<button type="button" class="continue-card" data-open-book="' + esc(b.id) + '">' +
-      '<div class="continue-cover-slot">' + renderBookCoverHtml(b, true) + "</div>" +
-      '<div class="continue-info">' +
-        '<div class="continue-title">' + esc(b.title) + "</div>" +
-        '<div class="continue-ch">' + esc(chLabel) + "</div>" +
-        '<div class="continue-prog-row">' +
-          '<div class="continue-prog-track"><div class="continue-prog-fill" style="width:' + Math.min(100, Math.max(2, pct)) + '%"></div></div>' +
-          '<span class="continue-prog-pct">' + (b.status === "finished" ? "已读完" : (pct + "%")) + "</span>" +
+    return '<div class="continue-card-wrap">' +
+      '<button type="button" class="continue-card" data-open-book="' + esc(b.id) + '">' +
+        '<div class="continue-cover-slot">' + renderBookCoverHtml(b, true) + "</div>" +
+        '<div class="continue-info">' +
+          '<div class="continue-title">' + esc(b.title) + "</div>" +
+          '<div class="continue-ch">' + esc(chLabel) + "</div>" +
+          '<div class="continue-prog-row">' +
+            '<div class="continue-prog-track"><div class="continue-prog-fill" style="width:' + Math.min(100, Math.max(2, pct)) + '%"></div></div>' +
+            '<span class="continue-prog-pct">' + (b.status === "finished" ? "已读完" : (pct + "%")) + "</span>" +
+          "</div>" +
         "</div>" +
+      "</button>" +
+      '<div class="shelf-more-wrap continue-more-wrap">' +
+        '<button type="button" class="shelf-more-btn" data-menu-btn="cont-' + esc(b.id) + '" aria-label="更多操作" title="更多操作">' + ICON_MORE + "</button>" +
+        buildBookMenuHtml(b, "cont-" + b.id) +
       "</div>" +
-    "</button>";
+    "</div>";
   }).join("");
 
   bindCoverFallbacks(row);
-  row.querySelectorAll("[data-open-book]").forEach((el) => {
-    el.onclick = () => {
-      if (typeof callbacks.openReader === "function") {
-        callbacks.openReader(el.getAttribute("data-open-book"));
-      }
-    };
-  });
+  bindBookMenuActions(row);
 }
 
 function renderCollectionsBar(collections, totalCount) {
@@ -146,24 +170,121 @@ function closeAllShelfMenus() {
   document.querySelectorAll(".shelf-menu").forEach((m) => m.classList.add("hide"));
 }
 
-function buildBookMenuHtml(b) {
+function buildBookMenuHtml(b, menuKey) {
+  const key = menuKey || b.id;
   const colIds = Array.isArray(b.collectionIds) ? b.collectionIds : [];
   let colHtml = "";
   if (currentCollections.length) {
-    colHtml = '<div class="shelf-menu-sep"></div><div class="shelf-menu-label">书单归类</div>' +
+    colHtml = '<div class="shelf-menu-sep"></div><div class="shelf-menu-label">添加到藏书</div>' +
       currentCollections.map((c) => {
         const checked = colIds.includes(c.id);
         return '<button type="button" class="' + (checked ? "col-checked" : "") + '" data-toggle-col="' + esc(c.id) + '" data-book-id="' + esc(b.id) + '" data-in-col="' + (checked ? "1" : "0") + '">' +
-          (checked ? "✓ " : "+ ") + esc(c.name) + "</button>";
+          "<span>" + (checked ? "✓ " : "+ ") + esc(c.name) + "</span></button>";
       }).join("");
   }
-  return '<div class="shelf-menu hide" data-menu-pop="' + esc(b.id) + '">' +
-    '<button type="button" data-open-book="' + esc(b.id) + '">开始阅读</button>' +
-    '<a href="' + esc(b.downloadUrl) + '" download="' + esc(b.title + "." + b.ext) + '">下载原文件</a>' +
+  const doneBtn = b.status !== "finished"
+    ? '<button type="button" data-mark-done="' + esc(b.id) + '"><span>标记为已读完</span>' + ICON_CHECK + "</button>"
+    : "";
+  return '<div class="shelf-menu hide" data-menu-pop="' + esc(key) + '">' +
+    '<button type="button" data-open-book="' + esc(b.id) + '"><span>开始阅读</span>' + ICON_BOOK + "</button>" +
+    doneBtn +
+    '<a href="' + esc(b.downloadUrl) + '" download="' + esc(b.title + "." + b.ext) + '"><span>下载原文件</span>' + ICON_DL + "</a>" +
     colHtml +
     '<div class="shelf-menu-sep"></div>' +
-    '<button type="button" class="danger" data-rm-book="' + esc(b.id) + '">移出书库</button>' +
+    '<button type="button" class="danger" data-rm-book="' + esc(b.id) + '"><span>移除…</span>' + ICON_TRASH + "</button>" +
   "</div>";
+}
+
+function bindBookMenuActions(container) {
+  if (!container) return;
+  container.querySelectorAll("[data-open-book]").forEach((el) => {
+    el.onclick = () => {
+      closeAllShelfMenus();
+      if (typeof callbacks.openReader === "function") {
+        callbacks.openReader(el.getAttribute("data-open-book"));
+      }
+    };
+  });
+
+  container.querySelectorAll("button[data-menu-btn]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const bid = btn.getAttribute("data-menu-btn");
+      const pop = Array.from(container.querySelectorAll("[data-menu-pop]")).find(
+        (el) => el.getAttribute("data-menu-pop") === bid
+      );
+      const willOpen = openMenuBookId !== bid;
+      closeAllShelfMenus();
+      if (willOpen && pop) {
+        openMenuBookId = bid;
+        pop.classList.remove("hide");
+      }
+    };
+  });
+
+  container.querySelectorAll("button[data-mark-done]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const bid = btn.getAttribute("data-mark-done");
+      btn.disabled = true;
+      api("/api/reader/books/" + encodeURIComponent(bid) + "/progress", {
+        chapterIdx: 0,
+        chapterTitle: "已读完",
+        scrollRatio: 1.0,
+        percent: 100.0,
+      }).then((r) => {
+        closeAllShelfMenus();
+        if (r && r.ok) {
+          showToast("已标记为读完", "ok");
+          loadLibrary({ silent: false });
+        } else {
+          btn.disabled = false;
+        }
+      });
+    };
+  });
+
+  container.querySelectorAll("button[data-toggle-col]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const cid = btn.getAttribute("data-toggle-col");
+      const bid = btn.getAttribute("data-book-id");
+      const inCol = btn.getAttribute("data-in-col") === "1";
+      btn.disabled = true;
+      const req = inCol
+        ? apiDelete("/api/library/collections/" + encodeURIComponent(cid) + "/books/" + encodeURIComponent(bid))
+        : api("/api/library/collections/" + encodeURIComponent(cid) + "/books", { bookId: bid });
+      req.then((r) => {
+        closeAllShelfMenus();
+        if (r && r.ok) {
+          showToast(inCol ? "已从书单移除" : "已加入书单", "ok");
+          loadLibrary({ silent: false });
+        } else {
+          btn.disabled = false;
+        }
+      });
+    };
+  });
+
+  container.querySelectorAll("button[data-rm-book]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const bid = btn.getAttribute("data-rm-book");
+      confirmInline(btn, "确认移出?", () => {
+        btn.disabled = true;
+        apiDelete("/api/library/books/" + encodeURIComponent(bid)).then((r) => {
+          closeAllShelfMenus();
+          if (r && r.ok) {
+            showToast("已从我的书库移出", "warn");
+            loadLibrary({ silent: false });
+          } else {
+            btn.disabled = false;
+            showToast((r && r.detail) || "移出失败", "bad");
+          }
+        });
+      });
+    };
+  });
 }
 
 function renderBookshelfGrid(books) {
@@ -210,15 +331,11 @@ function renderBookshelfGrid(books) {
   } else {
     grid.innerHTML = books.map((b) => {
       const pct = Math.round(Number((b.progress && b.progress.percent) || 0));
-      let statusText = "未读";
-      let statusCls = "shelf-status";
+      let statusHtml = '<span class="shelf-badge-new">新增</span>';
       if (b.status === "finished" || pct >= 99) {
-        statusText = "已读完";
-        statusCls += " is-done";
+        statusHtml = '<span class="shelf-status is-done">已读完</span>';
       } else if (pct > 0 || b.status === "reading") {
-        statusText = "已读 " + pct + "%";
-      } else if (b.size) {
-        statusText = fmt(b.size);
+        statusHtml = '<span class="shelf-status num">' + pct + "%</span>";
       }
 
       return '<article class="shelf-book" data-book-id="' + esc(b.id) + '">' +
@@ -229,7 +346,7 @@ function renderBookshelfGrid(books) {
           '<div class="shelf-title" data-open-book="' + esc(b.id) + '" title="' + esc(b.title) + '">' + esc(b.title) + "</div>" +
           '<div class="shelf-author">' + esc(b.author || b.ext.toUpperCase()) + "</div>" +
           '<div class="shelf-foot">' +
-            '<span class="' + statusCls + '">' + esc(statusText) + "</span>" +
+            statusHtml +
             '<div class="shelf-more-wrap">' +
               '<button type="button" class="shelf-more-btn" data-menu-btn="' + esc(b.id) + '" aria-label="更多操作" title="更多操作">' + ICON_MORE + "</button>" +
               buildBookMenuHtml(b) +
@@ -241,70 +358,7 @@ function renderBookshelfGrid(books) {
   }
 
   bindCoverFallbacks(grid);
-  grid.querySelectorAll("[data-open-book]").forEach((el) => {
-    el.onclick = () => {
-      closeAllShelfMenus();
-      if (typeof callbacks.openReader === "function") {
-        callbacks.openReader(el.getAttribute("data-open-book"));
-      }
-    };
-  });
-
-  grid.querySelectorAll("button[data-menu-btn]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-menu-btn");
-      const pop = grid.querySelector('[data-menu-pop="' + bid + '"]');
-      const willOpen = openMenuBookId !== bid;
-      closeAllShelfMenus();
-      if (willOpen && pop) {
-        openMenuBookId = bid;
-        pop.classList.remove("hide");
-      }
-    };
-  });
-
-  grid.querySelectorAll("button[data-toggle-col]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const cid = btn.getAttribute("data-toggle-col");
-      const bid = btn.getAttribute("data-book-id");
-      const inCol = btn.getAttribute("data-in-col") === "1";
-      btn.disabled = true;
-      const req = inCol
-        ? apiDelete("/api/library/collections/" + encodeURIComponent(cid) + "/books/" + encodeURIComponent(bid))
-        : api("/api/library/collections/" + encodeURIComponent(cid) + "/books", { bookId: bid });
-      req.then((r) => {
-        closeAllShelfMenus();
-        if (r && r.ok) {
-          showToast(inCol ? "已从书单移除" : "已加入书单", "ok");
-          loadLibrary({ silent: false });
-        } else {
-          btn.disabled = false;
-        }
-      });
-    };
-  });
-
-  grid.querySelectorAll("button[data-rm-book]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-rm-book");
-      confirmInline(btn, "确认移出?", () => {
-        btn.disabled = true;
-        apiDelete("/api/library/books/" + encodeURIComponent(bid)).then((r) => {
-          closeAllShelfMenus();
-          if (r && r.ok) {
-            showToast("已从我的书库移出", "warn");
-            loadLibrary({ silent: false });
-          } else {
-            btn.disabled = false;
-            showToast((r && r.detail) || "移出失败", "bad");
-          }
-        });
-      });
-    };
-  });
+  bindBookMenuActions(grid);
 }
 
 export function loadLibrary(opts) {
@@ -643,6 +697,18 @@ export function initLibrary(opts) {
     if (target && target.closest && target.closest(".shelf-more-wrap")) return;
     closeAllShelfMenus();
   });
+
+  renderReadingGoalRing();
+  window.addEventListener("zweb:reading-stats", renderReadingGoalRing);
+  if ($("#btnLibGoal")) {
+    $("#btnLibGoal").onclick = () => {
+      const cur = getTodayReadingStats();
+      const idx = GOAL_PRESETS.indexOf(cur.targetMins);
+      const next = GOAL_PRESETS[(idx + 1) % GOAL_PRESETS.length];
+      setDailyReadingGoal(next);
+      showToast("每日阅读目标已设为 " + next + " 分钟", "ok");
+    };
+  }
 }
 
 export function getLastLibraryPayload() {
