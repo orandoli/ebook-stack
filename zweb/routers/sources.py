@@ -25,15 +25,24 @@ class SourceDownloadReq(BaseModel):
 def make_router(
     require_user: Callable[..., dict[str, Any]],
     require_admin: Callable[..., dict[str, Any]],
+    optional_user: Optional[Callable[..., Optional[dict[str, Any]]]] = None,
 ) -> APIRouter:
     router = APIRouter()
+    guest_or_user = optional_user or require_user
 
     @router.get("/api/sources")
     async def list_user_sources(
         request: Request,
-        _user: dict[str, Any] = Depends(require_user),
+        user: Optional[dict[str, Any]] = Depends(guest_or_user),
     ):
-        return {"ok": True, "sources": request.app.state.sources.list_sources(include_admin=False)}
+        return {
+            "ok": True,
+            "authenticated": user is not None,
+            "sources": request.app.state.sources.list_sources(
+                include_admin=False,
+                include_local=user is not None,
+            ),
+        }
 
     @router.get("/api/sources/search")
     async def search_source(
@@ -44,10 +53,10 @@ def make_router(
         lang: str = Query("", max_length=32),
         page: int = Query(1, ge=1, le=50),
         limit: int = Query(20, ge=1, le=40),
-        user: dict[str, Any] = Depends(require_user),
+        user: Optional[dict[str, Any]] = Depends(guest_or_user),
     ):
         return await request.app.state.sources.search(
-            user["id"],
+            user["id"] if user else "",
             source=source,
             query=q,
             ext=ext,

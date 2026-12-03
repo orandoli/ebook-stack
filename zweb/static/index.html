@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.3.0">
+<meta name="zweb-ui-version" content="2.4.0">
 <title>Z-Library 工作台</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.3.0-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.3.0-4550c9">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.3.0-66f717">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.0-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.0-4550c9">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.0-66f717">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -586,12 +586,12 @@
       </span>
       <span class="brand-title">Z-Library 工作台</span>
     </div>
-    <h2 class="auth-title" id="authOverlayTitle">登录你的书房</h2>
-    <p class="auth-sub" id="authOverlaySub">登录后即可使用搜书下载、私人云书库与跨端进度同步。</p>
+    <h2 class="auth-title" id="authOverlayTitle">管理员控制台登录</h2>
+    <p class="auth-sub" id="authOverlaySub">仅限管理员账号登录书源、号池与成员管理控制台。</p>
     <form class="auth-form" id="authForm" autocomplete="on">
       <label class="field-col">
         <span class="small">用户名</span>
-        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入用户名" required>
+        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入管理员用户名" required>
       </label>
       <label class="field-col">
         <span class="small">密码</span>
@@ -602,10 +602,10 @@
         <input type="password" id="authPassConfirm" autocomplete="new-password" placeholder="请再次输入密码">
       </label>
       <div class="auth-err hide" id="authErr" role="alert"></div>
-      <button type="submit" class="auth-submit" id="btnAuthSubmit">登录</button>
+      <button type="submit" class="auth-submit" id="btnAuthSubmit">登录控制台</button>
     </form>
     <div class="auth-foot">
-      <span id="authFootHint">30 天免重复登录 · Cookie HttpOnly 保护</span>
+      <a class="ghost btn-sm" href="/books" id="authReaderPortalLink">普通读者请前往云书房 ↗</a>
       <button type="button" class="ghost btn-sm hide" id="btnAuthCancel">暂不设置</button>
     </div>
   </div>

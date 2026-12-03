@@ -491,7 +491,15 @@ async function bootstrap() {
   });
 
   const me = await initAuth({
+    portal: "admin",
+    allowGuest: false,
     onAuthenticated: () => bootAuthenticatedApp(),
+    onLoggedOut: () => {
+      appState.lastPool = null;
+      appState.lastDomains = null;
+      appState.lastProxies = null;
+      appState.lastStatus = null;
+    },
     onOpenUsersTab: () => openAdminDrawer("users"),
   });
   if (me && me.authenticated) {

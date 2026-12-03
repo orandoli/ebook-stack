@@ -9,7 +9,16 @@ import {
 } from "./api.js";
 
 const PREFS_STORAGE_KEY = "ebook_zweb_reader_v21_prefs";
-const GOAL_STORAGE_KEY = "ebook_zweb_reading_goal_v1";
+const LEGACY_GOAL_STORAGE_KEY = "ebook_zweb_reading_goal_v1";
+const GOAL_STORAGE_PREFIX = "ebook_zweb_reading_goal_v2:";
+
+let statsUserKey = "guest";
+let statsSyncCallback = null;
+let statsSyncTimer = null;
+
+function goalStorageKey() {
+  return GOAL_STORAGE_PREFIX + (statsUserKey || "guest");
+}
 
 const DEFAULT_PREFS = {
   preset: "quiet", // original | quiet | paper | bold | calm | focus
@@ -126,7 +135,7 @@ function todayDateKey() {
 function loadRawGoalStore() {
   const today = todayDateKey();
   try {
-    const raw = JSON.parse(localStorage.getItem(GOAL_STORAGE_KEY) || "{}");
+    const raw = JSON.parse(localStorage.getItem(goalStorageKey()) || "{}");
     const targetMins = Math.max(5, Math.min(480, Number(raw.targetMins) || 30));
     const history = (raw.history && typeof raw.history === "object") ? { ...raw.history } : {};
     const rawTodaySecs = raw.date === today ? Math.max(0, Number(raw.seconds) || 0) : 0;
@@ -156,7 +165,105 @@ function saveRawGoalStore(store) {
     history: prunedHistory,
     bestStreak: Math.max(0, Math.round(Number(store.bestStreak) || 0)),
   };
-  try { localStorage.setItem(GOAL_STORAGE_KEY, JSON.stringify(payload)); } catch (_) { }
+  try { localStorage.setItem(goalStorageKey(), JSON.stringify(payload)); } catch (_) { }
+  return payload;
+}
+
+function scheduleGoalSync(immediate) {
+  if (!statsSyncCallback || statsUserKey === "guest") return;
+  if (statsSyncTimer) {
+    clearTimeout(statsSyncTimer);
+    statsSyncTimer = null;
+  }
+  const run = () => {
+    statsSyncTimer = null;
+    if (statsSyncCallback && statsUserKey !== "guest") {
+      statsSyncCallback(getRawReadingGoalPayload());
+    }
+  };
+  if (immediate) {
+    run();
+  } else {
+    statsSyncTimer = setTimeout(run, 1800);
+  }
+}
+
+export function getRawReadingGoalPayload() {
+  const store = loadRawGoalStore();
+  return {
+    targetMins: store.targetMins,
+    history: store.history,
+    bestStreak: store.bestStreak,
+  };
+}
+
+export function setReadingStatsUser(userId, serverGoal, onSync) {
+  if (statsSyncTimer) {
+    clearTimeout(statsSyncTimer);
+    statsSyncTimer = null;
+  }
+  statsUserKey = userId ? String(userId) : "guest";
+  statsSyncCallback = typeof onSync === "function" ? onSync : null;
+
+  if (!userId) {
+    window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
+    return;
+  }
+
+  let hasLocalV2 = false;
+  try {
+    hasLocalV2 = localStorage.getItem(goalStorageKey()) !== null;
+  } catch (_) { }
+
+  // Migrate legacy v1 local storage ONCE only when converting implicit __local__ account
+  if (!hasLocalV2 && statsUserKey === "__local__") {
+    try {
+      const legacy = JSON.parse(localStorage.getItem(LEGACY_GOAL_STORAGE_KEY) || "null");
+      if (legacy && typeof legacy === "object") {
+        localStorage.setItem(goalStorageKey(), JSON.stringify(legacy));
+        localStorage.removeItem(LEGACY_GOAL_STORAGE_KEY);
+      }
+    } catch (_) { }
+  }
+
+  if (serverGoal && typeof serverGoal === "object") {
+    const cur = loadRawGoalStore();
+    const srvHist = (serverGoal.history && typeof serverGoal.history === "object") ? serverGoal.history : {};
+    const mergedHist = { ...cur.history };
+    let localAhead = false;
+
+    for (const [k, v] of Object.entries(srvHist)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const sv = Math.max(0, Math.round(Number(v) || 0));
+      const lv = Math.max(0, Math.round(Number(mergedHist[k]) || 0));
+      if (sv > lv) mergedHist[k] = sv;
+    }
+    for (const [k, v] of Object.entries(cur.history || {})) {
+      if (Math.round(Number(v) || 0) > Math.round(Number(srvHist[k]) || 0)) {
+        localAhead = true;
+      }
+    }
+
+    const srvTarget = Math.max(5, Math.min(480, Math.round(Number(serverGoal.targetMins) || 0)));
+    const nextTarget = srvTarget || cur.targetMins;
+    const today = todayDateKey();
+    const nextSecs = Math.max(cur.seconds, Math.round(Number(mergedHist[today]) || 0));
+    if (nextSecs > 0) mergedHist[today] = nextSecs;
+
+    const streak = computeStreakCount(mergedHist, Math.max(60, nextTarget * 60));
+    const nextBest = Math.max(cur.bestStreak, Math.round(Number(serverGoal.bestStreak) || 0), streak);
+    saveRawGoalStore({
+      date: today,
+      seconds: nextSecs,
+      targetMins: nextTarget,
+      history: mergedHist,
+      bestStreak: nextBest,
+    });
+    if (localAhead && statsSyncCallback) {
+      scheduleGoalSync(false);
+    }
+  }
+  window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
 }
 
 function computeStreakCount(history, targetSecs) {
@@ -231,6 +338,7 @@ export function setDailyReadingGoal(targetMins) {
   const streak = computeStreakCount(store.history, Math.max(60, store.targetMins * 60));
   store.bestStreak = Math.max(store.bestStreak, streak);
   saveRawGoalStore(store);
+  scheduleGoalSync(true);
   window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
   return getTodayReadingStats();
 }
@@ -248,6 +356,7 @@ function recordActiveReadingPulse() {
       const streak = computeStreakCount(store.history, Math.max(60, store.targetMins * 60));
       store.bestStreak = Math.max(store.bestStreak, streak);
       saveRawGoalStore(store);
+      scheduleGoalSync(false);
       window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
     }
   }

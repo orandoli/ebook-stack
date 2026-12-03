@@ -1,16 +1,16 @@
 {
-  "version": "2.3.0",
-  "publishedAt": "2026-12-03T09:46:52Z",
-  "notes": "1:1 Apple Books Collections (flat list, edit mode, finished timeline, frosted menu, multi-select, manual sort & PDF covers)",
+  "version": "2.4.0",
+  "publishedAt": "2026-12-03T10:37:39Z",
+  "notes": "Separate admin/reader login, /books top-right account entry, guest search browsing & per-user synced history/goal",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "ea20c46314614221acee7b22bcd6cbb97f741a04fd6b05006440b4306e867421",
+      "sha256": "fe24e583e948c650548ab22da6b5e29f5b9d0fcb786a1004b2fa16538ca6be00",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "7b1ead83c3d30f922feee69fc106351b0b939ba026205d33bce3a31325788cc9"
+          "sha256": "a57b5eb64743d9ae668fd8053e3a6af9342a085c9337400c057d7049bce831b4"
         },
         {
           "path": "css/tokens.css",
@@ -30,7 +30,7 @@
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "fbc081d28e3406b53dde1231acf39998609f62569d851b9c728a8123fa636873"
+          "sha256": "d5683928f6c48b8e1137fe56e53411affb241248ce80e28294308f18c69acd46"
         },
         {
           "path": "js/api.js",
@@ -40,7 +40,7 @@
         {
           "path": "js/auth.js",
           "url": "zweb/static/js/auth.js",
-          "sha256": "90286229a1d95446815eb8394a506483f59e855ffdd9504ab56d248c1e1ae3ed"
+          "sha256": "297caa219c26bfbbd814d7d5e07bc24c72a76da587919f91e52463c02041b942"
         },
         {
           "path": "js/library.js",
@@ -50,17 +50,17 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "d85462ab4790b42b382e3270b91cc06c6b4768aa3be992b09e4e57064c550b7c"
+          "sha256": "7bacd3522b8188dc8c4dc11bac35a62659dd4fd42e0aacb6b9327325b3b29a73"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "defb413a814e5ca9e22e6fefd74c5b20da11371b18dd4b2e519c2b1755c29a67"
+          "sha256": "ae45dbf97639b51a6830d0ee2084aa10d9e2fe14a25cd5b3830ccd06ed05b073"
         },
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "ec20f9f3dd3dd181ed242c05500022be29d209bbb8b315cc0660af9a5e14706e"
+          "sha256": "6572b02cae7aff668d670be8232bce480dc6666c121b5ee5cc0dc50aa25598a4"
         },
         {
           "path": "js/search-dl.js",

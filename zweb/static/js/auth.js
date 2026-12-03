@@ -11,9 +11,28 @@ import {
   closeDialogFocus,
 } from "./api.js";
 
-let authCallbacks = { onAuthenticated: null, onOpenUsersTab: null };
+const AUTH_CHANNEL_NAME = "ebook_stack_library";
+
+let authCallbacks = {
+  portal: "reader",
+  allowGuest: false,
+  onAuthenticated: null,
+  onLoggedOut: null,
+  onAuthChange: null,
+  onOpenUsersTab: null,
+};
 let authOverlayMode = "login"; // "login" | "setup"
 let authOverlayDismissible = false;
+let authEventsBound = false;
+let authBroadcastCh = null;
+
+function broadcastAuthChanged() {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    if (!authBroadcastCh) authBroadcastCh = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    authBroadcastCh.postMessage({ type: "auth-changed" });
+  } catch (_) { }
+}
 
 function setAuthError(msg) {
   const el = $("#authErr");
@@ -29,20 +48,37 @@ function setAuthError(msg) {
 
 export function openAuthOverlay(mode, dismissible) {
   authOverlayMode = mode === "setup" ? "setup" : "login";
-  authOverlayDismissible = !!dismissible;
+  authOverlayDismissible = dismissible === undefined ? !!authCallbacks.allowGuest : !!dismissible;
   const ov = $("#authOverlay");
   if (!ov) return;
   const isSetup = authOverlayMode === "setup";
+  const isAdminPortal = authCallbacks.portal === "admin";
   if ($("#authOverlayTitle")) {
-    $("#authOverlayTitle").textContent = isSetup ? "创建管理员账号" : "登录你的书房";
+    if (isSetup) {
+      $("#authOverlayTitle").textContent = "创建管理员账号";
+    } else if (isAdminPortal) {
+      $("#authOverlayTitle").textContent = "管理员控制台登录";
+    } else {
+      $("#authOverlayTitle").textContent = "登录云书房";
+    }
   }
   if ($("#authOverlaySub")) {
-    $("#authOverlaySub").textContent = isSetup
-      ? "设置首个管理员账号后，系统将启用账号密码保护，并支持创建多位成员账号。"
-      : "登录后即可使用搜书下载、私人云书库与跨端阅读进度同步。";
+    if (isSetup) {
+      $("#authOverlaySub").textContent = "创建管理员并开启登录保护：当前本地图书、藏书与阅读进度将自动迁移至该管理员账号。";
+    } else if (isAdminPortal) {
+      $("#authOverlaySub").textContent = "仅限管理员账号登录书源、号池与成员管理控制台。";
+    } else {
+      $("#authOverlaySub").textContent = "输入管理员为您分配的账号与密码，同步书架、藏书、阅读目标与搜索历史。";
+    }
   }
   if ($("#btnAuthSubmit")) {
-    $("#btnAuthSubmit").textContent = isSetup ? "创建并进入书房" : "登录";
+    if (isSetup) {
+      $("#btnAuthSubmit").textContent = "创建并登录";
+    } else if (isAdminPortal) {
+      $("#btnAuthSubmit").textContent = "登录控制台";
+    } else {
+      $("#btnAuthSubmit").textContent = "登录";
+    }
   }
   if ($("#authPass")) {
     $("#authPass").setAttribute("autocomplete", isSetup ? "new-password" : "current-password");
@@ -57,6 +93,10 @@ export function openAuthOverlay(mode, dismissible) {
   }
   if ($("#btnAuthCancel")) {
     $("#btnAuthCancel").classList.toggle("hide", !authOverlayDismissible);
+    $("#btnAuthCancel").textContent = isSetup ? "暂不设置" : "稍后登录";
+  }
+  if ($("#btnCloseAuthOverlay")) {
+    $("#btnCloseAuthOverlay").classList.toggle("hide", !authOverlayDismissible);
   }
   setAuthError("");
   ov.classList.remove("hide");
@@ -64,12 +104,17 @@ export function openAuthOverlay(mode, dismissible) {
   openDialogFocus(ov, $("#authUser"));
 }
 
-function closeAuthOverlay() {
+export function closeAuthOverlay() {
   const ov = $("#authOverlay");
   if (!ov || ov.classList.contains("hide")) return;
   ov.classList.add("hide");
   document.body.style.overflow = "";
   closeDialogFocus(ov);
+}
+
+function dismissAuthOverlay() {
+  closeAuthOverlay();
+  window.dispatchEvent(new CustomEvent("zweb:auth-dismissed"));
 }
 
 function applyUserToUi(info) {
@@ -80,17 +125,18 @@ function applyUserToUi(info) {
   const isAdmin = !!(user && user.role === "admin");
   const isImplicit = !!(user && user.implicit);
   const hasAccounts = !!(info && info.hasAccounts);
-  const showAccountChrome = hasAccounts || (info && info.authMode === "session");
+  const isAdminPortal = authCallbacks.portal === "admin";
+  const showAdminAccountChrome = hasAccounts || (info && info.authMode === "session") || isAdminPortal;
 
   const adminBtn = $("#btnOpenAdmin");
   if (adminBtn) adminBtn.classList.toggle("hide", !isAdmin);
 
   const menuAnchor = $("#userMenuAnchor");
-  if (menuAnchor) menuAnchor.classList.toggle("hide", !showAccountChrome);
+  if (menuAnchor) menuAnchor.classList.toggle("hide", !showAdminAccountChrome);
   const usersTab = $("#drawerTabUsers");
-  if (usersTab) usersTab.classList.toggle("hide", !(isAdmin && showAccountChrome));
+  if (usersTab) usersTab.classList.toggle("hide", !isAdmin);
 
-  const label = (user && user.username) || "书房";
+  const label = (user && user.username) || (info && !info.authenticated ? "未登录" : "书房");
   const initial = label.slice(0, 1).toUpperCase();
   if ($("#userAvatarDot")) $("#userAvatarDot").textContent = initial;
   if ($("#userMenuLabel")) $("#userMenuLabel").textContent = label;
@@ -104,9 +150,12 @@ function applyUserToUi(info) {
     } else if (isAdmin) {
       roleEl.textContent = "管理员";
       roleEl.className = "pill acc";
-    } else {
+    } else if (user) {
       roleEl.textContent = "成员";
       roleEl.className = "pill ok";
+    } else {
+      roleEl.textContent = "未登录";
+      roleEl.className = "pill";
     }
   }
 
@@ -114,6 +163,10 @@ function applyUserToUi(info) {
   if ($("#btnOpenPwdModal")) $("#btnOpenPwdModal").classList.toggle("hide", isImplicit || !user);
   if ($("#btnOpenUsersTab")) $("#btnOpenUsersTab").classList.toggle("hide", !isAdmin);
   if ($("#btnLogout")) $("#btnLogout").classList.toggle("hide", isImplicit || !user);
+
+  if (typeof authCallbacks.onAuthChange === "function") {
+    authCallbacks.onAuthChange(info);
+  }
 }
 
 function closeUserPopover() {
@@ -123,7 +176,7 @@ function closeUserPopover() {
   if (btn) btn.setAttribute("aria-expanded", "false");
 }
 
-function openPwdModal() {
+export function openPwdModal() {
   closeUserPopover();
   const bd = $("#pwdModalBackdrop");
   const box = $("#pwdModalBox");
@@ -141,6 +194,38 @@ function closePwdModal() {
   if (!bd || bd.classList.contains("hide")) return;
   bd.classList.add("hide");
   closeDialogFocus(box);
+}
+
+export async function doLogout() {
+  closeUserPopover();
+  try {
+    await fetch("/api/auth/logout", { method: "POST" });
+  } catch (_) { }
+  appState.currentUser = null;
+  const me = await fetch("/api/auth/me").then((r) => r.json()).catch(() => null);
+  const nextInfo = me || {
+    ok: true,
+    authenticated: false,
+    hasAccounts: !!(appState.authInfo && appState.authInfo.hasAccounts),
+    authMode: (appState.authInfo && appState.authInfo.authMode) || "session",
+    user: null,
+  };
+  applyUserToUi(nextInfo);
+  broadcastAuthChanged();
+  showToast("已退出登录", "ok");
+  if (typeof authCallbacks.onLoggedOut === "function") {
+    authCallbacks.onLoggedOut(nextInfo);
+  }
+  if (!authCallbacks.allowGuest) {
+    openAuthOverlay("login", false);
+  }
+  return nextInfo;
+}
+
+export async function refreshAuthState() {
+  const me = await fetch("/api/auth/me").then((r) => r.json()).catch(() => null);
+  if (me) applyUserToUi(me);
+  return me;
 }
 
 export function loadAdminUsers() {
@@ -282,6 +367,9 @@ export function loadAdminUsers() {
 }
 
 function bindAuthEvents() {
+  if (authEventsBound) return;
+  authEventsBound = true;
+
   const form = $("#authForm");
   if (form) {
     form.onsubmit = (e) => {
@@ -307,10 +395,13 @@ function bindAuthEvents() {
       if (btn) btn.disabled = true;
       setAuthError("");
       const url = authOverlayMode === "setup" ? "/api/auth/setup" : "/api/auth/login";
+      const bodyPayload = authOverlayMode === "setup"
+        ? { username, password }
+        : { username, password, portal: authCallbacks.portal || "reader" };
       fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify(bodyPayload),
       }).then(async (r) => {
         const data = await r.json().catch(() => null);
         if (btn) btn.disabled = false;
@@ -318,10 +409,13 @@ function bindAuthEvents() {
           setAuthError((data && data.detail) || "登录失败，请检查用户名与密码");
           return;
         }
+        if ($("#authPass")) $("#authPass").value = "";
+        if ($("#authPassConfirm")) $("#authPassConfirm").value = "";
         closeAuthOverlay();
         showToast(authOverlayMode === "setup" ? "管理员账号已创建并登录" : "欢迎回来，" + username, "ok");
         const me = await fetch("/api/auth/me").then((x) => x.json()).catch(() => null);
         if (me) applyUserToUi(me);
+        broadcastAuthChanged();
         if (typeof authCallbacks.onAuthenticated === "function") {
           authCallbacks.onAuthenticated(me);
         }
@@ -334,9 +428,29 @@ function bindAuthEvents() {
 
   if ($("#btnAuthCancel")) {
     $("#btnAuthCancel").onclick = () => {
-      if (authOverlayDismissible) closeAuthOverlay();
+      if (authOverlayDismissible) dismissAuthOverlay();
     };
   }
+  if ($("#btnCloseAuthOverlay")) {
+    $("#btnCloseAuthOverlay").onclick = () => {
+      if (authOverlayDismissible) dismissAuthOverlay();
+    };
+  }
+  if ($("#authOverlay")) {
+    $("#authOverlay").addEventListener("click", (e) => {
+      if (authOverlayDismissible && e.target === $("#authOverlay")) {
+        dismissAuthOverlay();
+      }
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && authOverlayDismissible) {
+      const ov = $("#authOverlay");
+      if (ov && !ov.classList.contains("hide")) {
+        dismissAuthOverlay();
+      }
+    }
+  });
 
   const userBtn = $("#btnUserMenu");
   const userPop = $("#userPopover");
@@ -417,12 +531,7 @@ function bindAuthEvents() {
 
   if ($("#btnLogout")) {
     $("#btnLogout").onclick = () => {
-      closeUserPopover();
-      fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-        appState.currentUser = null;
-        showToast("已退出登录", "ok");
-        openAuthOverlay("login", false);
-      });
+      doLogout();
     };
   }
 
@@ -461,20 +570,27 @@ function bindAuthEvents() {
   window.addEventListener("zweb:auth-required", () => {
     const ov = $("#authOverlay");
     if (ov && ov.classList.contains("hide")) {
-      openAuthOverlay("login", false);
+      openAuthOverlay("login", !!authCallbacks.allowGuest);
     }
   });
 }
 
 export async function initAuth(callbacks) {
-  authCallbacks = callbacks || {};
+  authCallbacks = Object.assign({
+    portal: "reader",
+    allowGuest: false,
+    onAuthenticated: null,
+    onLoggedOut: null,
+    onAuthChange: null,
+    onOpenUsersTab: null,
+  }, callbacks || {});
   bindAuthEvents();
   const me = await fetch("/api/auth/me").then((r) => r.json()).catch(() => null);
   if (!me) {
-    return { authenticated: true, user: null };
+    return { authenticated: false, user: null };
   }
   applyUserToUi(me);
-  if (!me.authenticated) {
+  if (!me.authenticated && !authCallbacks.allowGuest) {
     openAuthOverlay(me.needsSetup ? "setup" : "login", false);
     return me;
   }

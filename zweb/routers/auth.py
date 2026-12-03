@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 if __package__ == "routers":
     from core.auth import SESSION_COOKIE_NAME
@@ -17,6 +17,12 @@ else:
 class LoginReq(BaseModel):
     username: str
     password: str
+    portal: str = "reader"
+
+
+class ProfileUpdateReq(BaseModel):
+    searchHistory: Optional[list[str]] = Field(default=None, max_length=50)
+    readingGoal: Optional[dict[str, Any]] = None
 
 
 class CreateUserReq(BaseModel):
@@ -98,9 +104,8 @@ def make_router(
     @router.post("/api/auth/login")
     async def auth_login(req: LoginReq, request: Request, response: Response):
         auth_svc = request.app.state.auth
-        user = auth_svc.authenticate(req.username, req.password)
-        if user is None:
-            raise HTTPException(401, "用户名或密码错误")
+        client_ip = (request.client.host if request.client else "") or ""
+        user = auth_svc.login(req.username, req.password, portal=req.portal, client_ip=client_ip)
         token, max_age = auth_svc.create_session(user["id"], request.headers.get("user-agent", ""))
         _set_session_cookie(response, request, token, max_age)
         return {"ok": True, "user": user}
@@ -137,6 +142,23 @@ def make_router(
     ):
         prefs = request.app.state.auth.update_prefs(user["id"], req.model_dump(exclude_none=True))
         return {"ok": True, "prefs": prefs}
+
+    @router.get("/api/auth/profile")
+    async def auth_get_profile(request: Request, user: dict[str, Any] = Depends(require_user)):
+        return {"ok": True, **request.app.state.auth.get_user_profile(user["id"])}
+
+    @router.put("/api/auth/profile")
+    async def auth_update_profile(
+        req: ProfileUpdateReq,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        updated = request.app.state.auth.update_user_profile(
+            user["id"],
+            search_history=req.searchHistory,
+            reading_goal=req.readingGoal,
+        )
+        return {"ok": True, **updated}
 
     @router.get("/api/auth/users")
     async def admin_list_users(request: Request, _admin: dict[str, Any] = Depends(require_admin)):

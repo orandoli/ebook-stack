@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.3.0">
+<meta name="zweb-ui-version" content="2.4.0">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.3.0-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.3.0-66f717">
-<link rel="stylesheet" href="/static/css/books.css?v=2.3.0-fbc081">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.0-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.0-66f717">
+<link rel="stylesheet" href="/static/css/books.css?v=2.4.0-d56839">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -74,25 +74,14 @@
           </svg>
         </button>
 
-        <!-- 账号菜单（Phase 1 零登录模式下自动隐藏；启用多用户后显示） -->
-        <div class="user-pop-anchor hide" id="userMenuAnchor">
-          <button type="button" class="bk-icon-pill bk-user-trigger" id="btnUserMenu" aria-controls="userPopover" aria-expanded="false" title="账号">
-            <span class="user-avatar-dot" id="userAvatarDot">书</span>
-            <span class="sr-only" id="userMenuLabel">书房</span>
-          </button>
-          <div class="user-popover hide" id="userPopover" role="menu" aria-label="账号菜单">
-            <div class="user-pop-head">
-              <span class="user-pop-name" id="userPopName">书房</span>
-              <span class="pill" id="userPopRole">成员</span>
-            </div>
-            <div class="user-pop-menu">
-              <a class="user-pop-item hide" id="bkAdminConsoleLink" href="/admin" role="menuitem">进入书源管理后台 ↗</a>
-              <button type="button" class="user-pop-item hide" id="btnEnableLogin" role="menuitem">启用登录保护…</button>
-              <button type="button" class="user-pop-item hide" id="btnOpenPwdModal" role="menuitem">修改登录密码</button>
-              <button type="button" class="user-pop-item danger hide" id="btnLogout" role="menuitem">退出登录</button>
-            </div>
-          </div>
-        </div>
+        <!-- 账户入口（苹果图书右上角风格，始终可见） -->
+        <button type="button" class="bk-account-btn" id="bkDeskAccountBtn" aria-label="账户" title="账户">
+          <span class="bk-account-avatar" id="bkDeskAccountAvatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>
+            </svg>
+          </span>
+        </button>
       </div>
     </div>
   </header>
@@ -124,6 +113,28 @@
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>
             </svg>
           </button>
+          <button type="button" class="bk-account-btn bk-mobile-only" id="bkMobAccountBtn" aria-label="账户" title="账户">
+            <span class="bk-account-avatar" id="bkMobAccountAvatar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>
+              </svg>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 访客未登录引导卡（允许先逛搜索与分类推荐，登录后同步个人书库与历史） -->
+      <div class="bk-empty-hero bk-home-guest hide" id="bkHomeGuestCard">
+        <div class="bk-empty-icon" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>
+          </svg>
+        </div>
+        <h2 class="bk-empty-title">登录你的云书房</h2>
+        <p class="bk-empty-desc">登录后同步私人书架、藏书、每日阅读目标与搜索历史；未登录也可直接先去「搜索」逛一逛。</p>
+        <div class="bk-empty-actions">
+          <button type="button" class="bk-primary-pill" id="bkGuestLoginBtn">登录账号</button>
+          <button type="button" class="bk-secondary-pill" id="bkGuestExploreBtn">先去搜索逛逛</button>
         </div>
       </div>
 
@@ -461,9 +472,37 @@
   </div>
 </div>
 
-<!-- Web 登录遮罩（Phase 3 开启多用户时生效；当前自动隐藏） -->
+<!-- 苹果图书右上角「账户」面板弹窗 -->
+<div class="modal-backdrop hide" id="bkAccountBackdrop">
+  <div class="modal-box bk-modal-box bk-acc-box" id="bkAccountBox" role="dialog" aria-modal="true" aria-labelledby="bkAccountModalTitle">
+    <div class="modal-head">
+      <h2 id="bkAccountModalTitle">账户</h2>
+      <button type="button" class="bk-text-btn" id="btnCloseAccountSheet">完成</button>
+    </div>
+    <div class="modal-body bk-acc-body">
+      <div class="bk-acc-profile">
+        <div class="bk-acc-avatar-lg" id="bkAccAvatar">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>
+          </svg>
+        </div>
+        <div class="bk-acc-info">
+          <div class="bk-acc-name-row">
+            <span class="bk-acc-name" id="bkAccName">访客模式</span>
+            <span class="bk-acc-role-pill" id="bkAccRolePill">未登录</span>
+          </div>
+          <div class="bk-acc-sub" id="bkAccSub">可自由浏览搜索与分类推荐，登录后同步书架与阅读记录</div>
+        </div>
+      </div>
+      <div class="bk-acc-actions" id="bkAccActions"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Web 登录弹窗（可关闭，允许访客先逛搜索） -->
 <div class="auth-overlay hide" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
   <div class="auth-card">
+    <button type="button" class="auth-close-x hide" id="btnCloseAuthOverlay" aria-label="关闭登录窗口">×</button>
     <div class="auth-brand">
       <span class="bk-brand-glyph" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -473,8 +512,8 @@
       </span>
       <span class="bk-brand-text">云书房</span>
     </div>
-    <h2 class="auth-title" id="authOverlayTitle">登录你的书房</h2>
-    <p class="auth-sub" id="authOverlaySub">登录后即可使用书源搜索、私人云书库与跨端进度同步。</p>
+    <h2 class="auth-title" id="authOverlayTitle">登录云书房</h2>
+    <p class="auth-sub" id="authOverlaySub">输入管理员为您分配的账号与密码，同步书架、藏书、阅读目标与搜索历史。</p>
     <form class="auth-form" id="authForm" autocomplete="on">
       <label class="field-col">
         <span class="small">用户名</span>
@@ -492,8 +531,8 @@
       <button type="submit" class="auth-submit" id="btnAuthSubmit">登录</button>
     </form>
     <div class="auth-foot">
-      <span id="authFootHint">30 天免重复登录 · Cookie HttpOnly 保护</span>
-      <button type="button" class="ghost btn-sm hide" id="btnAuthCancel">暂不设置</button>
+      <span id="authFootHint">由管理员统一创建账号 · Cookie 安全会话保护</span>
+      <button type="button" class="ghost btn-sm hide" id="btnAuthCancel">稍后登录</button>
     </div>
   </div>
 </div>

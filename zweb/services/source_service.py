@@ -102,12 +102,14 @@ class SourceRegistry:
         session_file = self._pool._settings.home / ".config" / "zlib" / "session.json"
         return session_file.is_file(), counts
 
-    def list_sources(self, *, include_admin: bool = False) -> list[dict[str, Any]]:
+    def list_sources(self, *, include_admin: bool = False, include_local: bool = True) -> list[dict[str, Any]]:
         overrides = self._load_overrides()
         zlib_ok, pool_counts = self._is_zlib_healthy() if include_admin else (True, {})
         out: list[dict[str, Any]] = []
         for spec in _BUILTIN_SOURCES:
             sid = spec["id"]
+            if not include_admin and not include_local and sid == "local":
+                continue
             ov = overrides.get(sid) if isinstance(overrides.get(sid), dict) else {}
             enabled = True if not spec["canDisable"] else bool(ov.get("enabled", spec["defaultEnabled"]))
             if include_admin:
@@ -191,6 +193,8 @@ class SourceRegistry:
         return {"ok": True, "sources": self.list_sources(include_admin=True)}
 
     def _search_local_items(self, user_id: str, q: str, ext_clean: str, limit: int) -> list[dict[str, Any]]:
+        if not user_id:
+            return []
         res = self._library.list_bookshelf(user_id, query=q, ext=ext_clean, sort="recent")
         items: list[dict[str, Any]] = []
         for b in res.get("books", [])[:limit]:
@@ -239,7 +243,7 @@ class SourceRegistry:
         if not isinstance(books, list):
             books = []
         refs = [str(b.get("id") or "").strip() for b in books if isinstance(b, dict)]
-        in_lib_map = self._library.map_zrefs_to_book_ids(user_id, refs)
+        in_lib_map = self._library.map_zrefs_to_book_ids(user_id, refs) if user_id else {}
 
         items: list[dict[str, Any]] = []
         for b in books:

@@ -56,7 +56,7 @@ else:
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -147,7 +147,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.include_router(auth_router.make_router(require_user, require_admin, optional_user))
     application.include_router(system.make_router(require_user, require_admin, optional_user))
     application.include_router(search_dl.make_router(require_user, require_admin))
-    application.include_router(sources_router.make_router(require_user, require_admin))
+    application.include_router(sources_router.make_router(require_user, require_admin, optional_user))
     application.include_router(pool.make_router(require_user, require_admin))
     application.include_router(network.make_router(require_user, require_admin))
     application.include_router(library_router.make_router(require_user, require_admin))
@@ -158,11 +158,18 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     @application.middleware("http")
     async def static_cache_policy(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/static/"):
+        path = request.url.path
+        if path.startswith("/static/"):
             if request.query_params.get("v"):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 response.headers["Cache-Control"] = "no-cache"
+        elif (
+            path.startswith(("/api/auth/", "/api/library", "/api/reader", "/api/jobs"))
+            and not path.endswith("/cover")
+            and "cache-control" not in {k.lower() for k in response.headers.keys()}
+        ):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     application.mount(
