@@ -2052,9 +2052,6 @@ async function initBooksUi() {
       renderSearchHistoryChips();
     };
   }
-  document.querySelectorAll("#bkTrendingChips button[data-kw]").forEach((btn) => {
-    btn.onclick = () => triggerSearch(btn.getAttribute("data-kw") || "");
-  });
   document.querySelectorAll("#bkExtPills button[data-bk-ext]").forEach((btn) => {
     btn.onclick = () => {
       searchExt = btn.getAttribute("data-bk-ext") || "";

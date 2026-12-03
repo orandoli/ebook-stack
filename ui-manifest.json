@@ -1,16 +1,16 @@
 {
-  "version": "2.2.3",
-  "publishedAt": "2026-12-03T08:56:41Z",
-  "notes": "1:1 Apple Books context menu, Home reading goal gauge & streak, and Search categorized recommendations",
+  "version": "2.2.4",
+  "publishedAt": "2026-12-03T09:01:34Z",
+  "notes": "Remove redundant quick-discover chips in /books search",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "ba2d0fb30b98fd5e26b908eedffe72c4c9f363ca1dc3dc146395ef67f98c0074",
+      "sha256": "0e2b59ffe1bdc08fdbfb5e11ed547c1dfc07279044db550ef137ce7063fb77dc",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "d66175a9f4857b5b8289529e2de5350ca2424cccbb6e550f5ef80b8ad03da461"
+          "sha256": "6da54e587642e884c2902a7e4edaf26b88462e25ab70f9544a5cbba37f290fef"
         },
         {
           "path": "css/tokens.css",
@@ -60,7 +60,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "566c8679ff27bfe69fd17652c9a88965cc572141c6899d0c9f1c372618429f99"
+          "sha256": "e70a1268192d07b00c2eb0538512c17e2a8c293fefeb0748c6bf710b3c56e1d2"
         },
         {
           "path": "js/search-dl.js",

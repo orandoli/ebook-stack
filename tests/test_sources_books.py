@@ -94,6 +94,8 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
         assert "bkStreakWeek" in r_books.text
         assert "bkGoalModalBackdrop" in r_books.text
         assert "探索我的书库" not in r_books.text
+        assert "快捷发现" not in r_books.text
+        assert "bkTrendingChips" not in r_books.text
         assert "Z-Library" not in r_books.text
 
         # Setup admin + create non-admin reader

@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.2.3">
+<meta name="zweb-ui-version" content="2.2.4">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.3-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.2.3-66f717">
-<link rel="stylesheet" href="/static/css/books.css?v=2.2.3-b7578b">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.4-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.2.4-66f717">
+<link rel="stylesheet" href="/static/css/books.css?v=2.2.4-b7578b">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -340,7 +340,7 @@
         </div>
       </div>
 
-      <!-- 空搜索态：最近搜索 + 快捷发现 + 分类推荐 -->
+      <!-- 空搜索态：最近搜索 + 分类推荐 -->
       <div id="bkSearchDiscover">
         <div class="bk-sec hide" id="bkDiscoverHistorySec">
           <div class="bk-sec-head">
@@ -348,20 +348,6 @@
             <button type="button" class="bk-sec-more" id="bkClearHistoryBtn">清空</button>
           </div>
           <div class="bk-keyword-chips" id="bkHistoryChips"></div>
-        </div>
-
-        <div class="bk-sec">
-          <div class="bk-sec-head">
-            <h2 class="bk-sec-title">快捷发现</h2>
-          </div>
-          <div class="bk-keyword-chips" id="bkTrendingChips">
-            <button type="button" class="bk-kw-chip" data-kw="Python">Python</button>
-            <button type="button" class="bk-kw-chip" data-kw="三体">三体</button>
-            <button type="button" class="bk-kw-chip" data-kw="算法导论">算法导论</button>
-            <button type="button" class="bk-kw-chip" data-kw="设计心理学">设计心理学</button>
-            <button type="button" class="bk-kw-chip" data-kw="网络编程">网络编程</button>
-            <button type="button" class="bk-kw-chip" data-kw="历史">历史</button>
-          </div>
         </div>
 
         <div class="bk-sec" id="bkDiscoverCatsSec">
