@@ -108,6 +108,7 @@ fun ReaderScreen(
     onDeleteAnnotation: (String) -> Unit,
     onUpdatePrefs: ((ReaderPrefs) -> ReaderPrefs) -> Unit,
     onReadingPulse: (Int) -> Unit,
+    onFetchOfflineAsset: (String) -> Pair<String, ByteArray>? = { null },
 ) {
     val c = LocalAppleColors.current
     val r = state.reader
@@ -187,6 +188,7 @@ fun ReaderScreen(
                     preset = preset,
                     apiClient = apiClient,
                     onWebViewReady = { webViewRef = it },
+                    onFetchOfflineAsset = onFetchOfflineAsset,
                     onTapZone = { zone ->
                         when (zone) {
                             "center" -> { hudVisible = !hudVisible; stackExpanded = false }
@@ -455,6 +457,7 @@ private fun FlowChapterWebView(
     preset: ReaderPresetPalette,
     apiClient: ZwebApiClient,
     onWebViewReady: (WebView) -> Unit,
+    onFetchOfflineAsset: (String) -> Pair<String, ByteArray>?,
     onTapZone: (String) -> Unit,
     onPageStats: (Int, Int, Double) -> Unit,
     onBoundaryNav: (Int) -> Unit,
@@ -550,6 +553,10 @@ private fun FlowChapterWebView(
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val u = request?.url?.toString().orEmpty()
                         if (u.startsWith("$serverOrigin/api/")) {
+                            val offline = onFetchOfflineAsset(u)
+                            if (offline != null) {
+                                return WebResourceResponse(offline.first, "utf-8", ByteArrayInputStream(offline.second))
+                            }
                             val fetched = runBlocking { apiClient.fetchRawBytes(u) }
                             if (fetched != null) {
                                 return WebResourceResponse(fetched.first, "utf-8", ByteArrayInputStream(fetched.second))

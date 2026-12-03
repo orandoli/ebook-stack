@@ -3100,23 +3100,33 @@ async function initBooksUi() {
   initMobileDoubleTapFullscreen();
   initBroadcastSync();
 
+  let lastVisibilitySyncAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !isLoggedIn()) return;
+    const readerEl = $("#readerOverlay");
+    if (readerEl && !readerEl.classList.contains("hide")) return;
+    const now = Date.now();
+    if (now - lastVisibilitySyncAt < 3000) return;
+    lastVisibilitySyncAt = now;
+    refreshAllLibraryData({ silent: true });
+    renderGoalWidgets();
+  });
+
   window.addEventListener("zweb:auth-dismissed", () => {
     pendingPostLoginAction = null;
   });
   window.addEventListener("zweb:auth-required", () => {
-    if (isLoggedIn()) {
-      appState.authInfo = { ...(appState.authInfo || {}), authenticated: false, user: null };
-      appState.currentUser = null;
-      applyGuestUi();
-    }
+    window.location.replace("/");
   });
 
   const me = await initAuth({
     portal: "reader",
-    allowGuest: true,
+    allowGuest: false,
     onAuthChange: (info) => renderAccountChrome(info),
     onAuthenticated: (nextMe) => bootBooksApp(nextMe),
-    onLoggedOut: () => applyGuestUi(),
+    onLoggedOut: () => {
+      window.location.replace("/");
+    },
     onOpenUsersTab: () => {
       window.location.href = "/admin";
     },
@@ -3125,9 +3135,7 @@ async function initBooksUi() {
   if (me && me.authenticated) {
     bootBooksApp(me);
   } else {
-    applyGuestUi();
-    loadSources();
-    handleInitialHash();
+    window.location.replace("/");
   }
 }
 

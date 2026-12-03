@@ -34,6 +34,7 @@ import androidx.core.view.WindowCompat
 import com.ebookstack.books.data.BookItem
 import com.ebookstack.books.ui.account.AccountSheetModal
 import com.ebookstack.books.ui.account.ChangePasswordDialog
+import com.ebookstack.books.ui.account.FullScreenLoginGate
 import com.ebookstack.books.ui.account.LoginDialog
 import com.ebookstack.books.ui.components.BookContextMenuSheet
 import com.ebookstack.books.ui.components.PickCollectionDialog
@@ -86,6 +87,16 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun onResume() {
+        super.onResume()
+        vm.onAppResume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        vm.onAppPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -120,7 +131,28 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize().background(c.bg)) {
-                    if (state.reader.isOpen) {
+                    if (!state.isLoggedIn) {
+                        if (state.authLoading) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().background(c.bg),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("云书房", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                                Spacer(Modifier.height(14.dp))
+                                CircularProgressIndicator(color = c.blue, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                            }
+                        } else {
+                            FullScreenLoginGate(
+                                serverUrl = state.serverUrl,
+                                serverError = state.serverError,
+                                error = state.loginError,
+                                busy = state.loginBusy,
+                                onLogin = { u, p -> vm.submitLogin(u, p) },
+                                onSaveServerUrl = { url -> vm.switchServerUrl(url) },
+                            )
+                        }
+                    } else if (state.reader.isOpen) {
                         ReaderScreen(
                             state = state,
                             apiClient = vm.apiClient,
@@ -128,7 +160,7 @@ class MainActivity : ComponentActivity() {
                             volumeSignal = volumeSignal,
                             volumeDirection = volumeDirection,
                             onClose = { vm.closeReader() },
-                            onLoadChapter = { idx, sr -> vm.loadChapter(idx, sr) },
+                            onLoadChapter = { idx, sr -> vm.loadChapter(idx, sr, persistProgress = true) },
                             onFlowPageStats = { p, t, r -> vm.updateFlowPageStats(p, t, r) },
                             onPdfProgress = { p, t -> vm.updatePdfProgress(p, t) },
                             onSearchInBook = { q -> vm.searchInBook(q) },
@@ -138,6 +170,14 @@ class MainActivity : ComponentActivity() {
                             onDeleteAnnotation = { id -> vm.deleteAnnotation(id) },
                             onUpdatePrefs = { tr -> vm.updateReaderPrefs(tr) },
                             onReadingPulse = { secs -> vm.recordReadingSeconds(secs) },
+                            onFetchOfflineAsset = { url ->
+                                vm.offlineManager.getOfflineAssetBlocking(
+                                    state.serverUrl,
+                                    state.currentUserId,
+                                    state.reader.bookId,
+                                    url,
+                                )
+                            },
                         )
                     } else {
                         Scaffold(
@@ -191,6 +231,7 @@ class MainActivity : ComponentActivity() {
                                             onOpenGoal = { vm.openGoalDialog() },
                                             onOpenBook = { bid -> vm.openBook(bid) },
                                             onOpenBookMenu = { b, inCont -> contextMenuTarget = b to inCont },
+                                            onDownloadBook = { b -> vm.downloadBookOffline(b) },
                                         )
                                         BooksTab.LIBRARY -> LibraryScreen(
                                             state = state,
@@ -210,6 +251,8 @@ class MainActivity : ComponentActivity() {
                                             onMoveCollection = { i, d -> vm.moveCollection(i, d) },
                                             onOpenBook = { bid -> vm.openBook(bid) },
                                             onOpenBookMenu = { b -> contextMenuTarget = b to false },
+                                            onDownloadBook = { b -> vm.downloadBookOffline(b) },
+                                            onRemoveAllDownloads = { vm.removeAllOfflineDownloads() },
                                             onMarkBookReading = { bid -> vm.patchBookMeta(bid, status = "reading", toastMsg = "已恢复为在读") },
                                         )
                                         BooksTab.SEARCH -> SearchScreen(
@@ -253,7 +296,11 @@ class MainActivity : ComponentActivity() {
                     BookContextMenuSheet(
                         book = book,
                         inContinue = inCont,
+                        isDownloaded = state.downloadedBookIds.contains(book.id),
+                        isDownloading = state.downloadingProgress.containsKey(book.id),
                         onDismiss = { contextMenuTarget = null },
+                        onDownloadOffline = { vm.downloadBookOffline(book) },
+                        onRemoveOfflineDownload = { vm.removeOfflineDownload(book.id, book.title) },
                         onToggleWant = {
                             vm.patchBookMeta(
                                 book.id,

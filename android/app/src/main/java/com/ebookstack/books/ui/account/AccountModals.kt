@@ -4,10 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
@@ -330,6 +333,142 @@ fun ChangePasswordDialog(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = c.pillBg, contentColor = c.pillFg),
                     ) { Text("保存新密码") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FullScreenLoginGate(
+    serverUrl: String,
+    serverError: String,
+    error: String,
+    busy: Boolean,
+    onLogin: (String, String) -> Unit,
+    onSaveServerUrl: (String) -> Unit,
+) {
+    val c = LocalAppleColors.current
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var srvInput by remember(serverUrl) { mutableStateOf(serverUrl) }
+    var showServerEditor by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = c.surface,
+            contentColor = c.text,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, c.line, RoundedCornerShape(24.dp)),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.blueSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                        contentDescription = null,
+                        tint = c.blue,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Text("登录云书房", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "请先登录您的账号，进入云端私人书房并跨设备同步阅读进度与藏书。",
+                    color = c.muted,
+                    fontSize = 13.5.sp,
+                )
+
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("用户名") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("密码") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                val displayError = when {
+                    error.isNotBlank() -> error
+                    serverError.isNotBlank() -> "连接提示：$serverError"
+                    else -> ""
+                }
+                if (displayError.isNotBlank()) {
+                    Text(displayError, color = c.red, fontSize = 12.5.sp, modifier = Modifier.fillMaxWidth())
+                }
+
+                Button(
+                    onClick = { onLogin(username, password) },
+                    enabled = !busy,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.blue, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text(if (busy) "登录中…" else "登录", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                HorizontalDivider(color = c.line, modifier = Modifier.padding(top = 4.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showServerEditor = !showServerEditor }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("服务器：$serverUrl", color = c.dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(if (showServerEditor) "收起" else "切换地址", color = c.blue, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                }
+
+                if (showServerEditor) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = srvInput,
+                            onValueChange = { srvInput = it },
+                            singleLine = true,
+                            placeholder = { Text("http://127.0.0.1:8097", fontSize = 13.sp) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = { onSaveServerUrl(srvInput) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.surface2, contentColor = c.text),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text("连接", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }

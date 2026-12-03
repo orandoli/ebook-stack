@@ -60,6 +60,25 @@ data class BookProgress(
 )
 
 @Serializable
+data class LocalProgressRecord(
+    val bookId: String = "",
+    val chapterIdx: Int = 0,
+    val chapterTitle: String = "",
+    val scrollRatio: Double = 0.0,
+    val percent: Double = 0.0,
+    val updatedAt: Double = 0.0,
+    val synced: Boolean = false,
+)
+
+@Serializable
+data class SaveProgressResp(
+    val ok: Boolean = false,
+    val status: String = "",
+    val progress: BookProgress? = null,
+    val detail: String? = null,
+)
+
+@Serializable
 data class BookItem(
     val id: String = "",
     val title: String = "",

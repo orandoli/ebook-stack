@@ -79,7 +79,34 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
     app = create_app(settings, cli=FakeSourceCli())
 
     with TestClient(app) as client:
-        # Both / and /books render HTML before auth so login screen works
+        # Unauthenticated /books redirects cleanly to / login page
+        r_books_unauth = client.get("/books", follow_redirects=False)
+        assert r_books_unauth.status_code == 302
+        assert r_books_unauth.headers["location"] == "/"
+
+        # Setup admin + create non-admin reader
+        assert client.post("/api/auth/setup", json={"username": "admin", "password": "secret123"}).status_code == 200
+        assert client.get("/").status_code == 200
+        assert client.get("/admin").status_code == 200
+        assert client.post(
+            "/api/auth/users",
+            json={"username": "reader1", "password": "readerpass", "role": "user"},
+        ).status_code == 200
+
+        # Login as non-admin reader1 -> / and /admin redirect to /books
+        assert client.post("/api/auth/logout").status_code == 200
+        assert client.get("/books", follow_redirects=False).status_code == 302
+        assert client.post("/api/auth/login", json={"username": "reader1", "password": "readerpass"}).status_code == 200
+
+        r_root = client.get("/", follow_redirects=False)
+        assert r_root.status_code == 302
+        assert r_root.headers["location"] == "/books"
+
+        r_admin = client.get("/admin", follow_redirects=False)
+        assert r_admin.status_code == 302
+        assert r_admin.headers["location"] == "/books"
+
+        # Authenticated /books itself loads 200 and preserves Apple Books UI & zero Z-Library leaks
         r_books = client.get("/books")
         assert r_books.status_code == 200
         assert "books-main.js" in r_books.text
@@ -113,30 +140,6 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
         r_cov = client.get("/static/covers/rec-lit-1.jpg")
         assert r_cov.status_code == 200
         assert r_cov.headers.get("content-type", "").startswith("image/jpeg")
-
-        # Setup admin + create non-admin reader
-        assert client.post("/api/auth/setup", json={"username": "admin", "password": "secret123"}).status_code == 200
-        assert client.get("/").status_code == 200
-        assert client.get("/admin").status_code == 200
-        assert client.post(
-            "/api/auth/users",
-            json={"username": "reader1", "password": "readerpass", "role": "user"},
-        ).status_code == 200
-
-        # Login as non-admin reader1 -> / and /admin redirect to /books
-        assert client.post("/api/auth/logout").status_code == 200
-        assert client.post("/api/auth/login", json={"username": "reader1", "password": "readerpass"}).status_code == 200
-
-        r_root = client.get("/", follow_redirects=False)
-        assert r_root.status_code == 302
-        assert r_root.headers["location"] == "/books"
-
-        r_admin = client.get("/admin", follow_redirects=False)
-        assert r_admin.status_code == 302
-        assert r_admin.headers["location"] == "/books"
-
-        # /books itself loads 200
-        assert client.get("/books").status_code == 200
 
         # Admin-only routes reject non-admin
         assert client.get("/api/admin/sources").status_code == 403

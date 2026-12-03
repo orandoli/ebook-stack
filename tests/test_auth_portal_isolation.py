@@ -136,27 +136,17 @@ def test_portal_separation_admin_only_signup_guest_search_and_profile_isolation(
         up_admin = client.post("/api/library/upload?filename=admin_secret.txt", content="机密笔记\n\n仅管理员可见。\n".encode("utf-8"))
         assert up_admin.status_code == 200
 
-        # Admin logs out -> Guest mode on /books
+        # Admin logs out -> /books and /api/sources* MUST require login (no guest browsing)
         assert client.post("/api/auth/logout").status_code == 200
         me_guest = client.get("/api/auth/me").json()
         assert me_guest["authenticated"] is False
 
-        # Guest can list online catalog sources (no 'local') & search catalog with zero local book leakage
-        g_srcs = client.get("/api/sources").json()
-        assert g_srcs["ok"] is True
-        assert g_srcs["authenticated"] is False
-        assert [s["id"] for s in g_srcs["sources"]] == ["catalog"]
-
-        g_search = client.get("/api/sources/search?q=三体").json()
-        assert g_search["ok"] is True
-        assert len(g_search["items"]) == 1
-        assert g_search["items"][0]["title"] == "三体"
-        assert g_search["items"][0]["inLibraryBookId"] == ""
-        assert "hidden-admin-domain" not in json.dumps(g_search)
-
-        g_local = client.get("/api/sources/search?source=local&q=admin_secret").json()
-        assert g_local["ok"] is True
-        assert g_local["items"] == []
+        # Guest cannot access /books directly (redirects 302 -> / login) or sources APIs (401)
+        r_books_guest = client.get("/books", follow_redirects=False)
+        assert r_books_guest.status_code == 302 and r_books_guest.headers["location"] == "/"
+        assert client.get("/api/sources").status_code == 401
+        assert client.get("/api/sources/search?q=三体").status_code == 401
+        assert client.get("/api/sources/search?source=local&q=admin_secret").status_code == 401
 
         # Guest cannot access library, ingest, or profile APIs
         assert client.get("/api/library").status_code == 401
@@ -172,11 +162,18 @@ def test_portal_separation_admin_only_signup_guest_search_and_profile_isolation(
         assert "zweb_session" not in r_admin_portal.cookies
         assert client.get("/api/auth/me").json()["authenticated"] is False
 
-        # Reader 'alice' logs into portal="reader" -> isolated profile & bookshelf
+        # Reader 'alice' logs into portal="reader" -> isolated profile, catalog access (zero admin leak), & bookshelf
         assert client.post(
             "/api/auth/login",
             json={"username": "alice", "password": "alicepass", "portal": "reader"},
         ).status_code == 200
+        a_srcs = client.get("/api/sources").json()
+        assert a_srcs["ok"] is True
+        a_search = client.get("/api/sources/search?q=三体").json()
+        assert a_search["ok"] is True and len(a_search["items"]) == 1
+        assert "hidden-admin-domain" not in json.dumps(a_search)
+        a_local = client.get("/api/sources/search?source=local&q=admin_secret").json()
+        assert a_local["ok"] is True and a_local["items"] == []
         assert client.put(
             "/api/auth/profile",
             json={"searchHistory": ["活着", "三体"], "readingGoal": {"targetMins": 60, "history": {"2026-12-03": 900}, "bestStreak": 5}},

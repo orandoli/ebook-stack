@@ -266,6 +266,36 @@ fun AccountAvatarButton(
 }
 
 @Composable
+fun BookCloudActionButton(
+    isDownloaded: Boolean,
+    downloadProgress: Float?,
+    onDownload: () -> Unit,
+) {
+    val c = LocalAppleColors.current
+    when {
+        downloadProgress != null -> {
+            CircularProgressIndicator(
+                progress = { downloadProgress.coerceIn(0.06f, 1f) },
+                color = c.blue,
+                trackColor = c.lineStrong,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        !isDownloaded -> {
+            Icon(
+                imageVector = Icons.Outlined.Cloud,
+                contentDescription = "下载离线副本",
+                tint = c.muted,
+                modifier = Modifier
+                    .size(19.dp)
+                    .clickable(onClick = onDownload),
+            )
+        }
+    }
+}
+
+@Composable
 fun BookProgressBadge(book: BookItem) {
     val c = LocalAppleColors.current
     val pct = (book.progress?.percent ?: 0.0).toInt().coerceIn(0, 100)
@@ -302,7 +332,11 @@ fun BookProgressBadge(book: BookItem) {
 fun BookContextMenuSheet(
     book: BookItem,
     inContinue: Boolean,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
     onDismiss: () -> Unit,
+    onDownloadOffline: () -> Unit,
+    onRemoveOfflineDownload: () -> Unit,
     onToggleWant: () -> Unit,
     onAddToCollection: () -> Unit,
     onToggleFinished: () -> Unit,
@@ -336,6 +370,31 @@ fun BookContextMenuSheet(
             )
             HorizontalDivider(color = c.line, modifier = Modifier.padding(vertical = 6.dp))
 
+            when {
+                isDownloading -> {
+                    SheetActionRow(
+                        label = "正在下载离线副本…",
+                        icon = Icons.Outlined.CloudDownload,
+                        tint = c.blue,
+                        onClick = { onDismiss() },
+                    )
+                }
+                isDownloaded -> {
+                    SheetActionRow(
+                        label = "移除下载项",
+                        icon = Icons.Outlined.CloudOff,
+                        onClick = { onDismiss(); onRemoveOfflineDownload() },
+                    )
+                }
+                else -> {
+                    SheetActionRow(
+                        label = "下载离线副本",
+                        icon = Icons.Outlined.CloudDownload,
+                        tint = c.blue,
+                        onClick = { onDismiss(); onDownloadOffline() },
+                    )
+                }
+            }
             SheetActionRow(
                 label = if (book.wantToRead) "移出欲读清单" else "添加到欲读清单",
                 icon = if (book.wantToRead) Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,

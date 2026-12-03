@@ -1,16 +1,16 @@
 {
-  "version": "2.4.2",
-  "publishedAt": "2026-12-03T13:11:10Z",
-  "notes": "Unified role-based login on /: admins enter full console, regular users route straight to /books",
+  "version": "2.4.3",
+  "publishedAt": "2026-12-03T16:28:00Z",
+  "notes": "Require login for /books web portal and Android client + cloud offline sync",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "a85560f227d3056e48db031e9ca400a603a1fb4c3f769ce7876c74cb06417519",
+      "sha256": "7970dfa02f52dafd627197d048951568ef5d7b584766f2dd3133ef190f86fdd2",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "45eb33661d759c18bc9a512a95e24a2d25123a0278689da5a518e14321318b05"
+          "sha256": "0fc063e40ab94b30e2f9057a2e67cbb1426d0b2f1235ba2de2bb0d9243ea5a1b"
         },
         {
           "path": "css/tokens.css",
@@ -60,7 +60,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "8c4baf1421f076792c67a8cd83b07cf076f64f5dde5769a11be1c0797dbf8161"
+          "sha256": "c1c5d7104ccda04f2dbbece7e358c93a3dcd064cadebfe43f29d6777cc139270"
         },
         {
           "path": "js/search-dl.js",

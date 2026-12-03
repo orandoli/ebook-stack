@@ -104,11 +104,66 @@ class SessionStore(context: Context) {
         appContext.dataStore.edit { it[key] = json.encodeToString(goal) }
     }
 
+    suspend fun getLocalProgressMap(serverUrl: String, userId: String): Map<String, LocalProgressRecord> {
+        if (userId.isBlank()) return emptyMap()
+        val key = stringPreferencesKey("prog_${serverHash(serverUrl)}_${scopeHash(userId)}")
+        val raw = appContext.dataStore.data.first()[key] ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, LocalProgressRecord>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    suspend fun upsertLocalProgress(serverUrl: String, userId: String, record: LocalProgressRecord) {
+        if (userId.isBlank() || record.bookId.isBlank()) return
+        val key = stringPreferencesKey("prog_${serverHash(serverUrl)}_${scopeHash(userId)}")
+        appContext.dataStore.edit { prefs ->
+            val current = prefs[key]?.let {
+                runCatching { json.decodeFromString<Map<String, LocalProgressRecord>>(it) }.getOrDefault(emptyMap())
+            } ?: emptyMap()
+            val next = current.toMutableMap()
+            next[record.bookId] = record
+            prefs[key] = json.encodeToString(next)
+        }
+    }
+
+    suspend fun markProgressSynced(serverUrl: String, userId: String, bookId: String, serverUpdatedAt: Double) {
+        if (userId.isBlank() || bookId.isBlank()) return
+        val key = stringPreferencesKey("prog_${serverHash(serverUrl)}_${scopeHash(userId)}")
+        appContext.dataStore.edit { prefs ->
+            val current = prefs[key]?.let {
+                runCatching { json.decodeFromString<Map<String, LocalProgressRecord>>(it) }.getOrDefault(emptyMap())
+            } ?: emptyMap()
+            val prev = current[bookId] ?: return@edit
+            val next = current.toMutableMap()
+            next[bookId] = prev.copy(
+                synced = true,
+                updatedAt = if (serverUpdatedAt > 0.0) serverUpdatedAt else prev.updatedAt,
+            )
+            prefs[key] = json.encodeToString(next)
+        }
+    }
+
+    suspend fun removeLocalProgress(serverUrl: String, userId: String, bookId: String) {
+        if (userId.isBlank() || bookId.isBlank()) return
+        val key = stringPreferencesKey("prog_${serverHash(serverUrl)}_${scopeHash(userId)}")
+        appContext.dataStore.edit { prefs ->
+            val current = prefs[key]?.let {
+                runCatching { json.decodeFromString<Map<String, LocalProgressRecord>>(it) }.getOrDefault(emptyMap())
+            } ?: return@edit
+            if (!current.containsKey(bookId)) return@edit
+            val next = current.toMutableMap()
+            next.remove(bookId)
+            prefs[key] = json.encodeToString(next)
+        }
+    }
+
+    fun serverScopeHash(serverUrl: String): String = serverHash(serverUrl)
+
+    fun scopeHash(raw: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(raw.trim().toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+        .take(12)
+
     private fun serverHash(serverUrl: String): String {
         val norm = normalizeServerUrl(serverUrl)
-        return MessageDigest.getInstance("SHA-256")
-            .digest(norm.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-            .take(12)
+        return scopeHash(norm)
     }
 }

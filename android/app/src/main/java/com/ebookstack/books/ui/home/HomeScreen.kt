@@ -56,6 +56,7 @@ fun HomeScreen(
     onOpenGoal: () -> Unit,
     onOpenBook: (String) -> Unit,
     onOpenBookMenu: (BookItem, Boolean) -> Unit,
+    onDownloadBook: (BookItem) -> Unit,
 ) {
     val c = LocalAppleColors.current
 
@@ -173,7 +174,10 @@ fun HomeScreen(
                                     book = book,
                                     imageLoader = imageLoader,
                                     coverUrl = resolveUrl(book.coverUrl),
+                                    isDownloaded = state.downloadedBookIds.contains(book.id),
+                                    downloadProgress = state.downloadingProgress[book.id],
                                     onOpen = { onOpenBook(book.id) },
+                                    onDownload = { onDownloadBook(book) },
                                     onMenu = { onOpenBookMenu(book, true) },
                                 )
                             }
@@ -233,7 +237,17 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     BookProgressBadge(book)
-                                    Text(book.ext.uppercase(), color = c.dim, fontSize = 10.5.sp)
+                                    val isDl = state.downloadedBookIds.contains(book.id)
+                                    val dlProg = state.downloadingProgress[book.id]
+                                    if (!isDl || dlProg != null) {
+                                        BookCloudActionButton(
+                                            isDownloaded = isDl,
+                                            downloadProgress = dlProg,
+                                            onDownload = { onDownloadBook(book) },
+                                        )
+                                    } else {
+                                        Text(book.ext.uppercase(), color = c.dim, fontSize = 10.5.sp)
+                                    }
                                 }
                             }
                         }
@@ -320,7 +334,10 @@ private fun ContinueReadingCard(
     book: BookItem,
     imageLoader: ImageLoader,
     coverUrl: String,
+    isDownloaded: Boolean,
+    downloadProgress: Float?,
     onOpen: () -> Unit,
+    onDownload: () -> Unit,
     onMenu: () -> Unit,
 ) {
     val c = LocalAppleColors.current
@@ -380,12 +397,22 @@ private fun ContinueReadingCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Icon(
-                        imageVector = Icons.Outlined.MoreHoriz,
-                        contentDescription = "更多操作",
-                        tint = c.muted,
-                        modifier = Modifier.size(22.dp).clickable(onClick = onMenu),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        BookCloudActionButton(
+                            isDownloaded = isDownloaded,
+                            downloadProgress = downloadProgress,
+                            onDownload = onDownload,
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.MoreHoriz,
+                            contentDescription = "更多操作",
+                            tint = c.muted,
+                            modifier = Modifier.size(22.dp).clickable(onClick = onMenu),
+                        )
+                    }
                 }
                 Text(
                     text = sub,

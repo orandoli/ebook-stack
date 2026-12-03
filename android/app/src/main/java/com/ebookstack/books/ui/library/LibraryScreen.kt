@@ -35,6 +35,7 @@ import com.ebookstack.books.AppUiState
 import com.ebookstack.books.LibraryFilterState
 import com.ebookstack.books.data.BookItem
 import com.ebookstack.books.data.CollectionItem
+import com.ebookstack.books.ui.components.BookCloudActionButton
 import com.ebookstack.books.ui.components.BookCoverArt
 import com.ebookstack.books.ui.components.BookProgressBadge
 import com.ebookstack.books.ui.components.TextInputDialog
@@ -62,6 +63,8 @@ fun LibraryScreen(
     onMoveCollection: (Int, Int) -> Unit,
     onOpenBook: (String) -> Unit,
     onOpenBookMenu: (BookItem) -> Unit,
+    onDownloadBook: (BookItem) -> Unit,
+    onRemoveAllDownloads: () -> Unit,
     onMarkBookReading: (String) -> Unit,
 ) {
     val c = LocalAppleColors.current
@@ -153,6 +156,7 @@ fun LibraryScreen(
                     Triple("finished", "已读完", state.counts.finished to Icons.Outlined.CheckCircle),
                     Triple("ebooks", "图书", state.counts.ebooks to Icons.AutoMirrored.Outlined.MenuBook),
                     Triple("pdf", "PDF", state.counts.pdf to Icons.Outlined.Description),
+                    Triple("downloaded", "已下载", state.downloadedBookIds.size to Icons.Outlined.CloudDownload),
                 )
                 items(sysGroups) { (key, label, countIcon) ->
                     val (cnt, icon) = countIcon
@@ -169,6 +173,7 @@ fun LibraryScreen(
                                     colEditMode = false,
                                     navOrigin = "collections",
                                     collectionId = "",
+                                    downloadedOnly = key == "downloaded",
                                     status = if (key == "want" || key == "finished") key else "",
                                     ext = if (key == "ebooks" || key == "pdf") key else "",
                                     title = label,
@@ -271,7 +276,7 @@ fun LibraryScreen(
         }
     } else {
         // Tier 1 (书库 Root) & Tier 3 (藏书详情)
-        val isFiltered = lf.status.isNotBlank() || lf.ext.isNotBlank() || lf.collectionId.isNotBlank()
+        val isFiltered = lf.downloadedOnly || lf.status.isNotBlank() || lf.ext.isNotBlank() || lf.collectionId.isNotBlank()
         val activeCol = state.collections.firstOrNull { it.id == lf.collectionId }
 
         Column(modifier = Modifier.fillMaxSize().background(c.bg)) {
@@ -292,6 +297,7 @@ fun LibraryScreen(
                                         status = "",
                                         ext = "",
                                         collectionId = "",
+                                        downloadedOnly = false,
                                         title = "书库",
                                         navOrigin = "root",
                                         inCollectionsView = backToCols,
@@ -411,6 +417,14 @@ fun LibraryScreen(
                                     onClick = { showMoreMenu = false; showNewColDialog = true },
                                 )
                             }
+                            if (state.downloadedBookIds.isNotEmpty()) {
+                                HorizontalDivider(color = c.line)
+                                DropdownMenuItem(
+                                    text = { Text("移除下载项...", color = c.red) },
+                                    trailingIcon = { Icon(Icons.Outlined.CloudOff, null, tint = c.red) },
+                                    onClick = { showMoreMenu = false; onRemoveAllDownloads() },
+                                )
+                            }
                         }
                     }
                 }
@@ -459,6 +473,7 @@ fun LibraryScreen(
                 when {
                     state.libraryBooks.isEmpty() -> {
                         val emptySub = when {
+                            lf.downloadedOnly -> "点击任意图书右下角的云朵图标，即可下载到本地离线阅读，阅读进度仍会自动跨端同步。"
                             lf.status == "want" -> "若要添加到此藏书，请点击任意图书卡片下的「…」并选择“添加到欲读清单”。"
                             lf.status == "finished" -> "读完的图书会自动记录在这里；也可点击图书「…」选择“标记为已读完”。"
                             isFiltered || lf.query.isNotBlank() -> "该藏书或筛选下暂无符合条件的图书。"
@@ -483,8 +498,11 @@ fun LibraryScreen(
                                     coverUrl = resolveUrl(book.coverUrl),
                                     selectMode = lf.selectMode,
                                     selected = lf.selectedBookIds.contains(book.id),
+                                    isDownloaded = state.downloadedBookIds.contains(book.id),
+                                    downloadProgress = state.downloadingProgress[book.id],
                                     onOpen = { if (lf.selectMode) onToggleSelectBook(book.id) else onOpenBook(book.id) },
                                     onRestoreReading = { onMarkBookReading(book.id) },
+                                    onDownload = { onDownloadBook(book) },
                                     onMenu = { onOpenBookMenu(book) },
                                 )
                             }
@@ -524,8 +542,18 @@ fun LibraryScreen(
                                         BookProgressBadge(book)
                                     }
                                     if (!lf.selectMode) {
-                                        IconButton(onClick = { onOpenBookMenu(book) }) {
-                                            Icon(Icons.Outlined.MoreHoriz, contentDescription = "更多", tint = c.muted)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            BookCloudActionButton(
+                                                isDownloaded = state.downloadedBookIds.contains(book.id),
+                                                downloadProgress = state.downloadingProgress[book.id],
+                                                onDownload = { onDownloadBook(book) },
+                                            )
+                                            IconButton(onClick = { onOpenBookMenu(book) }) {
+                                                Icon(Icons.Outlined.MoreHoriz, contentDescription = "更多", tint = c.muted)
+                                            }
                                         }
                                     }
                                 }
@@ -582,12 +610,22 @@ fun LibraryScreen(
                                     ) {
                                         BookProgressBadge(book)
                                         if (!lf.selectMode) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.MoreHoriz,
-                                                contentDescription = "更多操作",
-                                                tint = c.muted,
-                                                modifier = Modifier.size(20.dp).clickable { onOpenBookMenu(book) },
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                BookCloudActionButton(
+                                                    isDownloaded = state.downloadedBookIds.contains(book.id),
+                                                    downloadProgress = state.downloadingProgress[book.id],
+                                                    onDownload = { onDownloadBook(book) },
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Outlined.MoreHoriz,
+                                                    contentDescription = "更多操作",
+                                                    tint = c.muted,
+                                                    modifier = Modifier.size(20.dp).clickable { onOpenBookMenu(book) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -697,8 +735,11 @@ private fun FinishedTimelineRow(
     coverUrl: String,
     selectMode: Boolean,
     selected: Boolean,
+    isDownloaded: Boolean,
+    downloadProgress: Float?,
     onOpen: () -> Unit,
     onRestoreReading: () -> Unit,
+    onDownload: () -> Unit,
     onMenu: () -> Unit,
 ) {
     val c = LocalAppleColors.current
@@ -754,6 +795,11 @@ private fun FinishedTimelineRow(
                         Text("已读完", color = Color(0xFF111114), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     if (!selectMode) {
+                        BookCloudActionButton(
+                            isDownloaded = isDownloaded,
+                            downloadProgress = downloadProgress,
+                            onDownload = onDownload,
+                        )
                         Icon(
                             Icons.Outlined.MoreHoriz,
                             contentDescription = "更多",

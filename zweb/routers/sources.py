@@ -33,14 +33,14 @@ def make_router(
     @router.get("/api/sources")
     async def list_user_sources(
         request: Request,
-        user: Optional[dict[str, Any]] = Depends(guest_or_user),
+        _user: dict[str, Any] = Depends(require_user),
     ):
         return {
             "ok": True,
-            "authenticated": user is not None,
+            "authenticated": True,
             "sources": request.app.state.sources.list_sources(
                 include_admin=False,
-                include_local=user is not None,
+                include_local=True,
             ),
         }
 
@@ -53,10 +53,10 @@ def make_router(
         lang: str = Query("", max_length=32),
         page: int = Query(1, ge=1, le=50),
         limit: int = Query(20, ge=1, le=40),
-        user: Optional[dict[str, Any]] = Depends(guest_or_user),
+        user: dict[str, Any] = Depends(require_user),
     ):
         return await request.app.state.sources.search(
-            user["id"] if user else "",
+            user["id"],
             source=source,
             query=q,
             ext=ext,

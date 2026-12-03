@@ -350,6 +350,9 @@ class ZwebApiClient(
     suspend fun getReaderMeta(bookId: String): ApiResult<ReaderMetaResp> =
         executeJson("/api/reader/books/${enc(bookId)}/meta")
 
+    suspend fun fetchChapterDirect(bookId: String, chapterIdx: Int): ApiResult<ChapterResp> =
+        executeJson("/api/reader/books/${enc(bookId)}/chapter/$chapterIdx")
+
     suspend fun getChapter(bookId: String, chapterIdx: Int, userId: String): ApiResult<ChapterResp> {
         val safeUid = userId.ifBlank { "guest" }
         val cacheFile = File(context.cacheDir, "reader_chapters/$safeUid/${bookId.replace("/", "_")}/$chapterIdx.json")
@@ -357,7 +360,7 @@ class ZwebApiClient(
             val cached = runCatching { json.decodeFromString<ChapterResp>(cacheFile.readText()) }.getOrNull()
             if (cached != null && cached.ok) return ApiResult.Success(cached)
         }
-        val res = executeJson<ChapterResp>("/api/reader/books/${enc(bookId)}/chapter/$chapterIdx")
+        val res = fetchChapterDirect(bookId, chapterIdx)
         if (res is ApiResult.Success && res.data.ok) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -375,7 +378,7 @@ class ZwebApiClient(
         chapterTitle: String,
         scrollRatio: Double,
         percent: Double,
-    ): ApiResult<ApiBasicResp> {
+    ): ApiResult<SaveProgressResp> {
         val payload = buildJsonObject {
             put("chapterIdx", chapterIdx)
             put("chapterTitle", chapterTitle)
@@ -448,6 +451,47 @@ class ZwebApiClient(
                     tmp.delete()
                 }
                 ApiResult.Success(outFile)
+            }
+        } catch (e: Exception) {
+            ApiResult.Error(e.message ?: "读取文件失败")
+        }
+    }
+
+    suspend fun streamBookFile(
+        bookId: String,
+        targetFile: File,
+        onProgress: (Float) -> Unit,
+    ): ApiResult<File> = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$activeServerUrl/api/reader/books/${enc(bookId)}/file?inline=1").get().build()
+        try {
+            okHttpClient.newCall(req).execute().use { resp ->
+                if (resp.code == 401) return@withContext ApiResult.Unauthorized
+                if (!resp.isSuccessful) return@withContext ApiResult.Error("文件下载失败 (${resp.code})", resp.code)
+                val body = resp.body ?: return@withContext ApiResult.Error("文件为空")
+                val totalLen = body.contentLength()
+                targetFile.parentFile?.mkdirs()
+                val tmp = File(targetFile.parentFile, targetFile.name + ".tmp")
+                var readSum = 0L
+                val buf = ByteArray(16 * 1024)
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            readSum += n
+                            if (totalLen > 0L) {
+                                onProgress((readSum.toFloat() / totalLen.toFloat()).coerceIn(0.05f, 0.96f))
+                            }
+                        }
+                    }
+                }
+                if (!tmp.renameTo(targetFile)) {
+                    tmp.copyTo(targetFile, overwrite = true)
+                    tmp.delete()
+                }
+                onProgress(1f)
+                ApiResult.Success(targetFile)
             }
         } catch (e: Exception) {
             ApiResult.Error(e.message ?: "读取文件失败")

@@ -71,6 +71,8 @@ def make_router(
     @router.get("/books")
     async def books_page(request: Request, user: Any = Depends(opt_dep)):
         _check_basic(request, user)
+        if user is None:
+            return RedirectResponse(url="/", status_code=302)
         books_html = request.app.state.settings.static_dir / "books.html"
         target = books_html if books_html.is_file() else (request.app.state.settings.static_dir / "index.html")
         return FileResponse(
