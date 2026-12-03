@@ -1,16 +1,16 @@
 {
-  "version": "2.2.2",
-  "publishedAt": "2026-12-03T08:19:38Z",
-  "notes": "v2.2.2 全格式电子书接收（20种格式）、纯Python多格式解析器与搜索全格式筛选",
+  "version": "2.2.3",
+  "publishedAt": "2026-12-03T08:56:41Z",
+  "notes": "1:1 Apple Books context menu, Home reading goal gauge & streak, and Search categorized recommendations",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "fdb1ee2f7e76b99c5faeea47504c44c19f14e032f2362461e4d0cfe0369fa59e",
+      "sha256": "ba2d0fb30b98fd5e26b908eedffe72c4c9f363ca1dc3dc146395ef67f98c0074",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "244c53de80eee8c22b4784c141eff96931687f4e596648a1bd5c5d4633a3e2e8"
+          "sha256": "d66175a9f4857b5b8289529e2de5350ca2424cccbb6e550f5ef80b8ad03da461"
         },
         {
           "path": "css/tokens.css",
@@ -30,7 +30,7 @@
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "146e0427f5b34bba35850120d86bc24ba98d86a640dbc27fa53b21e19fb353f3"
+          "sha256": "b7578ba508698f8d41ad4f76d2d3e5b882ae01d4ee5f85be03dd67140f5977af"
         },
         {
           "path": "js/api.js",
@@ -50,7 +50,7 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "39f68e829f3300dadd953d10e3265f6e90a64c140b7b4b1f0f6bf043cb2d6fdb"
+          "sha256": "d85462ab4790b42b382e3270b91cc06c6b4768aa3be992b09e4e57064c550b7c"
         },
         {
           "path": "js/main.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "f9b221e0d6b1b460bb34a11215bb048e3e3785231b5ea5ec7bcd673e9f917e4b"
+          "sha256": "566c8679ff27bfe69fd17652c9a88965cc572141c6899d0c9f1c372618429f99"
         },
         {
           "path": "js/search-dl.js",

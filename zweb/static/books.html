@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.2.2">
+<meta name="zweb-ui-version" content="2.2.3">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.2-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.2.2-66f717">
-<link rel="stylesheet" href="/static/css/books.css?v=2.2.2-146e04">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.2.3-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.2.3-66f717">
+<link rel="stylesheet" href="/static/css/books.css?v=2.2.3-b7578b">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -160,14 +160,41 @@
         </div>
       </div>
 
-      <!-- 今日阅读目标小卡片 -->
-      <div class="bk-goal-foot" id="bkGoalFoot">
-        <div class="bk-goal-foot-l">
-          <span class="bk-goal-foot-title">每日阅读目标</span>
-          <span class="bk-goal-foot-sub" id="bkGoalFootSub">今日已读 0 分钟 · 目标 30 分钟</span>
+      <!-- 1:1 苹果图书「阅读目标」仪表盘 + 连续阅读记录 -->
+      <section class="bk-goal-section" id="bkGoalSection" aria-label="阅读目标">
+        <h2 class="bk-goal-heading">阅读目标</h2>
+        <p class="bk-goal-subtitle">坚持每天阅读，提升你的数据，以激励你读完更多图书。</p>
+
+        <div class="bk-goal-gauge-wrap">
+          <svg class="bk-goal-gauge-svg" viewBox="0 0 260 144" aria-hidden="true">
+            <defs>
+              <linearGradient id="bkGaugeGrad" x1="0%" y1="50%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#0088ff"/>
+                <stop offset="100%" stop-color="#32b8ff"/>
+              </linearGradient>
+            </defs>
+            <path class="bk-gauge-track" d="M 18 130 A 112 112 0 0 1 242 130"/>
+            <path class="bk-gauge-arc" id="bkGoalGaugeArc" d="M 18 130 A 112 112 0 0 1 242 130" stroke-dasharray="351.86" stroke-dashoffset="351.86"/>
+          </svg>
+          <div class="bk-goal-gauge-center">
+            <span class="bk-goal-gauge-kicker">今日阅读进度</span>
+            <div class="bk-goal-gauge-num num" id="bkGoalMinutesNum">0</div>
+            <button type="button" class="bk-goal-target-btn" id="bkGoalFootBtn" title="调整每日阅读目标">
+              <span id="bkGoalTargetText">(目标 30 分钟)</span>
+              <span class="bk-chev" aria-hidden="true">›</span>
+            </button>
+          </div>
         </div>
-        <button type="button" class="bk-secondary-pill sm" id="bkGoalFootBtn">调整目标</button>
-      </div>
+
+        <button type="button" class="bk-goal-cta" id="bkGoalContinueBtn">
+          <span class="bk-goal-cta-main" id="bkGoalCtaMain">继续阅读</span>
+          <span class="bk-goal-cta-sub" id="bkGoalCtaSub">开始今日阅读</span>
+        </button>
+
+        <div class="bk-streak-week" id="bkStreakWeek" aria-label="本周阅读连续记录"></div>
+        <div class="bk-streak-caption" id="bkStreakCaption">今日开始你的连续阅读记录。</div>
+        <div class="bk-streak-record" id="bkStreakRecord">记录是 0 天。</div>
+      </section>
     </section>
 
     <!-- ==================== Tab 2: 书库（1:1 苹果图书书库 + 藏书） ==================== -->
@@ -313,7 +340,7 @@
         </div>
       </div>
 
-      <!-- 空搜索态：探索更多 + 最近搜索 + 热门关键词 -->
+      <!-- 空搜索态：最近搜索 + 快捷发现 + 分类推荐 -->
       <div id="bkSearchDiscover">
         <div class="bk-sec hide" id="bkDiscoverHistorySec">
           <div class="bk-sec-head">
@@ -337,11 +364,13 @@
           </div>
         </div>
 
-        <div class="bk-sec hide" id="bkDiscoverLibrarySec">
+        <div class="bk-sec" id="bkDiscoverCatsSec">
           <div class="bk-sec-head">
-            <h2 class="bk-sec-title">探索我的书库</h2>
+            <h2 class="bk-sec-title">分类推荐</h2>
+            <button type="button" class="bk-sec-more" id="bkCatExploreMoreBtn">探索更多 ›</button>
           </div>
-          <div class="bk-rail-grid" id="bkDiscoverLibraryGrid"></div>
+          <div class="bk-cat-pills" id="bkCatPills" role="tablist" aria-label="图书分类"></div>
+          <div class="bk-rec-grid" id="bkCatRecGrid"></div>
         </div>
       </div>
 
@@ -418,6 +447,59 @@
       <div class="modal-foot">
         <button type="button" class="bk-secondary-pill sm" id="btnCancelNewCol">取消</button>
         <button type="submit" class="bk-primary-pill sm" id="btnSaveNewCol">创建</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 添加到藏书选单弹窗 -->
+<div class="modal-backdrop hide" id="bkPickColBackdrop">
+  <div class="modal-box bk-modal-box" id="bkPickColBox" role="dialog" aria-modal="true" aria-labelledby="bkPickColTitle">
+    <div class="modal-head">
+      <h2 id="bkPickColTitle">添加到藏书</h2>
+      <button type="button" class="bk-text-btn" id="btnClosePickCol">完成</button>
+    </div>
+    <div class="modal-body">
+      <div class="bk-pick-sub" id="bkPickColBookName"></div>
+      <div class="bk-pick-col-list" id="bkPickColList"></div>
+      <form class="bk-pick-create-form" id="bkPickColCreateForm">
+        <input type="text" id="bkPickColNewInput" maxlength="40" aria-label="新建书单名称" placeholder="新建书单并加入…">
+        <button type="submit" class="bk-primary-pill sm" id="btnPickColCreate">新建</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- 调整每日阅读目标弹窗 -->
+<div class="modal-backdrop hide" id="bkGoalModalBackdrop">
+  <div class="modal-box bk-modal-box" id="bkGoalModalBox" role="dialog" aria-modal="true" aria-labelledby="bkGoalModalTitle">
+    <div class="modal-head">
+      <h2 id="bkGoalModalTitle">每日阅读目标</h2>
+      <button type="button" class="bk-text-btn" id="btnCloseGoalModal">取消</button>
+    </div>
+    <form id="bkGoalModalForm">
+      <div class="modal-body">
+        <div class="small">选择每天计划阅读的时长（分钟）：</div>
+        <div class="bk-goal-presets" id="bkGoalPresets">
+          <button type="button" class="bk-goal-preset-btn" data-goal-preset="15">15 分钟</button>
+          <button type="button" class="bk-goal-preset-btn" data-goal-preset="30">30 分钟</button>
+          <button type="button" class="bk-goal-preset-btn" data-goal-preset="45">45 分钟</button>
+          <button type="button" class="bk-goal-preset-btn" data-goal-preset="60">60 分钟</button>
+          <button type="button" class="bk-goal-preset-btn" data-goal-preset="120">120 分钟</button>
+          <button type="button" class="bk-goal-preset-btn" data-goal-preset="300">300 分钟</button>
+        </div>
+        <div class="bk-goal-stepper">
+          <button type="button" class="bk-secondary-pill sm" id="btnGoalDec" aria-label="减少 5 分钟">− 5 分钟</button>
+          <label class="bk-goal-input-wrap">
+            <input type="number" id="bkGoalCustomInput" min="5" max="480" step="5" required aria-label="自定义每日目标分钟数">
+            <span class="small">分钟 / 天</span>
+          </label>
+          <button type="button" class="bk-secondary-pill sm" id="btnGoalInc" aria-label="增加 5 分钟">+ 5 分钟</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="bk-secondary-pill sm" id="btnCancelGoalModal">取消</button>
+        <button type="submit" class="bk-primary-pill sm" id="btnSaveGoalModal">保存目标</button>
       </div>
     </form>
   </div>
@@ -800,6 +882,11 @@
       <div class="reader-toc-list hide" id="readerAnnList"></div>
     </aside>
   </div>
+</div>
+
+<!-- 1:1 苹果图书悬浮磨砂操作菜单 -->
+<div class="bk-ctx-backdrop hide" id="bkCtxBackdrop" aria-hidden="true">
+  <div class="bk-ctx-menu" id="bkCtxMenu" role="menu" aria-label="图书操作"></div>
 </div>
 
 <!-- 轻提示容器 -->

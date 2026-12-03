@@ -85,6 +85,16 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
         assert "books-main.js" in r_books.text
         assert "books.css" in r_books.text
         assert "btnCheckPool" not in r_books.text
+        assert "bkCtxBackdrop" in r_books.text
+        assert "bkCtxMenu" in r_books.text
+        assert "bkPickColBackdrop" in r_books.text
+        assert "bkDiscoverCatsSec" in r_books.text
+        assert "bkGoalSection" in r_books.text
+        assert "bkGoalGaugeArc" in r_books.text
+        assert "bkStreakWeek" in r_books.text
+        assert "bkGoalModalBackdrop" in r_books.text
+        assert "探索我的书库" not in r_books.text
+        assert "Z-Library" not in r_books.text
 
         # Setup admin + create non-admin reader
         assert client.post("/api/auth/setup", json={"username": "admin", "password": "secret123"}).status_code == 200

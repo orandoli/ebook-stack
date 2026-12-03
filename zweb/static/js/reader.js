@@ -110,34 +110,127 @@ const darkMql = typeof window !== "undefined" && window.matchMedia
 
 // ---- Daily Reading Goal Statistics (Apple Books _updateReadingStatistics) ----
 
-function todayDateKey() {
+function dateKeyOffset(daysOffset) {
   const d = new Date();
+  if (daysOffset) d.setDate(d.getDate() + daysOffset);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return y + "-" + m + "-" + day;
 }
 
-export function getTodayReadingStats() {
+function todayDateKey() {
+  return dateKeyOffset(0);
+}
+
+function loadRawGoalStore() {
   const today = todayDateKey();
   try {
     const raw = JSON.parse(localStorage.getItem(GOAL_STORAGE_KEY) || "{}");
-    const targetMins = Math.max(5, Math.min(360, Number(raw.targetMins) || 30));
-    const seconds = raw.date === today ? Math.max(0, Number(raw.seconds) || 0) : 0;
-    return { date: today, seconds, minutes: Math.floor(seconds / 60), targetMins };
+    const targetMins = Math.max(5, Math.min(480, Number(raw.targetMins) || 30));
+    const history = (raw.history && typeof raw.history === "object") ? { ...raw.history } : {};
+    const rawTodaySecs = raw.date === today ? Math.max(0, Number(raw.seconds) || 0) : 0;
+    const histTodaySecs = Math.max(0, Number(history[today]) || 0);
+    const seconds = Math.max(rawTodaySecs, histTodaySecs);
+    if (seconds > 0) {
+      history[today] = seconds;
+    }
+    const bestStreak = Math.max(0, Math.round(Number(raw.bestStreak) || 0));
+    return { date: today, seconds, targetMins, history, bestStreak };
   } catch (_) {
-    return { date: today, seconds: 0, minutes: 0, targetMins: 30 };
+    return { date: today, seconds: 0, targetMins: 30, history: {}, bestStreak: 0 };
   }
 }
 
-export function setDailyReadingGoal(targetMins) {
-  const cur = getTodayReadingStats();
-  const next = {
-    date: cur.date,
-    seconds: cur.seconds,
-    targetMins: Math.max(5, Math.min(360, Math.round(Number(targetMins) || 30))),
+function saveRawGoalStore(store) {
+  const prunedHistory = {};
+  const keys = Object.keys(store.history || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().slice(-90);
+  for (const k of keys) {
+    const val = Math.max(0, Number(store.history[k]) || 0);
+    if (val > 0) prunedHistory[k] = val;
+  }
+  const payload = {
+    date: store.date,
+    seconds: Math.max(0, Math.round(Number(store.seconds) || 0)),
+    targetMins: Math.max(5, Math.min(480, Math.round(Number(store.targetMins) || 30))),
+    history: prunedHistory,
+    bestStreak: Math.max(0, Math.round(Number(store.bestStreak) || 0)),
   };
-  try { localStorage.setItem(GOAL_STORAGE_KEY, JSON.stringify(next)); } catch (_) { }
+  try { localStorage.setItem(GOAL_STORAGE_KEY, JSON.stringify(payload)); } catch (_) { }
+}
+
+function computeStreakCount(history, targetSecs) {
+  const today = todayDateKey();
+  const todayMet = (Number(history[today]) || 0) >= targetSecs;
+  let streak = 0;
+  let offset = todayMet ? 0 : -1;
+  for (let i = 0; i < 90; i += 1) {
+    const key = dateKeyOffset(offset - i);
+    if ((Number(history[key]) || 0) >= targetSecs) {
+      streak += 1;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+export function getTodayReadingStats() {
+  const store = loadRawGoalStore();
+  return {
+    date: store.date,
+    seconds: store.seconds,
+    minutes: Math.floor(store.seconds / 60),
+    targetMins: store.targetMins,
+  };
+}
+
+export function getReadingGoalSummary() {
+  const store = loadRawGoalStore();
+  const targetSecs = Math.max(60, store.targetMins * 60);
+  const ratio = Math.max(0, Math.min(1, store.seconds / targetSecs));
+  const labels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const now = new Date();
+  const dow = now.getDay(); // 0 = Sun .. 6 = Sat
+  const weekDays = labels.map((label, idx) => {
+    const offset = idx - dow;
+    const key = dateKeyOffset(offset);
+    const secs = offset === 0 ? store.seconds : Math.max(0, Number(store.history[key]) || 0);
+    return {
+      label,
+      dateKey: key,
+      seconds: secs,
+      minutes: Math.floor(secs / 60),
+      metGoal: offset <= 0 && secs >= targetSecs,
+      hasRead: offset <= 0 && secs > 0,
+      isToday: offset === 0,
+      isFuture: offset > 0,
+    };
+  });
+  const currentStreak = computeStreakCount(store.history, targetSecs);
+  const bestStreak = Math.max(store.bestStreak, currentStreak);
+  if (bestStreak > store.bestStreak) {
+    store.bestStreak = bestStreak;
+    saveRawGoalStore(store);
+  }
+  return {
+    date: store.date,
+    seconds: store.seconds,
+    minutes: Math.floor(store.seconds / 60),
+    targetMins: store.targetMins,
+    ratio,
+    weekDays,
+    currentStreak,
+    bestStreak,
+  };
+}
+
+export function setDailyReadingGoal(targetMins) {
+  const store = loadRawGoalStore();
+  store.targetMins = Math.max(5, Math.min(480, Math.round(Number(targetMins) || 30)));
+  const streak = computeStreakCount(store.history, Math.max(60, store.targetMins * 60));
+  store.bestStreak = Math.max(store.bestStreak, streak);
+  saveRawGoalStore(store);
   window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
   return getTodayReadingStats();
 }
@@ -149,13 +242,12 @@ function recordActiveReadingPulse() {
     const deltaSec = Math.round((now - lastReadingPulseAt) / 1000);
     // 60-second idle cutoff so leaving screen unattended never inflates minutes
     if (deltaSec > 0 && deltaSec <= 65) {
-      const cur = getTodayReadingStats();
-      const next = {
-        date: cur.date,
-        seconds: cur.seconds + deltaSec,
-        targetMins: cur.targetMins,
-      };
-      try { localStorage.setItem(GOAL_STORAGE_KEY, JSON.stringify(next)); } catch (_) { }
+      const store = loadRawGoalStore();
+      store.seconds += deltaSec;
+      store.history[store.date] = store.seconds;
+      const streak = computeStreakCount(store.history, Math.max(60, store.targetMins * 60));
+      store.bestStreak = Math.max(store.bestStreak, streak);
+      saveRawGoalStore(store);
       window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
     }
   }

@@ -17,6 +17,7 @@ import {
   initReader,
   openReader,
   getTodayReadingStats,
+  getReadingGoalSummary,
   setDailyReadingGoal,
 } from "./reader.js";
 
@@ -27,13 +28,95 @@ const CHANNEL_NAME = "ebook_stack_library";
 const SUPPORTED_LIB_EXT_RE = /\.(epub|pdf|txt|mobi|azw3|kf8|prc|fb2|md|markdown|html|htm|xhtml|docx|doc|rtf|djvu|cbz|cbr|chm)$/i;
 
 const ICON_MORE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
-const ICON_BOOK = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
-const ICON_BOOKMARK = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
-const ICON_CHECK = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>';
-const ICON_EDIT = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-const ICON_DL = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
-const ICON_EYE_OFF = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
-const ICON_TRASH = '<svg class="shelf-menu-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+const ICON_IOS_SHARE = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
+const ICON_IOS_CIRCLE_PLUS = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+const ICON_IOS_CIRCLE_MINUS = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+const ICON_IOS_COL_ADD = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="7.5" r="3.5"/><line x1="6.5" y1="6" x2="6.5" y2="9"/><line x1="5" y1="7.5" x2="8" y2="7.5"/><line x1="12" y1="7.5" x2="21" y2="7.5"/><line x1="3" y1="13" x2="21" y2="13"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
+const ICON_IOS_CIRCLE_CHECK = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>';
+const ICON_IOS_RENAME = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><text x="2" y="16.5" fill="currentColor" stroke="none" font-size="13.5" font-weight="600" font-family="-apple-system,PingFang SC,sans-serif">字</text><line x1="18" y1="5" x2="18" y2="19"/><line x1="15.5" y1="5" x2="20.5" y2="5"/><line x1="15.5" y1="19" x2="20.5" y2="19"/></svg>';
+const ICON_EYE_OFF = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+const ICON_IOS_TRASH = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M19 6l-1 13.5A2 2 0 0 1 16 21H8a2 2 0 0 1-2-1.5L5 6"/><line x1="10" y1="10.5" x2="10" y2="16.5"/><line x1="14" y1="10.5" x2="14" y2="16.5"/></svg>';
+
+const CATEGORY_RECOMMENDATIONS = [
+  {
+    id: "literature",
+    label: "文学小说",
+    moreQuery: "小说",
+    books: [
+      { id: "rec-lit-1", title: "活着", author: "余华", ext: "EPUB", tag: "当代文学" },
+      { id: "rec-lit-2", title: "百年孤独", author: "加西亚·马尔克斯", ext: "EPUB", tag: "魔幻现实" },
+      { id: "rec-lit-3", title: "平凡的世界", author: "路遥", ext: "EPUB", tag: "茅盾文学奖" },
+      { id: "rec-lit-4", title: "白夜行", author: "东野圭吾", ext: "EPUB", tag: "推理经典" },
+      { id: "rec-lit-5", title: "围城", author: "钱钟书", ext: "EPUB", tag: "现代讽刺" },
+      { id: "rec-lit-6", title: "月亮与六便士", author: "毛姆", ext: "EPUB", tag: "经典译著" },
+    ],
+  },
+  {
+    id: "scifi",
+    label: "科幻奇幻",
+    moreQuery: "科幻",
+    books: [
+      { id: "rec-sci-1", title: "三体", author: "刘慈欣", ext: "EPUB", tag: "雨果奖经典" },
+      { id: "rec-sci-2", title: "沙丘", author: "弗兰克·赫伯特", ext: "EPUB", tag: "太空史诗" },
+      { id: "rec-sci-3", title: "基地", author: "艾萨克·阿西莫夫", ext: "EPUB", tag: "科幻基石" },
+      { id: "rec-sci-4", title: "银河系漫游指南", author: "道格拉斯·亚当斯", ext: "EPUB", tag: "幽默科幻" },
+      { id: "rec-sci-5", title: "凡人修仙传", author: "忘语", ext: "TXT", tag: "东方幻想" },
+      { id: "rec-sci-6", title: "雪中悍刀行", author: "烽火戏诸侯", ext: "EPUB", tag: "武侠奇幻" },
+    ],
+  },
+  {
+    id: "history",
+    label: "历史人文",
+    moreQuery: "历史",
+    books: [
+      { id: "rec-his-1", title: "明朝那些事儿", author: "当年明月", ext: "EPUB", tag: "通俗史学" },
+      { id: "rec-his-2", title: "人类简史", author: "尤瓦尔·赫拉利", ext: "EPUB", tag: "全球畅销" },
+      { id: "rec-his-3", title: "万历十五年", author: "黄仁宇", ext: "EPUB", tag: "大历史观" },
+      { id: "rec-his-4", title: "枪炮、病菌与钢铁", author: "贾雷德·戴蒙德", ext: "EPUB", tag: "人类文明" },
+      { id: "rec-his-5", title: "丝绸之路", author: "彼得·弗兰科潘", ext: "EPUB", tag: "世界史" },
+      { id: "rec-his-6", title: "史记", author: "司马迁", ext: "EPUB", tag: "二十四史之首" },
+    ],
+  },
+  {
+    id: "tech",
+    label: "计算机技术",
+    moreQuery: "编程",
+    books: [
+      { id: "rec-tech-1", title: "算法导论", author: "Thomas Cormen", ext: "PDF", tag: "计算机圣经" },
+      { id: "rec-tech-2", title: "深入理解计算机系统", author: "Randal Bryant", ext: "PDF", tag: "CSAPP" },
+      { id: "rec-tech-3", title: "流畅的Python", author: "Luciano Ramalho", ext: "EPUB", tag: "工程进阶" },
+      { id: "rec-tech-4", title: "设计数据密集型应用", author: "Martin Kleppmann", ext: "EPUB", tag: "分布式架构" },
+      { id: "rec-tech-5", title: "代码整洁之道", author: "Robert C. Martin", ext: "EPUB", tag: "软件工程" },
+      { id: "rec-tech-6", title: "计算机网络", author: "谢希仁", ext: "PDF", tag: "网络基础" },
+    ],
+  },
+  {
+    id: "business",
+    label: "经管商业",
+    moreQuery: "经济学",
+    books: [
+      { id: "rec-biz-1", title: "经济学原理", author: "N·格里高利·曼昆", ext: "PDF", tag: "经典教材" },
+      { id: "rec-biz-2", title: "原则", author: "瑞·达利欧", ext: "EPUB", tag: "思维框架" },
+      { id: "rec-biz-3", title: "纳瓦尔宝典", author: "埃里克·乔根森", ext: "EPUB", tag: "财富哲学" },
+      { id: "rec-biz-4", title: "穷查理宝典", author: "彼得·考夫曼", ext: "EPUB", tag: "多元思维" },
+      { id: "rec-biz-5", title: "思考，快与慢", author: "丹尼尔·卡尼曼", ext: "EPUB", tag: "行为经济" },
+      { id: "rec-biz-6", title: "从0到1", author: "彼得·蒂尔", ext: "EPUB", tag: "创业经典" },
+    ],
+  },
+  {
+    id: "psychology",
+    label: "心理哲学",
+    moreQuery: "心理学",
+    books: [
+      { id: "rec-psy-1", title: "被讨厌的勇气", author: "岸见一郎", ext: "EPUB", tag: "阿德勒心理学" },
+      { id: "rec-psy-2", title: "设计心理学", author: "唐·诺曼", ext: "EPUB", tag: "交互设计" },
+      { id: "rec-psy-3", title: "亲密关系", author: "罗兰·米勒", ext: "EPUB", tag: "人际心理" },
+      { id: "rec-psy-4", title: "社会心理学", author: "戴维·迈尔斯", ext: "PDF", tag: "学科名著" },
+      { id: "rec-psy-5", title: "沉思录", author: "马可·奥勒留", ext: "EPUB", tag: "斯多葛哲学" },
+      { id: "rec-psy-6", title: "自卑与超越", author: "阿尔弗雷德·阿德勒", ext: "EPUB", tag: "个体心理学" },
+    ],
+  },
+];
 
 let appBooted = false;
 let mobileFullscreenInitialized = false;
@@ -51,11 +134,14 @@ let libCollectionId = "";
 let libFilterTitle = "书库";
 let libSort = "recent";
 let libViewMode = "grid";
-let openMenuKey = "";
+let activeCtxBookId = "";
+let activeCtxAnchorBtn = null;
 let libFilterTimer = null;
 let renameBookId = "";
+let pickColBookId = "";
 let homeLoadSeq = 0;
 let libLoadSeq = 0;
+let activeRecCatId = CATEGORY_RECOMMENDATIONS[0].id;
 
 // Search & Sources state
 let availableSources = [];
@@ -185,7 +271,7 @@ function initMobileDoubleTapFullscreen() {
     if (!target || !target.closest) return false;
     return !!target.closest(
       "button, a, input, textarea, select, label, [contenteditable='true'], [role='button'], [data-open-book], " +
-      ".bk-tabbar, .bk-topnav, .bk-popover, .shelf-menu, .user-popover, " +
+      ".bk-tabbar, .bk-topnav, .bk-popover, .bk-ctx-backdrop, .bk-ctx-menu, .user-popover, " +
       ".reader-sheet-backdrop, .reader-toc-backdrop, .reader-search-backdrop, " +
       ".reader-stack-menu, .reader-sel-bar, .modal-backdrop, .auth-overlay"
     );
@@ -249,11 +335,10 @@ function applyBooksTheme(t, suppressTransition) {
 }
 
 function renderGoalWidgets() {
-  const stats = getTodayReadingStats();
+  const summary = getReadingGoalSummary();
   const circ = 65.97;
-  const ratio = Math.max(0, Math.min(1, stats.seconds / Math.max(60, stats.targetMins * 60)));
-  const offset = (circ * (1 - ratio)).toFixed(2);
-  const label = stats.minutes + "/" + stats.targetMins + "分";
+  const offset = (circ * (1 - summary.ratio)).toFixed(2);
+  const label = summary.minutes + "/" + summary.targetMins + "分";
   ["#bkDeskGoalArc", "#bkMobGoalArc"].forEach((id) => {
     const el = $(id);
     if (el) el.style.strokeDashoffset = offset;
@@ -262,18 +347,89 @@ function renderGoalWidgets() {
     const el = $(id);
     if (el) el.textContent = label;
   });
-  if ($("#bkGoalFootSub")) {
-    $("#bkGoalFootSub").textContent = "今日已读 " + stats.minutes + " 分钟 · 每日目标 " + stats.targetMins + " 分钟";
+
+  // Home 1:1 Apple Books semi-circular gauge & 7-day streak
+  const gaugeArc = $("#bkGoalGaugeArc");
+  if (gaugeArc) {
+    const gaugeRatio = summary.seconds > 0 ? Math.max(0.03, summary.ratio) : 0;
+    gaugeArc.style.strokeDashoffset = (351.86 * (1 - gaugeRatio)).toFixed(2);
+  }
+  if ($("#bkGoalMinutesNum")) $("#bkGoalMinutesNum").textContent = String(summary.minutes);
+  if ($("#bkGoalTargetText")) $("#bkGoalTargetText").textContent = "(目标 " + summary.targetMins + " 分钟)";
+
+  const ctaBtn = $("#bkGoalContinueBtn");
+  const ctaMain = $("#bkGoalCtaMain");
+  const ctaSub = $("#bkGoalCtaSub");
+  if (ctaBtn && ctaMain && ctaSub) {
+    const books = (allBooksPayload && Array.isArray(allBooksPayload.books)) ? allBooksPayload.books : [];
+    const contList = (allBooksPayload && Array.isArray(allBooksPayload.continueReading)) ? allBooksPayload.continueReading : [];
+    const featured = contList[0] || books[0] || null;
+    if (featured) {
+      ctaMain.textContent = "继续阅读";
+      ctaSub.textContent = featured.title || "云书房图书";
+      ctaBtn.onclick = () => openReader(featured.id);
+    } else {
+      ctaMain.textContent = "探索图书";
+      ctaSub.textContent = "去搜索发现好书";
+      ctaBtn.onclick = () => setTab("search");
+    }
+  }
+
+  const weekWrap = $("#bkStreakWeek");
+  if (weekWrap && Array.isArray(summary.weekDays)) {
+    weekWrap.innerHTML = summary.weekDays.map((d, idx) => {
+      let linkHtml = "";
+      if (idx > 0) {
+        const prev = summary.weekDays[idx - 1];
+        const isLit = prev.metGoal && (d.metGoal || d.isToday);
+        const linkCls = "bk-streak-link" + (d.isFuture ? " is-future" : (isLit ? " is-lit" : ""));
+        linkHtml = '<span class="' + linkCls + '" aria-hidden="true"></span>';
+      }
+      const cls = ["bk-streak-dot"];
+      if (d.isFuture) cls.push("is-future");
+      if (d.metGoal) cls.push("is-done");
+      if (d.isToday) cls.push("is-today");
+      return linkHtml + '<span class="' + cls.join(" ") + '" title="' + esc(d.dateKey + " · " + d.minutes + " 分钟") + '">' + esc(d.label) + "</span>";
+    }).join("");
+  }
+
+  const cap = $("#bkStreakCaption");
+  if (cap) {
+    if (summary.currentStreak > 0) {
+      cap.innerHTML = "延长你的 <strong>" + summary.currentStreak + " 天</strong>连续阅读记录。";
+    } else {
+      cap.textContent = "今日开始你的连续阅读记录。";
+    }
+  }
+  if ($("#bkStreakRecord")) {
+    $("#bkStreakRecord").textContent = "记录是 " + summary.bestStreak + " 天。";
   }
 }
 
-function cycleReadingGoal() {
+function syncGoalModalPresets(mins) {
+  const clean = Math.max(5, Math.min(480, Math.round(Number(mins) || 30)));
+  if ($("#bkGoalCustomInput")) $("#bkGoalCustomInput").value = String(clean);
+  document.querySelectorAll("#bkGoalPresets button[data-goal-preset]").forEach((btn) => {
+    const val = Number(btn.getAttribute("data-goal-preset"));
+    btn.classList.toggle("active", val === clean);
+  });
+}
+
+function openGoalModal() {
+  const bd = $("#bkGoalModalBackdrop");
+  const inp = $("#bkGoalCustomInput");
+  if (!bd || !inp) return;
   const stats = getTodayReadingStats();
-  const idx = GOAL_PRESETS.indexOf(stats.targetMins);
-  const next = GOAL_PRESETS[(idx + 1) % GOAL_PRESETS.length];
-  setDailyReadingGoal(next);
-  renderGoalWidgets();
-  showToast("每日阅读目标已调整为 " + next + " 分钟", "ok");
+  syncGoalModalPresets(stats.targetMins);
+  bd.classList.remove("hide");
+  openDialogFocus($("#bkGoalModalBox"), inp);
+}
+
+function closeGoalModal() {
+  const bd = $("#bkGoalModalBackdrop");
+  if (!bd || bd.classList.contains("hide")) return;
+  bd.classList.add("hide");
+  closeDialogFocus($("#bkGoalModalBox"));
 }
 
 /* ==================== BroadcastChannel Sync ==================== */
@@ -310,7 +466,7 @@ function renderCoverHtml(book, opts) {
   const options = opts || {};
   const isMini = !!options.mini;
   const extUpper = String(book.ext || "file").toUpperCase();
-  const coverSrc = book.coverUrl || book.cover || "";
+  const coverSrc = safeAssetUrl(book.coverUrl || book.cover || "");
   const pal = hashPaletteIndex(book.id || book.title);
   const genCover =
     '<div class="gen-cover pal-' + pal + (isMini ? " is-mini" : "") + (coverSrc ? " hide" : "") + '">' +
@@ -338,51 +494,223 @@ function bindCoverFallbacks(rootEl) {
   });
 }
 
+function findBookById(bookId) {
+  if (!bookId) return null;
+  const pools = [
+    (libPayload && Array.isArray(libPayload.books)) ? libPayload.books : [],
+    (allBooksPayload && Array.isArray(allBooksPayload.books)) ? allBooksPayload.books : [],
+    (allBooksPayload && Array.isArray(allBooksPayload.continueReading)) ? allBooksPayload.continueReading : [],
+  ];
+  for (const list of pools) {
+    const found = list.find((x) => x && x.id === bookId);
+    if (found) return found;
+  }
+  return null;
+}
+
+function closeBookContextMenu() {
+  activeCtxBookId = "";
+  if (activeCtxAnchorBtn) {
+    activeCtxAnchorBtn.classList.remove("is-active");
+    activeCtxAnchorBtn.setAttribute("aria-expanded", "false");
+    activeCtxAnchorBtn = null;
+  }
+  const bd = $("#bkCtxBackdrop");
+  const menu = $("#bkCtxMenu");
+  if (bd) {
+    bd.classList.add("hide");
+    bd.setAttribute("aria-hidden", "true");
+  }
+  if (menu) menu.innerHTML = "";
+}
+
 function closeAllPopovers() {
-  openMenuKey = "";
-  document.querySelectorAll(".shelf-menu").forEach((m) => m.classList.add("hide"));
+  closeBookContextMenu();
   const libPop = $("#bkLibMorePop");
   if (libPop) libPop.classList.add("hide");
   if ($("#bkLibMoreBtn")) $("#bkLibMoreBtn").setAttribute("aria-expanded", "false");
 }
 
-function buildBookMenuHtml(b, menuKey, opts) {
-  const options = opts || {};
-  const colIds = Array.isArray(b.collectionIds) ? b.collectionIds : [];
-  const isWant = !!b.wantToRead;
-  const isFinished = b.status === "finished";
-
-  let colHtml = "";
-  if (currentCollections.length) {
-    colHtml = '<div class="shelf-menu-sep"></div><div class="shelf-menu-label">添加到藏书</div>' +
-      currentCollections.map((c) => {
-        const checked = colIds.includes(c.id);
-        return '<button type="button" class="' + (checked ? "col-checked" : "") + '" data-toggle-col="' + esc(c.id) + '" data-book-id="' + esc(b.id) + '" data-in-col="' + (checked ? "1" : "0") + '">' +
-          "<span>" + (checked ? "✓ " : "+ ") + esc(c.name) + "</span></button>";
-      }).join("");
+function shareOrDownloadBook(book) {
+  if (!book) return;
+  const dlUrl = safeAssetUrl(book.downloadUrl);
+  if (!dlUrl) {
+    showToast("暂无法导出该图书", "warn");
+    return;
   }
+  if (navigator.share && isMobileBrowser()) {
+    let fullUrl = dlUrl;
+    try {
+      fullUrl = new URL(dlUrl, window.location.origin).href;
+    } catch (_) { }
+    navigator.share({
+      title: book.title || "云书房图书",
+      text: book.author ? (book.title + " - " + book.author) : (book.title || ""),
+      url: fullUrl,
+    }).catch((err) => {
+      if (err && err.name === "AbortError") return;
+      triggerFileDownload(dlUrl);
+    });
+    return;
+  }
+  triggerFileDownload(dlUrl);
+  showToast("正在保存《" + (book.title || "图书") + "》", "ok");
+}
 
-  const removeContinueBtn = options.inContinue
-    ? '<button type="button" data-hide-continue="' + esc(b.id) + '"><span>从“继续阅读”移除</span>' + ICON_EYE_OFF + "</button>"
+function openBookContextMenu(bookId, anchorBtn, opts) {
+  const options = opts || {};
+  if (activeCtxBookId === bookId && activeCtxAnchorBtn === anchorBtn) {
+    closeBookContextMenu();
+    return;
+  }
+  const book = findBookById(bookId);
+  const bd = $("#bkCtxBackdrop");
+  const menu = $("#bkCtxMenu");
+  if (!book || !bd || !menu || !anchorBtn) return;
+
+  closeAllPopovers();
+  activeCtxBookId = bookId;
+  activeCtxAnchorBtn = anchorBtn;
+  anchorBtn.classList.add("is-active");
+  anchorBtn.setAttribute("aria-expanded", "true");
+
+  const isWant = !!book.wantToRead;
+  const isFinished = book.status === "finished";
+  const removeContinueHtml = options.inContinue
+    ? '<button type="button" class="bk-ctx-item" id="bkCtxHideCont" role="menuitem"><span>从“继续阅读”移除</span>' + ICON_EYE_OFF + "</button>"
     : "";
 
-  const statusBtn = isFinished
-    ? '<button type="button" data-set-status="reading" data-book-id="' + esc(b.id) + '"><span>标记为在读</span>' + ICON_BOOK + "</button>"
-    : '<button type="button" data-set-status="finished" data-book-id="' + esc(b.id) + '"><span>标记为已读完</span>' + ICON_CHECK + "</button>";
+  menu.innerHTML =
+    '<button type="button" class="bk-ctx-item" id="bkCtxShare" role="menuitem"><span>分享图书</span>' + ICON_IOS_SHARE + "</button>" +
+    '<button type="button" class="bk-ctx-item" id="bkCtxWant" role="menuitem"><span>' + (isWant ? "移出欲读清单" : "添加到欲读清单") + "</span>" + (isWant ? ICON_IOS_CIRCLE_MINUS : ICON_IOS_CIRCLE_PLUS) + "</button>" +
+    '<button type="button" class="bk-ctx-item" id="bkCtxCols" role="menuitem"><span>添加到藏书</span>' + ICON_IOS_COL_ADD + "</button>" +
+    '<button type="button" class="bk-ctx-item" id="bkCtxStatus" role="menuitem"><span>' + (isFinished ? "标记为在读" : "标记为已读完") + "</span>" + ICON_IOS_CIRCLE_CHECK + "</button>" +
+    '<button type="button" class="bk-ctx-item" id="bkCtxRename" role="menuitem"><span>重新命名...</span>' + ICON_IOS_RENAME + "</button>" +
+    removeContinueHtml +
+    '<button type="button" class="bk-ctx-item danger" id="bkCtxDelete" role="menuitem"><span>移除...</span>' + ICON_IOS_TRASH + "</button>";
 
-  return '<div class="shelf-menu hide" data-menu-pop="' + esc(menuKey) + '">' +
-    '<button type="button" data-open-book="' + esc(b.id) + '"><span>开始阅读</span>' + ICON_BOOK + "</button>" +
-    '<button type="button" data-toggle-want="' + esc(b.id) + '" data-want-val="' + (isWant ? "1" : "0") + '">' +
-      "<span>" + (isWant ? "移出欲读清单" : "加入欲读清单") + "</span>" + ICON_BOOKMARK +
-    "</button>" +
-    statusBtn +
-    removeContinueBtn +
-    '<button type="button" data-rename-book="' + esc(b.id) + '" data-book-title="' + esc(b.title) + '"><span>重新命名…</span>' + ICON_EDIT + "</button>" +
-    '<a href="' + esc(safeAssetUrl(b.downloadUrl) || "#") + '" download="' + esc(b.title + "." + b.ext) + '"><span>下载原文件</span>' + ICON_DL + "</a>" +
-    colHtml +
-    '<div class="shelf-menu-sep"></div>' +
-    '<button type="button" class="danger" data-rm-book="' + esc(b.id) + '"><span>移除…</span>' + ICON_TRASH + "</button>" +
-  "</div>";
+  // Position fixed portal strictly within viewport & above mobile dock
+  bd.classList.remove("hide");
+  bd.setAttribute("aria-hidden", "false");
+  const vw = window.innerWidth || 390;
+  const vh = window.innerHeight || 844;
+  const btnRect = anchorBtn.getBoundingClientRect();
+  const safeBottom = vh - (vw <= 820 ? 84 : 14);
+  const maxMenuH = Math.max(160, safeBottom - 12);
+  menu.style.maxHeight = maxMenuH + "px";
+  const menuW = Math.min(menu.offsetWidth || 238, vw - 24);
+  const menuH = Math.min(menu.offsetHeight || 280, maxMenuH);
+
+  let rawLeft = btnRect.left < vw * 0.55
+    ? Math.max(18, btnRect.left - menuW * 0.42)
+    : (btnRect.right - menuW);
+  const left = Math.max(12, Math.min(vw - menuW - 12, rawLeft));
+
+  let top = btnRect.bottom + 8;
+  let originY = "top";
+  if (top + menuH > safeBottom && btnRect.top - menuH - 8 >= 12) {
+    top = btnRect.top - menuH - 8;
+    originY = "bottom";
+  } else {
+    top = Math.max(12, Math.min(Math.max(12, safeBottom - menuH), top));
+  }
+  const originX = Math.max(16, Math.min(menuW - 16, btnRect.left + btnRect.width / 2 - left)).toFixed(0) + "px";
+  menu.style.left = left.toFixed(0) + "px";
+  menu.style.top = top.toFixed(0) + "px";
+  menu.style.transformOrigin = originX + " " + originY;
+
+  const btnShare = $("#bkCtxShare");
+  if (btnShare) {
+    btnShare.onclick = () => {
+      closeBookContextMenu();
+      shareOrDownloadBook(book);
+    };
+  }
+  const btnWant = $("#bkCtxWant");
+  if (btnWant) {
+    btnWant.onclick = () => {
+      btnWant.disabled = true;
+      api("/api/library/books/" + encodeURIComponent(book.id), { wantToRead: !isWant }, "PATCH").then((r) => {
+        closeBookContextMenu();
+        if (r && r.ok) {
+          showToast(isWant ? "已移出欲读清单" : "已添加到欲读清单", "ok");
+          refreshAllLibraryData({ silent: true });
+          notifyLibraryChanged("want");
+        } else {
+          showToast((r && r.detail) || "操作失败", "bad");
+        }
+      });
+    };
+  }
+  const btnCols = $("#bkCtxCols");
+  if (btnCols) {
+    btnCols.onclick = () => {
+      closeBookContextMenu();
+      openPickCollectionModal(book);
+    };
+  }
+  const btnStatus = $("#bkCtxStatus");
+  if (btnStatus) {
+    btnStatus.onclick = () => {
+      const nextStatus = isFinished ? "reading" : "finished";
+      btnStatus.disabled = true;
+      api("/api/library/books/" + encodeURIComponent(book.id), { status: nextStatus }, "PATCH").then((r) => {
+        closeBookContextMenu();
+        if (r && r.ok) {
+          showToast(nextStatus === "finished" ? "已标记为已读完" : "已恢复为在读", "ok");
+          refreshAllLibraryData({ silent: true });
+          notifyLibraryChanged("status");
+        } else {
+          showToast((r && r.detail) || "操作失败", "bad");
+        }
+      });
+    };
+  }
+  const btnRename = $("#bkCtxRename");
+  if (btnRename) {
+    btnRename.onclick = () => {
+      closeBookContextMenu();
+      openRenameModal(book.id, book.title || "");
+    };
+  }
+  const btnHideCont = $("#bkCtxHideCont");
+  if (btnHideCont) {
+    btnHideCont.onclick = () => {
+      btnHideCont.disabled = true;
+      api("/api/library/books/" + encodeURIComponent(book.id), { hiddenFromContinue: true }, "PATCH").then((r) => {
+        closeBookContextMenu();
+        if (r && r.ok) {
+          showToast("已从“继续阅读”移除（图书仍在书库中）", "ok");
+          refreshAllLibraryData({ silent: true });
+        } else {
+          showToast((r && r.detail) || "操作失败", "bad");
+        }
+      });
+    };
+  }
+  const btnDel = $("#bkCtxDelete");
+  if (btnDel) {
+    btnDel.onclick = (e) => {
+      e.stopPropagation();
+      confirmInline(btnDel, "确认移除?", () => {
+        btnDel.disabled = true;
+        apiDelete("/api/library/books/" + encodeURIComponent(book.id)).then((r) => {
+          closeBookContextMenu();
+          if (r && r.ok) {
+            showToast("已从云书库移除", "warn");
+            refreshAllLibraryData({ silent: true });
+            notifyLibraryChanged("delete");
+            if (searchItems.length) {
+              searchItems = searchItems.map((it) => (it.inLibraryBookId === book.id ? { ...it, inLibraryBookId: "" } : it));
+              renderSearchResults();
+            }
+          } else {
+            showToast((r && r.detail) || "移除失败", "bad");
+          }
+        });
+      });
+    };
+  }
 }
 
 function bindBookActions(container) {
@@ -407,132 +735,12 @@ function bindBookActions(container) {
     }
   });
 
-  container.querySelectorAll("button[data-menu-btn]").forEach((btn) => {
+  container.querySelectorAll("button[data-menu-book]").forEach((btn) => {
     btn.onclick = (e) => {
       e.stopPropagation();
-      const key = btn.getAttribute("data-menu-btn") || "";
-      const pop = Array.from(container.querySelectorAll("[data-menu-pop]")).find(
-        (el) => el.getAttribute("data-menu-pop") === key
-      );
-      const willOpen = openMenuKey !== key;
-      closeAllPopovers();
-      if (willOpen && pop) {
-        openMenuKey = key;
-        pop.classList.remove("hide");
-      }
-    };
-  });
-
-  container.querySelectorAll("button[data-toggle-want]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-toggle-want");
-      const cur = btn.getAttribute("data-want-val") === "1";
-      btn.disabled = true;
-      api("/api/library/books/" + encodeURIComponent(bid), { wantToRead: !cur }, "PATCH").then((r) => {
-        closeAllPopovers();
-        if (r && r.ok) {
-          showToast(cur ? "已移出欲读清单" : "已加入欲读清单", "ok");
-          refreshAllLibraryData({ silent: true });
-          notifyLibraryChanged("want");
-        } else {
-          btn.disabled = false;
-        }
-      });
-    };
-  });
-
-  container.querySelectorAll("button[data-hide-continue]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-hide-continue");
-      btn.disabled = true;
-      api("/api/library/books/" + encodeURIComponent(bid), { hiddenFromContinue: true }, "PATCH").then((r) => {
-        closeAllPopovers();
-        if (r && r.ok) {
-          showToast("已从“继续阅读”移除（图书仍在书库中）", "ok");
-          refreshAllLibraryData({ silent: true });
-        } else {
-          btn.disabled = false;
-        }
-      });
-    };
-  });
-
-  container.querySelectorAll("button[data-set-status]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-book-id");
-      const nextStatus = btn.getAttribute("data-set-status");
-      btn.disabled = true;
-      api("/api/library/books/" + encodeURIComponent(bid), { status: nextStatus }, "PATCH").then((r) => {
-        closeAllPopovers();
-        if (r && r.ok) {
-          showToast(nextStatus === "finished" ? "已标记为已读完" : "已恢复为在读", "ok");
-          refreshAllLibraryData({ silent: true });
-          notifyLibraryChanged("status");
-        } else {
-          btn.disabled = false;
-        }
-      });
-    };
-  });
-
-  container.querySelectorAll("button[data-rename-book]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-rename-book");
-      const title = btn.getAttribute("data-book-title") || "";
-      closeAllPopovers();
-      openRenameModal(bid, title);
-    };
-  });
-
-  container.querySelectorAll("button[data-toggle-col]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const cid = btn.getAttribute("data-toggle-col");
-      const bid = btn.getAttribute("data-book-id");
-      const inCol = btn.getAttribute("data-in-col") === "1";
-      btn.disabled = true;
-      const req = inCol
-        ? apiDelete("/api/library/collections/" + encodeURIComponent(cid) + "/books/" + encodeURIComponent(bid))
-        : api("/api/library/collections/" + encodeURIComponent(cid) + "/books", { bookId: bid });
-      req.then((r) => {
-        closeAllPopovers();
-        if (r && r.ok) {
-          showToast(inCol ? "已从书单移除" : "已加入书单", "ok");
-          refreshAllLibraryData({ silent: true });
-          notifyLibraryChanged("collection");
-        } else {
-          btn.disabled = false;
-        }
-      });
-    };
-  });
-
-  container.querySelectorAll("button[data-rm-book]").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const bid = btn.getAttribute("data-rm-book");
-      confirmInline(btn, "确认移除?", () => {
-        btn.disabled = true;
-        apiDelete("/api/library/books/" + encodeURIComponent(bid)).then((r) => {
-          closeAllPopovers();
-          if (r && r.ok) {
-            showToast("已从云书库移除", "warn");
-            refreshAllLibraryData({ silent: true });
-            notifyLibraryChanged("delete");
-            if (searchItems.length) {
-              searchItems = searchItems.map((it) => (it.inLibraryBookId === bid ? { ...it, inLibraryBookId: "" } : it));
-              renderSearchResults();
-            }
-          } else {
-            btn.disabled = false;
-            showToast((r && r.detail) || "移除失败", "bad");
-          }
-        });
-      });
+      const bid = btn.getAttribute("data-menu-book") || "";
+      const ctx = btn.getAttribute("data-menu-ctx") || "";
+      openBookContextMenu(bid, btn, { inContinue: ctx === "continue" });
     };
   });
 }
@@ -622,8 +830,7 @@ function renderHome() {
                 '<div class="bk-cont-head">' +
                   '<div class="bk-cont-title" data-open-book="' + esc(b.id) + '">' + esc(b.title) + "</div>" +
                   '<div class="bk-more-wrap">' +
-                    '<button type="button" class="bk-more-btn" data-menu-btn="home-cont-' + esc(b.id) + '" aria-label="更多操作" title="更多操作">' + ICON_MORE + "</button>" +
-                    buildBookMenuHtml(b, "home-cont-" + b.id, { inContinue: true }) +
+                    '<button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" data-menu-ctx="continue" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" title="更多操作">' + ICON_MORE + "</button>" +
                   "</div>" +
                 "</div>" +
                 '<div class="bk-cont-sub">' + esc(subParts.join(" · ") || b.ext.toUpperCase()) + "</div>" +
@@ -655,6 +862,7 @@ function renderHome() {
     bindCoverFallbacks(recGrid);
     bindBookActions(recGrid);
   }
+  renderGoalWidgets();
 }
 
 function renderMiniShelfCard(b) {
@@ -837,8 +1045,7 @@ function renderLibraryGrid() {
           "</div>" +
         "</div>" +
         '<div class="bk-more-wrap">' +
-          '<button type="button" class="bk-more-btn" data-menu-btn="lib-' + esc(b.id) + '" aria-label="更多操作">' + ICON_MORE + "</button>" +
-          buildBookMenuHtml(b, "lib-" + b.id, { inContinue: false }) +
+          '<button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button>" +
         "</div>" +
       "</article>";
     }).join("");
@@ -858,8 +1065,7 @@ function renderLibraryGrid() {
         '<div class="bk-book-foot">' +
           '<div class="bk-book-badges">' + progBadge + wantTag + "</div>" +
           '<div class="bk-more-wrap">' +
-            '<button type="button" class="bk-more-btn" data-menu-btn="lib-' + esc(b.id) + '" aria-label="更多操作">' + ICON_MORE + "</button>" +
-            buildBookMenuHtml(b, "lib-" + b.id, { inContinue: false }) +
+            '<button type="button" class="bk-more-btn" data-menu-book="' + esc(b.id) + '" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' + ICON_MORE + "</button>" +
           "</div>" +
         "</div>" +
       "</article>";
@@ -987,6 +1193,79 @@ function closeNewColModal() {
   closeDialogFocus($("#bkNewColBox"));
 }
 
+function openPickCollectionModal(book) {
+  if (!book) return;
+  pickColBookId = book.id || "";
+  const bd = $("#bkPickColBackdrop");
+  const sub = $("#bkPickColBookName");
+  const inp = $("#bkPickColNewInput");
+  if (!bd || !pickColBookId) return;
+  if (sub) sub.textContent = "《" + (book.title || "未命名图书") + "》";
+  if (inp) inp.value = "";
+  renderPickCollectionList();
+  bd.classList.remove("hide");
+  openDialogFocus($("#bkPickColBox"), inp || $("#btnClosePickCol"));
+}
+
+function closePickCollectionModal() {
+  const bd = $("#bkPickColBackdrop");
+  if (!bd || bd.classList.contains("hide")) return;
+  bd.classList.add("hide");
+  pickColBookId = "";
+  closeDialogFocus($("#bkPickColBox"));
+}
+
+function renderPickCollectionList() {
+  const list = $("#bkPickColList");
+  const book = findBookById(pickColBookId);
+  if (!list || !book) return;
+  const colIds = Array.isArray(book.collectionIds) ? book.collectionIds : [];
+  if (!currentCollections.length) {
+    list.innerHTML = '<div class="bk-pick-empty">还没有自定义书单，在下方输入名称即可创建并加入。</div>';
+    return;
+  }
+  list.innerHTML = currentCollections.map((c) => {
+    const checked = colIds.includes(c.id);
+    return '<button type="button" class="bk-pick-col-row" data-modal-toggle-col="' + esc(c.id) + '" data-in-col="' + (checked ? "1" : "0") + '">' +
+      "<span>" + esc(c.name) + "</span>" +
+      '<span class="bk-pick-col-meta">' +
+        '<span class="bk-pick-col-cnt num">' + Number(c.bookCount || 0) + "</span>" +
+        '<span class="bk-pick-col-check' + (checked ? " is-on" : "") + '">' + (checked ? "✓" : "") + "</span>" +
+      "</span>" +
+    "</button>";
+  }).join("");
+
+  list.querySelectorAll("button[data-modal-toggle-col]").forEach((btn) => {
+    btn.onclick = () => {
+      const cid = btn.getAttribute("data-modal-toggle-col");
+      const inCol = btn.getAttribute("data-in-col") === "1";
+      if (!cid || !pickColBookId) return;
+      btn.disabled = true;
+      const req = inCol
+        ? apiDelete("/api/library/collections/" + encodeURIComponent(cid) + "/books/" + encodeURIComponent(pickColBookId))
+        : api("/api/library/collections/" + encodeURIComponent(cid) + "/books", { bookId: pickColBookId });
+      req.then((r) => {
+        if (r && r.ok) {
+          const curBook = findBookById(pickColBookId);
+          if (curBook) {
+            const nextIds = new Set(Array.isArray(curBook.collectionIds) ? curBook.collectionIds : []);
+            if (inCol) nextIds.delete(cid);
+            else nextIds.add(cid);
+            curBook.collectionIds = Array.from(nextIds);
+          }
+          showToast(inCol ? "已从书单移除" : "已添加到藏书", "ok");
+          refreshAllLibraryData({ silent: true }).then(() => renderPickCollectionList());
+          notifyLibraryChanged("collection");
+          renderPickCollectionList();
+        } else {
+          btn.disabled = false;
+          showToast((r && r.detail) || "操作失败", "bad");
+        }
+      });
+    };
+  });
+}
+
 /* ==================== Search & Unified Source Switcher ==================== */
 function loadSearchHistory() {
   try {
@@ -1027,21 +1306,49 @@ function renderSearchHistoryChips() {
   });
 }
 
+function renderCategoryRecommendations() {
+  const pillsWrap = $("#bkCatPills");
+  const grid = $("#bkCatRecGrid");
+  if (!pillsWrap || !grid) return;
+  const activeCat = CATEGORY_RECOMMENDATIONS.find((c) => c.id === activeRecCatId) || CATEGORY_RECOMMENDATIONS[0];
+  activeRecCatId = activeCat.id;
+
+  pillsWrap.innerHTML = CATEGORY_RECOMMENDATIONS.map((c) => {
+    const isAct = c.id === activeCat.id;
+    return '<button type="button" class="bk-cat-pill' + (isAct ? " active" : "") + '" data-rec-cat="' + esc(c.id) + '" role="tab" aria-selected="' + String(isAct) + '">' +
+      esc(c.label) +
+    "</button>";
+  }).join("");
+
+  pillsWrap.querySelectorAll("button[data-rec-cat]").forEach((btn) => {
+    btn.onclick = () => {
+      const nextId = btn.getAttribute("data-rec-cat");
+      if (!nextId || nextId === activeRecCatId) return;
+      activeRecCatId = nextId;
+      renderCategoryRecommendations();
+    };
+  });
+
+  grid.innerHTML = activeCat.books.map((b) => (
+    '<button type="button" class="bk-rec-card" data-rec-title="' + esc(b.title) + '">' +
+      '<div class="bk-rec-cover">' + renderCoverHtml(b, { mini: true }) + "</div>" +
+      '<div class="bk-rec-body">' +
+        '<div class="bk-rec-title">' + esc(b.title) + "</div>" +
+        '<div class="bk-rec-author">' + esc(b.author) + "</div>" +
+        '<div class="bk-rec-tags"><span class="bk-rec-tag">' + esc(b.tag) + "</span></div>" +
+      "</div>" +
+      '<span class="bk-rec-chev" aria-hidden="true">›</span>' +
+    "</button>"
+  )).join("");
+
+  grid.querySelectorAll("button[data-rec-title]").forEach((btn) => {
+    btn.onclick = () => triggerSearch(btn.getAttribute("data-rec-title") || "");
+  });
+}
+
 function renderSearchDiscover() {
   renderSearchHistoryChips();
-  const sec = $("#bkDiscoverLibrarySec");
-  const grid = $("#bkDiscoverLibraryGrid");
-  if (!sec || !grid) return;
-  const books = (allBooksPayload && Array.isArray(allBooksPayload.books)) ? allBooksPayload.books : [];
-  if (!books.length) {
-    sec.classList.add("hide");
-    grid.innerHTML = "";
-    return;
-  }
-  sec.classList.remove("hide");
-  grid.innerHTML = books.slice(0, 6).map((b) => renderMiniShelfCard(b)).join("");
-  bindCoverFallbacks(grid);
-  bindBookActions(grid);
+  renderCategoryRecommendations();
 }
 
 function loadSources() {
@@ -1441,10 +1748,46 @@ async function initBooksUi() {
   if ($("#bkDeskThemeBtn")) $("#bkDeskThemeBtn").onclick = toggleTheme;
   if ($("#bkMobThemeBtn")) $("#bkMobThemeBtn").onclick = toggleTheme;
 
-  // Reading goal buttons
-  if ($("#bkDeskGoalBtn")) $("#bkDeskGoalBtn").onclick = cycleReadingGoal;
-  if ($("#bkMobGoalBtn")) $("#bkMobGoalBtn").onclick = cycleReadingGoal;
-  if ($("#bkGoalFootBtn")) $("#bkGoalFootBtn").onclick = cycleReadingGoal;
+  // Reading goal buttons & Modal
+  if ($("#bkDeskGoalBtn")) $("#bkDeskGoalBtn").onclick = openGoalModal;
+  if ($("#bkMobGoalBtn")) $("#bkMobGoalBtn").onclick = openGoalModal;
+  if ($("#bkGoalFootBtn")) $("#bkGoalFootBtn").onclick = openGoalModal;
+  if ($("#btnCloseGoalModal")) $("#btnCloseGoalModal").onclick = closeGoalModal;
+  if ($("#btnCancelGoalModal")) $("#btnCancelGoalModal").onclick = closeGoalModal;
+  if ($("#bkGoalModalBackdrop")) {
+    $("#bkGoalModalBackdrop").onclick = (e) => {
+      if (e.target === $("#bkGoalModalBackdrop")) closeGoalModal();
+    };
+  }
+  document.querySelectorAll("#bkGoalPresets button[data-goal-preset]").forEach((btn) => {
+    btn.onclick = () => syncGoalModalPresets(btn.getAttribute("data-goal-preset"));
+  });
+  if ($("#bkGoalCustomInput")) {
+    $("#bkGoalCustomInput").oninput = () => syncGoalModalPresets($("#bkGoalCustomInput").value);
+  }
+  if ($("#btnGoalDec")) {
+    $("#btnGoalDec").onclick = () => {
+      const cur = Number($("#bkGoalCustomInput") && $("#bkGoalCustomInput").value) || 30;
+      syncGoalModalPresets(cur - 5);
+    };
+  }
+  if ($("#btnGoalInc")) {
+    $("#btnGoalInc").onclick = () => {
+      const cur = Number($("#bkGoalCustomInput") && $("#bkGoalCustomInput").value) || 30;
+      syncGoalModalPresets(cur + 5);
+    };
+  }
+  if ($("#bkGoalModalForm")) {
+    $("#bkGoalModalForm").onsubmit = (e) => {
+      e.preventDefault();
+      const val = Math.max(5, Math.min(480, Math.round(Number($("#bkGoalCustomInput") && $("#bkGoalCustomInput").value) || 30)));
+      setDailyReadingGoal(val);
+      closeGoalModal();
+      renderGoalWidgets();
+      showToast("每日阅读目标已设为 " + val + " 分钟", "ok");
+    };
+  }
+  window.addEventListener("zweb:reading-stats", renderGoalWidgets);
 
   // Tab navigation (desktop + mobile)
   document.querySelectorAll("[data-bk-tab]").forEach((btn) => {
@@ -1624,6 +1967,57 @@ async function initBooksUi() {
     };
   }
 
+  // Pick Collection Modal
+  if ($("#btnClosePickCol")) $("#btnClosePickCol").onclick = closePickCollectionModal;
+  if ($("#bkPickColBackdrop")) {
+    $("#bkPickColBackdrop").onclick = (e) => {
+      if (e.target === $("#bkPickColBackdrop")) closePickCollectionModal();
+    };
+  }
+  if ($("#bkPickColCreateForm")) {
+    $("#bkPickColCreateForm").onsubmit = (e) => {
+      e.preventDefault();
+      const name = ($("#bkPickColNewInput") && $("#bkPickColNewInput").value || "").trim();
+      if (!name || !pickColBookId) return;
+      const btn = $("#btnPickColCreate");
+      const targetBookId = pickColBookId;
+      if (btn) btn.disabled = true;
+      api("/api/library/collections", { name }).then((r) => {
+        if (!r || !r.ok || !r.collection || !r.collection.id) {
+          if (btn) btn.disabled = false;
+          showToast((r && r.detail) || "创建书单失败", "bad");
+          return;
+        }
+        const newCid = r.collection.id;
+        return api("/api/library/collections/" + encodeURIComponent(newCid) + "/books", { bookId: targetBookId }).then((r2) => {
+          if (btn) btn.disabled = false;
+          if ($("#bkPickColNewInput")) $("#bkPickColNewInput").value = "";
+          if (r2 && r2.ok) {
+            const curBook = findBookById(targetBookId);
+            if (curBook) {
+              const nextIds = new Set(Array.isArray(curBook.collectionIds) ? curBook.collectionIds : []);
+              nextIds.add(newCid);
+              curBook.collectionIds = Array.from(nextIds);
+            }
+            showToast("已创建书单「" + name + "」并加入", "ok");
+            refreshAllLibraryData({ silent: true }).then(() => renderPickCollectionList());
+            notifyLibraryChanged("collection");
+          } else {
+            showToast((r2 && r2.detail) || "加入书单失败", "bad");
+          }
+        });
+      });
+    };
+  }
+
+  // Category Explore More button
+  if ($("#bkCatExploreMoreBtn")) {
+    $("#bkCatExploreMoreBtn").onclick = () => {
+      const cat = CATEGORY_RECOMMENDATIONS.find((c) => c.id === activeRecCatId) || CATEGORY_RECOMMENDATIONS[0];
+      if (cat && cat.moreQuery) triggerSearch(cat.moreQuery);
+    };
+  }
+
   // Apple Books Search Form & Pills
   if ($("#bkSearchForm")) {
     $("#bkSearchForm").onsubmit = (e) => {
@@ -1678,13 +2072,34 @@ async function initBooksUi() {
     };
   }
 
-  // Close popovers on outside click / Escape
+  // Close popovers & context menu portal on outside click / scroll / resize / Escape
+  if ($("#bkCtxBackdrop")) {
+    $("#bkCtxBackdrop").onclick = (e) => {
+      if (e.target === $("#bkCtxBackdrop")) closeBookContextMenu();
+    };
+  }
+  window.addEventListener("scroll", (e) => {
+    if (!activeCtxBookId) return;
+    if (e.target && e.target.closest && e.target.closest("#bkCtxMenu")) return;
+    closeBookContextMenu();
+  }, { passive: true, capture: true });
+  window.addEventListener("resize", () => {
+    if (activeCtxBookId) closeBookContextMenu();
+  }, { passive: true });
   document.addEventListener("click", (e) => {
-    if (e.target && e.target.closest && (e.target.closest(".shelf-menu") || e.target.closest(".bk-popover"))) return;
+    if (e.target && e.target.closest && (e.target.closest("#bkCtxMenu") || e.target.closest(".bk-popover"))) return;
     closeAllPopovers();
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if ($("#bkGoalModalBackdrop") && !$("#bkGoalModalBackdrop").classList.contains("hide")) {
+        closeGoalModal();
+        return;
+      }
+      if ($("#bkPickColBackdrop") && !$("#bkPickColBackdrop").classList.contains("hide")) {
+        closePickCollectionModal();
+        return;
+      }
       if ($("#bkRenameBackdrop") && !$("#bkRenameBackdrop").classList.contains("hide")) {
         closeRenameModal();
         return;
