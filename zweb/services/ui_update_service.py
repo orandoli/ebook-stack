@@ -37,6 +37,11 @@ _FAKE_IP_NETS = (
     ipaddress.ip_network("198.18.0.0/15"),
     ipaddress.ip_network("2001:2::/48"),
 )
+_ZWEB_COVER_ASSETS = tuple(
+    f"covers/rec-{cat}-{i}.jpg"
+    for cat in ("lit", "sci", "his", "tech", "biz", "psy")
+    for i in range(1, 7)
+)
 _ZWEB_STATIC_ASSETS = (
     "books.html",
     "css/tokens.css",
@@ -53,7 +58,7 @@ _ZWEB_STATIC_ASSETS = (
     "js/pool.js",
     "js/network.js",
     "js/ui-update.js",
-)
+) + _ZWEB_COVER_ASSETS
 
 _MIRROR_HOSTS = ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com")
 _GITHUB_HOSTS = ("github.com", "api.github.com", "raw.githubusercontent.com", "gist.githubusercontent.com")

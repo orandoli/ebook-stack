@@ -204,7 +204,8 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
 
     for asset in zweb_entry["assets"]:
         asset_bytes = (real_static / asset["path"]).read_bytes()
-        assert b"\r\n" not in asset_bytes
+        if Path(asset["path"]).suffix.lower() in {".html", ".htm", ".css", ".js", ".json", ".svg", ".txt", ".md"}:
+            assert b"\r\n" not in asset_bytes
         assert asset["sha256"] == hashlib.sha256(asset_bytes).hexdigest()
 
     # Copy real static assets into temp settings dir and verify status + check

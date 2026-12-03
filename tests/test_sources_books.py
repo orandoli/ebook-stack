@@ -98,6 +98,17 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
         assert "bkTrendingChips" not in r_books.text
         assert "Z-Library" not in r_books.text
 
+        # All 36 recommendation covers are bundled as valid non-empty JPEGs and served at /static/covers/
+        covers_dir = Path(__file__).resolve().parent.parent / "zweb" / "static" / "covers"
+        jpgs = sorted(covers_dir.glob("rec-*.jpg"))
+        assert len(jpgs) >= 36
+        for jpg in jpgs:
+            head = jpg.read_bytes()[:4]
+            assert head[:3] == b"\xff\xd8\xff", f"Invalid JPEG header in {jpg.name}"
+        r_cov = client.get("/static/covers/rec-lit-1.jpg")
+        assert r_cov.status_code == 200
+        assert r_cov.headers.get("content-type", "").startswith("image/jpeg")
+
         # Setup admin + create non-admin reader
         assert client.post("/api/auth/setup", json={"username": "admin", "password": "secret123"}).status_code == 200
         assert client.get("/").status_code == 200

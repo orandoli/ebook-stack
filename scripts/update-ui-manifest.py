@@ -40,9 +40,12 @@ ASSETS = (
 )
 
 
+_TEXT_SUFFIXES = {".html", ".htm", ".css", ".js", ".json", ".svg", ".txt", ".md"}
+
+
 def sha256_file(path: Path) -> str:
     raw = path.read_bytes()
-    if b"\r\n" in raw:
+    if path.suffix.lower() in _TEXT_SUFFIXES and b"\r\n" in raw:
         raise ValueError(f"{path.relative_to(ROOT)} contains CRLF; convert to LF for GitHub raw SHA-256 parity")
     return hashlib.sha256(raw).hexdigest()
 
@@ -95,6 +98,16 @@ def main() -> int:
     notes = sys.argv[2].strip() if len(sys.argv) >= 3 else f"Z-Library 工作台 v{raw_ver}"
     update_version_tags(raw_ver)
 
+    cover_assets = []
+    covers_dir = STATIC_DIR / "covers"
+    if covers_dir.is_dir():
+        cover_assets = sorted(
+            f"covers/{p.name}"
+            for p in covers_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+        )
+    all_assets = list(ASSETS) + cover_assets
+
     manifest = {
         "version": raw_ver,
         "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -109,7 +122,7 @@ def main() -> int:
                         "url": f"zweb/static/{rel}",
                         "sha256": sha256_file(STATIC_DIR / rel),
                     }
-                    for rel in ASSETS
+                    for rel in all_assets
                 ],
             }
         },
@@ -117,7 +130,7 @@ def main() -> int:
 
     encoded = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     MANIFEST_PATH.write_bytes(encoded)
-    print(f"Updated ui-manifest.json -> v{raw_ver} ({len(ASSETS) + 1} files hashed)")
+    print(f"Updated ui-manifest.json -> v{raw_ver} ({len(all_assets) + 1} files hashed)")
     print(f"Next: git add -A && git commit -m \"release: v{raw_ver}\" && git tag -a v{raw_ver} -m \"v{raw_ver}\"")
     return 0
 

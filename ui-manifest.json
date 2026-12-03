@@ -1,16 +1,16 @@
 {
-  "version": "2.2.4",
-  "publishedAt": "2026-12-03T09:01:34Z",
-  "notes": "Remove redundant quick-discover chips in /books search",
+  "version": "2.2.5",
+  "publishedAt": "2026-12-03T09:13:11Z",
+  "notes": "Add authentic bundled covers for all 36 categorized book recommendations",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "0e2b59ffe1bdc08fdbfb5e11ed547c1dfc07279044db550ef137ce7063fb77dc",
+      "sha256": "42338135b5824f7d32063429a79b5ff3aaf60e8435a7faeeeabc3958f2daf078",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "6da54e587642e884c2902a7e4edaf26b88462e25ab70f9544a5cbba37f290fef"
+          "sha256": "7f7447d5b409b678c5f993f74d34c922bbdfdd99f93e821dd6edafebee22d408"
         },
         {
           "path": "css/tokens.css",
@@ -30,7 +30,7 @@
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "b7578ba508698f8d41ad4f76d2d3e5b882ae01d4ee5f85be03dd67140f5977af"
+          "sha256": "93599c311d2691205cccb2efd703af3a3849fd12a5f8d5710ae29bacd5fd224e"
         },
         {
           "path": "js/api.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "e70a1268192d07b00c2eb0538512c17e2a8c293fefeb0748c6bf710b3c56e1d2"
+          "sha256": "4d3e6a51fffb1b73bc2e64794c7613ad5b07cb8dbf9b02077667dd7c16caf2bc"
         },
         {
           "path": "js/search-dl.js",
@@ -81,6 +81,186 @@
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
           "sha256": "78a5bc793e35a03702f58c711ba10b159fb7b7e888ed822259e4a61401782ae2"
+        },
+        {
+          "path": "covers/rec-biz-1.jpg",
+          "url": "zweb/static/covers/rec-biz-1.jpg",
+          "sha256": "9b51c4f0a6cd1db8b72d42b1f2d828f023b5197266a185bb5e2dd18c6a535f3a"
+        },
+        {
+          "path": "covers/rec-biz-2.jpg",
+          "url": "zweb/static/covers/rec-biz-2.jpg",
+          "sha256": "546d4ae0b3899f01d47bd0cf92488e22d08a0fd1ff685f72ff396fd73dd11f30"
+        },
+        {
+          "path": "covers/rec-biz-3.jpg",
+          "url": "zweb/static/covers/rec-biz-3.jpg",
+          "sha256": "742ba5b28b128065d8a12d00568e26e977cae04064145040a0cde9b0f8fd73c9"
+        },
+        {
+          "path": "covers/rec-biz-4.jpg",
+          "url": "zweb/static/covers/rec-biz-4.jpg",
+          "sha256": "cfc5fb7f61c3da09d801f66b06ffd764b3a08973f88c5e983316ade09e8d2f0c"
+        },
+        {
+          "path": "covers/rec-biz-5.jpg",
+          "url": "zweb/static/covers/rec-biz-5.jpg",
+          "sha256": "93c24a4c8ea034c1ab4a80f99b895afd60913fbb937e642d7f9bb4991ce20686"
+        },
+        {
+          "path": "covers/rec-biz-6.jpg",
+          "url": "zweb/static/covers/rec-biz-6.jpg",
+          "sha256": "eddfafd7893b9100df0e70217fac61dce065add326d30135449fc87cab61b94e"
+        },
+        {
+          "path": "covers/rec-his-1.jpg",
+          "url": "zweb/static/covers/rec-his-1.jpg",
+          "sha256": "11d8de4ffff807ef735b5eec61e497aac90b387e99c2988bef1f2b3585c34cd0"
+        },
+        {
+          "path": "covers/rec-his-2.jpg",
+          "url": "zweb/static/covers/rec-his-2.jpg",
+          "sha256": "6af4e96e6cd7a9bd91f91d296a7c2d3c71b9bb1ce01e95a15b07dabfe87bdf77"
+        },
+        {
+          "path": "covers/rec-his-3.jpg",
+          "url": "zweb/static/covers/rec-his-3.jpg",
+          "sha256": "a0500a614c88e9a29944eec2b2fd5b9387f56c352b769015f90716289f3ede3d"
+        },
+        {
+          "path": "covers/rec-his-4.jpg",
+          "url": "zweb/static/covers/rec-his-4.jpg",
+          "sha256": "056a6b39d1888bf2abd4a83fc2e7ce7a31d78c153bdb2cb97b7c9d3dcbec3f65"
+        },
+        {
+          "path": "covers/rec-his-5.jpg",
+          "url": "zweb/static/covers/rec-his-5.jpg",
+          "sha256": "c14ef6acffe33d0b75728fb54c36967d45b45e2c66eb5496a2d63248341a6806"
+        },
+        {
+          "path": "covers/rec-his-6.jpg",
+          "url": "zweb/static/covers/rec-his-6.jpg",
+          "sha256": "13aac6610c07fff5cb93d989c16b99a0867f4b831632acde7faafe2c339542e5"
+        },
+        {
+          "path": "covers/rec-lit-1.jpg",
+          "url": "zweb/static/covers/rec-lit-1.jpg",
+          "sha256": "bcf124b36d54aaa61bccbdb0cafbdc95baee0b8694d5fbeac1347a9462110c95"
+        },
+        {
+          "path": "covers/rec-lit-2.jpg",
+          "url": "zweb/static/covers/rec-lit-2.jpg",
+          "sha256": "6bbf726fa499770eae90d5bcaa4314fba639ef0f2f947674e4c3d6f99649e01f"
+        },
+        {
+          "path": "covers/rec-lit-3.jpg",
+          "url": "zweb/static/covers/rec-lit-3.jpg",
+          "sha256": "218e294a3c53e16634be3bc8c8bbb06b906d8c8795fdef0d54f95241a41a46f3"
+        },
+        {
+          "path": "covers/rec-lit-4.jpg",
+          "url": "zweb/static/covers/rec-lit-4.jpg",
+          "sha256": "06157deea00324271a5bb8124699cb39a2b900e3e12a5966f4becd281c40809d"
+        },
+        {
+          "path": "covers/rec-lit-5.jpg",
+          "url": "zweb/static/covers/rec-lit-5.jpg",
+          "sha256": "d6a69e7193eb584fd2b6f4c19c3042a52c825de1742abcf3a9f128ebf1037669"
+        },
+        {
+          "path": "covers/rec-lit-6.jpg",
+          "url": "zweb/static/covers/rec-lit-6.jpg",
+          "sha256": "ef8fc95d24009ae05b3a915b90184d973f593b78e608ad6b971f5466773f4617"
+        },
+        {
+          "path": "covers/rec-psy-1.jpg",
+          "url": "zweb/static/covers/rec-psy-1.jpg",
+          "sha256": "84eb5b54d1b68bb643745661ef34a6b122cf7343ed212c1ffd42b4b026874c6b"
+        },
+        {
+          "path": "covers/rec-psy-2.jpg",
+          "url": "zweb/static/covers/rec-psy-2.jpg",
+          "sha256": "461a46843092bb336f447c68ed18e533efdc9f8fd3fc712b113cec0de6b3981f"
+        },
+        {
+          "path": "covers/rec-psy-3.jpg",
+          "url": "zweb/static/covers/rec-psy-3.jpg",
+          "sha256": "5b11759c568a3dc2dc1fd845ce3c2ebefeabc42b4fb556ce472314f188809513"
+        },
+        {
+          "path": "covers/rec-psy-4.jpg",
+          "url": "zweb/static/covers/rec-psy-4.jpg",
+          "sha256": "d1cb84bec501ac0039ddd88b01f7d74cf89e8b9d72afc06088cd261886d1da0f"
+        },
+        {
+          "path": "covers/rec-psy-5.jpg",
+          "url": "zweb/static/covers/rec-psy-5.jpg",
+          "sha256": "3bd1c30f7134676778c657074fe983567330da3aa364f8ead16bda1b0795bac3"
+        },
+        {
+          "path": "covers/rec-psy-6.jpg",
+          "url": "zweb/static/covers/rec-psy-6.jpg",
+          "sha256": "411f43a567f1afd4aa0dd290c5e53b753578c693773cec203d0eb0c59551844d"
+        },
+        {
+          "path": "covers/rec-sci-1.jpg",
+          "url": "zweb/static/covers/rec-sci-1.jpg",
+          "sha256": "d268c122c662c5e5d760dee28f8a48085a85acef3122f781174032fd22f31c7f"
+        },
+        {
+          "path": "covers/rec-sci-2.jpg",
+          "url": "zweb/static/covers/rec-sci-2.jpg",
+          "sha256": "8b4863fb6230a1cf4387a0eb361593e36500cccfc5d6d896820c1f8fc3e73305"
+        },
+        {
+          "path": "covers/rec-sci-3.jpg",
+          "url": "zweb/static/covers/rec-sci-3.jpg",
+          "sha256": "e3cfb71ed56e1d6a95703fe0beb6957c67c5a541ec20be5018fdf07cb60765cc"
+        },
+        {
+          "path": "covers/rec-sci-4.jpg",
+          "url": "zweb/static/covers/rec-sci-4.jpg",
+          "sha256": "09e12a6ae82b01b8d5b8d164bab72b045e3ec7026aa13136fd94050ce504415c"
+        },
+        {
+          "path": "covers/rec-sci-5.jpg",
+          "url": "zweb/static/covers/rec-sci-5.jpg",
+          "sha256": "c48b4b0d4ce4c299dfb7598172acde18b05acfa3c2071328728cb5815d358e70"
+        },
+        {
+          "path": "covers/rec-sci-6.jpg",
+          "url": "zweb/static/covers/rec-sci-6.jpg",
+          "sha256": "b2e872c238c78017b7002f7225a0728f5888094fe19411818809253d3e1f301e"
+        },
+        {
+          "path": "covers/rec-tech-1.jpg",
+          "url": "zweb/static/covers/rec-tech-1.jpg",
+          "sha256": "0d451487911d012a8425a404ca4fae98232a5ebd55f2be22ba0ce6ca589d0c87"
+        },
+        {
+          "path": "covers/rec-tech-2.jpg",
+          "url": "zweb/static/covers/rec-tech-2.jpg",
+          "sha256": "15a3a0e523d6355615e7e96e50a7571b138e348d5e23127fd77480737b2c770a"
+        },
+        {
+          "path": "covers/rec-tech-3.jpg",
+          "url": "zweb/static/covers/rec-tech-3.jpg",
+          "sha256": "605dc1109f9fae1ec89f3c0b7ea7da1b8bfb710f0e29ad7f8b295857bbfbd0f3"
+        },
+        {
+          "path": "covers/rec-tech-4.jpg",
+          "url": "zweb/static/covers/rec-tech-4.jpg",
+          "sha256": "970a4564fde31ccc67aec1be01a1e051967de6690e383539f2b19f2485767ef4"
+        },
+        {
+          "path": "covers/rec-tech-5.jpg",
+          "url": "zweb/static/covers/rec-tech-5.jpg",
+          "sha256": "d107543dca86ef37e3d7e973c2ce0d90de0ac7d8a14be2b86aa0753d0c72cd5e"
+        },
+        {
+          "path": "covers/rec-tech-6.jpg",
+          "url": "zweb/static/covers/rec-tech-6.jpg",
+          "sha256": "88fbaf86b060def320ebfdb9436bd5faa4f40e16345819618e3ae2e07cfff82d"
         }
       ]
     }

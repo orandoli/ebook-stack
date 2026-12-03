@@ -1329,18 +1329,20 @@ function renderCategoryRecommendations() {
     };
   });
 
-  grid.innerHTML = activeCat.books.map((b) => (
-    '<button type="button" class="bk-rec-card" data-rec-title="' + esc(b.title) + '">' +
-      '<div class="bk-rec-cover">' + renderCoverHtml(b, { mini: true }) + "</div>" +
+  grid.innerHTML = activeCat.books.map((b) => {
+    const coverBook = { ...b, coverUrl: b.coverUrl || ("/static/covers/" + b.id + ".jpg") };
+    return '<button type="button" class="bk-rec-card" data-rec-title="' + esc(b.title) + '">' +
+      '<div class="bk-rec-cover">' + renderCoverHtml(coverBook, { mini: true }) + "</div>" +
       '<div class="bk-rec-body">' +
         '<div class="bk-rec-title">' + esc(b.title) + "</div>" +
         '<div class="bk-rec-author">' + esc(b.author) + "</div>" +
         '<div class="bk-rec-tags"><span class="bk-rec-tag">' + esc(b.tag) + "</span></div>" +
       "</div>" +
       '<span class="bk-rec-chev" aria-hidden="true">›</span>' +
-    "</button>"
-  )).join("");
+    "</button>";
+  }).join("");
 
+  bindCoverFallbacks(grid);
   grid.querySelectorAll("button[data-rec-title]").forEach((btn) => {
     btn.onclick = () => triggerSearch(btn.getAttribute("data-rec-title") || "");
   });
