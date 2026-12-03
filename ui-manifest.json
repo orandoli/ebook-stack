@@ -1,16 +1,16 @@
 {
-  "version": "2.4.1",
-  "publishedAt": "2026-12-03T12:43:47Z",
-  "notes": "Remove local-mode topbar button on /admin & default to session auth with startup admin initialization",
+  "version": "2.4.2",
+  "publishedAt": "2026-12-03T13:11:10Z",
+  "notes": "Unified role-based login on /: admins enter full console, regular users route straight to /books",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "69c67a9180832259d7daf1acc8035ddbcf49a9bddc34baa33ddcaa194d6a7f00",
+      "sha256": "a85560f227d3056e48db031e9ca400a603a1fb4c3f769ce7876c74cb06417519",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "677f4c541769c1cf638e93c4200093ab2172cf2fa31a705e10f3f8f3fcefb5b3"
+          "sha256": "45eb33661d759c18bc9a512a95e24a2d25123a0278689da5a518e14321318b05"
         },
         {
           "path": "css/tokens.css",
@@ -40,7 +40,7 @@
         {
           "path": "js/auth.js",
           "url": "zweb/static/js/auth.js",
-          "sha256": "34a0c28eb593dba1c761567823858f50db257f78811cffa6ea785a0a56ceb94a"
+          "sha256": "54e4344b374a499749a4c501a41de9f55099e53cecbec47f50c37671714b926b"
         },
         {
           "path": "js/library.js",
@@ -55,7 +55,7 @@
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "ae45dbf97639b51a6830d0ee2084aa10d9e2fe14a25cd5b3830ccd06ed05b073"
+          "sha256": "aee4691dfc868f30e784d36d3a1ecca318ee4d40c1fff508e277ea3317270f17"
         },
         {
           "path": "js/books-main.js",

@@ -53,6 +53,7 @@ export function openAuthOverlay(mode, dismissible) {
   if (!ov) return;
   const isSetup = authOverlayMode === "setup";
   const isAdminPortal = authCallbacks.portal === "admin";
+  const isUnifiedPortal = authCallbacks.portal === "unified";
   if ($("#authOverlayTitle")) {
     if (isSetup) {
       $("#authOverlayTitle").textContent = "首次初始化 · 创建管理员账号";
@@ -67,6 +68,8 @@ export function openAuthOverlay(mode, dismissible) {
       $("#authOverlaySub").textContent = "创建系统首个管理员账号后即可进入控制台并分发读者账号；已有本地图书与进度会自动保留。";
     } else if (isAdminPortal) {
       $("#authOverlaySub").textContent = "仅限管理员账号登录书源、号池与成员管理控制台。";
+    } else if (isUnifiedPortal) {
+      $("#authOverlaySub").textContent = "管理员登录进入完整控制台；普通用户登录将自动进入私人云书房。";
     } else {
       $("#authOverlaySub").textContent = "输入管理员为您分配的账号与密码，同步书架、藏书、阅读目标与搜索历史。";
     }
@@ -404,6 +407,18 @@ function bindAuthEvents() {
         }
         if ($("#authPass")) $("#authPass").value = "";
         if ($("#authPassConfirm")) $("#authPassConfirm").value = "";
+        if (authCallbacks.portal === "unified" && data.user && data.user.role !== "admin") {
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "正在进入云书房…";
+          }
+          broadcastAuthChanged();
+          const safeTarget = (data.redirectTo && data.redirectTo.startsWith("/") && !data.redirectTo.startsWith("//"))
+            ? data.redirectTo
+            : "/books";
+          window.location.replace(safeTarget);
+          return;
+        }
         closeAuthOverlay();
         showToast(authOverlayMode === "setup" ? "管理员账号已创建并登录" : "欢迎回来，" + username, "ok");
         const me = await fetch("/api/auth/me").then((x) => x.json()).catch(() => null);

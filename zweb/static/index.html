@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.1">
+<meta name="zweb-ui-version" content="2.4.2">
 <title>Z-Library 工作台</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.1-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.1-4550c9">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.1-66f717">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.2-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.2-4550c9">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.2-66f717">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -578,14 +578,14 @@
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
         </svg>
       </span>
-      <span class="brand-title">Z-Library 工作台</span>
+      <span class="brand-title">云书房</span>
     </div>
-    <h2 class="auth-title" id="authOverlayTitle">管理员控制台登录</h2>
-    <p class="auth-sub" id="authOverlaySub">仅限管理员账号登录书源、号池与成员管理控制台。</p>
+    <h2 class="auth-title" id="authOverlayTitle">登录云书房</h2>
+    <p class="auth-sub" id="authOverlaySub">管理员登录进入完整控制台；普通用户登录将自动进入私人云书房。</p>
     <form class="auth-form" id="authForm" autocomplete="on">
       <label class="field-col">
         <span class="small">用户名</span>
-        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入管理员用户名" required>
+        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入用户名" required>
       </label>
       <label class="field-col">
         <span class="small">密码</span>
@@ -596,10 +596,10 @@
         <input type="password" id="authPassConfirm" autocomplete="new-password" placeholder="请再次输入密码">
       </label>
       <div class="auth-err hide" id="authErr" role="alert"></div>
-      <button type="submit" class="auth-submit" id="btnAuthSubmit">登录控制台</button>
+      <button type="submit" class="auth-submit" id="btnAuthSubmit">登录</button>
     </form>
     <div class="auth-foot">
-      <a class="ghost btn-sm" href="/books" id="authReaderPortalLink">普通读者请前往云书房 ↗</a>
+      <a class="ghost btn-sm" href="/books#search" id="authReaderPortalLink">未登录？先逛逛云书房搜索 ↗</a>
       <button type="button" class="ghost btn-sm hide" id="btnAuthCancel">暂不设置</button>
     </div>
   </div>

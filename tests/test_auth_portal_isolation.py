@@ -267,12 +267,35 @@ def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_
         assert me["authenticated"] is False
 
         # Log into /admin portal immediately with the startup-seeded admin
-        lg = client.post("/api/auth/login", json={"username": "chief", "password": "chiefpass", "portal": "admin"})
+        lg = client.post("/api/auth/login", json={"username": "chief", "password": "chiefpass", "portal": "unified"})
         assert lg.status_code == 200
         assert lg.json()["user"]["role"] == "admin"
+        assert lg.json()["redirectTo"] == "/"
 
-        # /admin topbar must NOT render the removed 本地书房 / userMenuAnchor button
+        # Create a regular reader account and verify unified portal login routes them ONLY to /books
+        assert client.post(
+            "/api/auth/users",
+            json={"username": "reader_uni", "password": "readerpass", "role": "user"},
+        ).status_code == 200
+        assert client.post("/api/auth/logout").status_code == 200
+
+        # /admin topbar must NOT render the removed 本地书房 / userMenuAnchor button, and shows unified login prompt
         admin_html = client.get("/admin").text
         assert "userMenuAnchor" not in admin_html
         assert "本地书房" not in admin_html
         assert "adminSelfCard" in admin_html
+        assert "普通用户登录将自动进入私人云书房" in admin_html
+        assert "先逛逛云书房搜索" in admin_html
+
+        lg_reader = client.post(
+            "/api/auth/login",
+            json={"username": "reader_uni", "password": "readerpass", "portal": "unified"},
+        )
+        assert lg_reader.status_code == 200
+        assert lg_reader.json()["user"]["role"] == "user"
+        assert lg_reader.json()["redirectTo"] == "/books"
+        # Visiting / or /admin while logged in as regular reader redirects 302 -> /books and blocks admin APIs
+        r_root = client.get("/", follow_redirects=False)
+        assert r_root.status_code == 302 and r_root.headers["location"] == "/books"
+        assert client.get("/api/pool").status_code == 403
+        assert client.get("/api/admin/sources").status_code == 403

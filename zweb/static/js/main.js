@@ -491,9 +491,15 @@ async function bootstrap() {
   });
 
   const me = await initAuth({
-    portal: "admin",
+    portal: "unified",
     allowGuest: false,
-    onAuthenticated: () => bootAuthenticatedApp(),
+    onAuthenticated: (nextMe) => {
+      if (nextMe && nextMe.user && nextMe.user.role !== "admin") {
+        window.location.replace("/books");
+        return;
+      }
+      bootAuthenticatedApp();
+    },
     onLoggedOut: () => {
       appState.lastPool = null;
       appState.lastDomains = null;
@@ -503,6 +509,10 @@ async function bootstrap() {
     onOpenUsersTab: () => openAdminDrawer("users"),
   });
   if (me && me.authenticated) {
+    if (me.user && me.user.role !== "admin") {
+      window.location.replace("/books");
+      return;
+    }
     bootAuthenticatedApp();
   }
 }
