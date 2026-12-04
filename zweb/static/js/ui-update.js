@@ -92,7 +92,7 @@ function renderUpdState(d, syncForm, forceOpenModal) {
     bootReady = true;
   }
 
-  const rawCurVer = cached.lastAppliedVersion || local.version || "";
+  const rawCurVer = local.version || cached.lastAppliedVersion || "";
   const displayVer = rawCurVer ? fmtVer(rawCurVer) : "本地版本";
   const curVerEl = $("#updCurVer");
   if (curVerEl) {

@@ -63,7 +63,7 @@ _ZWEB_STATIC_ASSETS = (
 _MIRROR_HOSTS = ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com")
 _GITHUB_HOSTS = ("github.com", "api.github.com", "raw.githubusercontent.com", "gist.githubusercontent.com")
 _HTML_MARKERS = {
-    "zweb": ("<html", "</html>", "Z-Library", 'id="q"', 'id="results"', 'id="pool"'),
+    "zweb": ("<html", "</html>", 'id="q"', 'id="results"', 'id="pool"'),
     "landing": ("<html", "</html>", "ports.json", 'id="h"'),
 }
 
@@ -343,12 +343,62 @@ class UiUpdateService:
             }
         return info
 
+    def _target_matches_local(
+        self,
+        target: str,
+        meta: dict[str, Any],
+        local: dict[str, Any],
+        remote_version: str,
+    ) -> bool:
+        tdir = self._target_dir(target)
+        assets = meta.get("assets") or []
+        for asset in assets:
+            a_sha = str(asset.get("sha256") or "").strip().lower()
+            a_path = tdir / _safe_rel_asset_path(str(asset["path"]))
+            if not a_path.is_file():
+                return False
+            if a_sha and hashlib.sha256(a_path.read_bytes()).hexdigest().lower() != a_sha:
+                return False
+
+        expected_sha = str(meta.get("sha256") or "").strip().lower()
+        local_entry = local.get(target) or {}
+        if expected_sha:
+            return expected_sha == str(local_entry.get("sha256") or "").lower()
+        local_ver = str(local_entry.get("version") or "").strip()
+        if remote_version and local_ver:
+            return local_ver.lstrip("vV") == remote_version.lstrip("vV")
+        return False
+
     def status_payload(self, state: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         st = state or self._load_state()
+        local = self._local_info()
+        cached = dict(st["cached"])
+        dirty = False
+
+        remote_files = cached.get("remoteFiles") or {}
+        if cached.get("hasUpdate") and cached.get("changedTargets") and remote_files:
+            remote_ver = str(cached.get("remoteVersion") or "")
+            remaining = [
+                t for t in cached["changedTargets"]
+                if t not in remote_files or not self._target_matches_local(t, remote_files[t], local, remote_ver)
+            ]
+            if remaining != cached["changedTargets"]:
+                cached["changedTargets"] = remaining
+                cached["hasUpdate"] = len(remaining) > 0
+                dirty = True
+
+        local_zweb_ver = str((local.get("zweb") or {}).get("version") or "").strip()
+        if local_zweb_ver and cached.get("lastAppliedVersion") != local_zweb_ver:
+            cached["lastAppliedVersion"] = local_zweb_ver
+            dirty = True
+
+        if dirty:
+            self._kv.set("ui_update_cached", cached)
+
         return {
             "config": self._public_config(st["config"]),
-            "local": self._local_info(),
-            "cached": st["cached"],
+            "local": local,
+            "cached": cached,
         }
 
     def _validate_url(self, url: str) -> urllib.parse.ParseResult:
@@ -537,7 +587,7 @@ class UiUpdateService:
                         changed_targets.append(target)
                 elif source_type in ("manifest", "github"):
                     local_ver = str((local.get(target) or {}).get("version") or "")
-                    cur_ver = last_applied_version or local_ver
+                    cur_ver = local_ver or last_applied_version
                     if remote_version and remote_version.lstrip("vV") != cur_ver.lstrip("vV"):
                         changed_targets.append(target)
                 else:

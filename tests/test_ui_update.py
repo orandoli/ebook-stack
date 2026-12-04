@@ -235,3 +235,89 @@ def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
         assert chk["cached"]["hasUpdate"] is False
         assert chk["cached"]["changedTargets"] == []
 
+
+def test_ui_update_applies_real_rebranded_index_html_without_zlibrary_marker(
+    settings, fake_cli, local_ui_server
+):
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    real_html = (repo_root / "zweb" / "static" / "index.html").read_bytes()
+    assert b"Z-Library" not in real_html
+
+    base_url, routes = local_ui_server
+    allow_local_settings = replace(settings, ui_update_allow_local=True)
+    routes["/zweb/index.html"] = real_html
+    routes["/ui-manifest.json"] = json.dumps({
+        "version": "2.4.7",
+        "notes": "Rebranded index apply test",
+        "files": {
+            "zweb": {
+                "url": "/zweb/index.html",
+                "sha256": hashlib.sha256(real_html).hexdigest(),
+            }
+        },
+    }).encode("utf-8")
+
+    with TestClient(create_app(allow_local_settings, cli=fake_cli)) as client:
+        assert client.post("/api/ui-update/config", json={
+            "enabled": True,
+            "sourceType": "manifest",
+            "manifestUrl": f"{base_url}/ui-manifest.json",
+        }).json()["ok"]
+
+        chk = client.post("/api/ui-update/check").json()
+        assert chk["ok"] is True
+        assert chk["cached"]["hasUpdate"] is True
+
+        applied = client.post("/api/ui-update/apply", json={"targets": ["zweb"]})
+        assert applied.status_code == 200
+        body = applied.json()
+        assert body["ok"] is True
+        assert body["applied"] == ["zweb"]
+        assert (allow_local_settings.static_dir / "index.html").read_bytes() == real_html
+
+
+def test_ui_update_status_reconciles_stale_cache_after_out_of_band_upgrade(settings, fake_cli):
+    import sqlite3
+    from pathlib import Path
+    from zweb.app import APP_VERSION
+
+    repo_root = Path(__file__).resolve().parent.parent
+    manifest = json.loads((repo_root / "ui-manifest.json").read_text(encoding="utf-8"))
+    real_static = repo_root / "zweb" / "static"
+
+    target_static = settings.static_dir
+    (target_static / "index.html").write_bytes((real_static / "index.html").read_bytes())
+    for asset in manifest["files"]["zweb"]["assets"]:
+        dst = target_static / asset["path"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((real_static / asset["path"]).read_bytes())
+
+    with TestClient(create_app(settings, cli=fake_cli)) as client:
+        stale_cached = {
+            "checkedAt": 1700000000,
+            "hasUpdate": True,
+            "remoteVersion": APP_VERSION,
+            "notes": "Stale cache before docker upgrade",
+            "publishedAt": manifest.get("publishedAt", ""),
+            "changedTargets": ["zweb"],
+            "remoteFiles": manifest["files"],
+            "error": "",
+            "lastAppliedAt": 1700000000,
+            "lastAppliedVersion": "1.0.3",
+        }
+        with sqlite3.connect(str(settings.db_file)) as conn:
+            conn.execute(
+                "INSERT INTO kv_settings (key, value_json, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+                ("ui_update_cached", json.dumps(stale_cached), 1700000000.0),
+            )
+            conn.commit()
+
+        st = client.get("/api/ui-update/status").json()
+        assert st["local"]["zweb"]["version"] == APP_VERSION
+        assert st["cached"]["hasUpdate"] is False
+        assert st["cached"]["changedTargets"] == []
+        assert st["cached"]["lastAppliedVersion"] == APP_VERSION
+

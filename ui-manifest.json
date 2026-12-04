@@ -1,16 +1,16 @@
 {
-  "version": "2.4.6",
-  "publishedAt": "2026-12-04T02:59:44Z",
-  "notes": "Support email usernames and set production server default for Android APK",
+  "version": "2.4.7",
+  "publishedAt": "2026-12-04T06:10:25Z",
+  "notes": "Fix UI updater HTML marker check and stale version cache after Docker upgrades",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "c2f3c54dfac54ab032178c7df7d35bc8ac0c21645d203f2c72adad01f740f4c0",
+      "sha256": "da42954b38074c1424cfb8dfd400d8f69da1cb47afb3a2aa6bbba4f6e2863968",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "954e506b00242ef23be3ce9e23e7590ac3d1c0fad5a585ed907c4910a4d6b9dd"
+          "sha256": "4ee4eab15f922884c04c0ba9e5d2632a75dd3be2a1e49cf61351ac6be7d0b380"
         },
         {
           "path": "css/tokens.css",
@@ -80,7 +80,7 @@
         {
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
-          "sha256": "78a5bc793e35a03702f58c711ba10b159fb7b7e888ed822259e4a61401782ae2"
+          "sha256": "0dc73a4cd80d5fe3c834fb40d1f51c8995326f6419e0ef7851c3941b64c38737"
         },
         {
           "path": "covers/rec-biz-1.jpg",
