@@ -384,9 +384,13 @@ function stopReadingStatTicker() {
 
 // ---- Preferences Persistence & Mapping (100% compatible with v2.0.x backend) ----
 
+function prefsStorageKey() {
+  return PREFS_STORAGE_KEY + ":" + (statsUserKey || "guest");
+}
+
 function loadLocalPrefs() {
   try {
-    const raw = JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || "null");
+    const raw = JSON.parse(localStorage.getItem(prefsStorageKey()) || "null");
     if (raw && typeof raw === "object") {
       return Object.assign({}, DEFAULT_PREFS, raw);
     }
@@ -395,12 +399,12 @@ function loadLocalPrefs() {
 }
 
 function saveLocalPrefs(p) {
-  try { localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(p)); } catch (_) { }
+  try { localStorage.setItem(prefsStorageKey(), JSON.stringify(p)); } catch (_) { }
 }
 
 function mergeServerPrefs(serverPrefs) {
   const localRaw = (() => {
-    try { return JSON.parse(localStorage.getItem(PREFS_STORAGE_KEY) || "null"); } catch (_) { return null; }
+    try { return JSON.parse(localStorage.getItem(prefsStorageKey()) || "null"); } catch (_) { return null; }
   })();
   // If user already has rich v2.1 local prefs, keep them as primary and only fill missing values
   if (localRaw && typeof localRaw === "object") {

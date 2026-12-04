@@ -1,16 +1,16 @@
 {
-  "version": "2.4.3",
-  "publishedAt": "2026-12-03T16:28:00Z",
-  "notes": "Require login for /books web portal and Android client + cloud offline sync",
+  "version": "2.4.4",
+  "publishedAt": "2026-12-04T00:49:09Z",
+  "notes": "Strict per-account history sync across Web and Android",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "7970dfa02f52dafd627197d048951568ef5d7b584766f2dd3133ef190f86fdd2",
+      "sha256": "07483d6d7c82440e4559de9b460c26336c8252e4e1fee66eeaffa4643c52eb58",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "0fc063e40ab94b30e2f9057a2e67cbb1426d0b2f1235ba2de2bb0d9243ea5a1b"
+          "sha256": "71c29527dc74d25e321860f55422fd5c531b3a2699bd3c6661ebffe11b0dca39"
         },
         {
           "path": "css/tokens.css",
@@ -50,22 +50,22 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "7bacd3522b8188dc8c4dc11bac35a62659dd4fd42e0aacb6b9327325b3b29a73"
+          "sha256": "2fe89adb978467fd2e2c9187ed048a53621f14d305b7d32b5b3025c341040b40"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "aee4691dfc868f30e784d36d3a1ecca318ee4d40c1fff508e277ea3317270f17"
+          "sha256": "a5e5545265e4bf1fe2cc67b327a7d692f66d74439669f2f615a6026e2ebbbd09"
         },
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "c1c5d7104ccda04f2dbbece7e358c93a3dcd064cadebfe43f29d6777cc139270"
+          "sha256": "0de99e2e90bbe7e181d5509e7c77b359414e0e4d4ea0deb5214d6fed94d20637"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "cff9f7671c1371722051302b4881356606824f39f37026b3b6ac2bbe5c8bfd7d"
+          "sha256": "2273e2005d10154bc79c9ee4c67b7fd2d9c4d28ad080987c7db3a6c8ff247bac"
         },
         {
           "path": "js/pool.js",

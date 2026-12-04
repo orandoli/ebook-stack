@@ -136,6 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingProgressToFlush: LocalProgressRecord? = null
     private var restoredScrollTarget: Pair<Int, Double>? = null
     private var lastResumeSyncAt = 0L
+    private var lastProfileSyncAt = 0L
     private var searchDebounceJob: Job? = null
     private var pendingPostLoginAction: (() -> Unit)? = null
     private var lastToastTime = 0L
@@ -147,13 +148,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val serverUrl = sessionStore.getServerUrl()
             val dark = sessionStore.getDarkTheme()
             val rPrefs = sessionStore.getReaderPrefs()
-            val guestHist = sessionStore.getSearchHistory(serverUrl, "guest")
             _state.update {
                 it.copy(
                     serverUrl = serverUrl,
                     isDarkTheme = dark,
                     readerPrefs = rPrefs,
-                    searchHistory = guestHist,
+                    searchHistory = emptyList(),
                     goalSummary = buildGoalSummary(ReadingGoalData()),
                 )
             }
@@ -185,8 +185,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (tab == BooksTab.LIBRARY && _state.value.isLoggedIn) {
             loadFilteredLibrary()
-        } else if (tab == BooksTab.SEARCH && _state.value.sources.isEmpty()) {
-            loadSources()
+        } else if (tab == BooksTab.SEARCH && _state.value.isLoggedIn) {
+            if (_state.value.sources.isEmpty()) loadSources()
+            val now = System.currentTimeMillis()
+            if (now - lastProfileSyncAt > 2500L) {
+                val epoch = sessionEpoch
+                viewModelScope.launch { syncProfileFromServer(epoch, fallbackLocalOnOffline = false) }
+            }
         }
     }
 
@@ -236,25 +241,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pendingPostLoginAction = null
             progressSaveJob?.cancel()
             pendingProgressToFlush = null
+            searchDebounceJob?.cancel()
+            lastProfileSyncAt = 0L
             jobPollJob?.cancel()
-            val guestHist = sessionStore.getSearchHistory(clean, "guest")
             _state.update {
                 it.copy(
                     serverUrl = clean,
                     authMe = null,
                     authLoading = true,
+                    activeTab = BooksTab.HOME,
                     homeBooks = emptyList(),
                     continueReading = emptyList(),
                     libraryBooks = emptyList(),
                     collections = emptyList(),
                     counts = LibraryCounts(),
+                    libFilter = LibraryFilterState(),
+                    sources = emptyList(),
+                    activeSource = "auto",
                     userJobs = emptyList(),
+                    searchQuery = "",
+                    searchExt = "",
                     searchItems = emptyList(),
-                    searchHistory = guestHist,
+                    searchPage = 1,
+                    searchHasMore = false,
+                    searchLoading = false,
+                    searchError = "",
+                    searchHistory = emptyList(),
                     readingGoal = ReadingGoalData(),
                     goalSummary = buildGoalSummary(ReadingGoalData()),
                     downloadedBookIds = emptySet(),
                     downloadingProgress = emptyMap(),
+                    reader = ReaderUiState(),
                 )
             }
             bootstrapAuthAndData()
@@ -293,59 +310,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun enterGuestState(myEpoch: Int) {
         jobPollJob?.cancel()
-        val guestHist = sessionStore.getSearchHistory(_state.value.serverUrl, "guest")
+        searchDebounceJob?.cancel()
+        progressSaveJob?.cancel()
+        pendingProgressToFlush = null
+        lastProfileSyncAt = 0L
         _state.update { st ->
             st.copy(
+                activeTab = BooksTab.HOME,
                 homeBooks = emptyList(),
                 continueReading = emptyList(),
                 libraryBooks = emptyList(),
                 collections = emptyList(),
                 counts = LibraryCounts(),
+                libFilter = LibraryFilterState(),
+                sources = emptyList(),
+                activeSource = "auto",
                 userJobs = emptyList(),
-                searchHistory = guestHist,
+                searchQuery = "",
+                searchExt = "",
+                searchItems = emptyList(),
+                searchPage = 1,
+                searchHasMore = false,
+                searchLoading = false,
+                searchError = "",
+                searchHistory = emptyList(),
                 readingGoal = ReadingGoalData(),
                 goalSummary = buildGoalSummary(ReadingGoalData()),
                 downloadedBookIds = emptySet(),
                 downloadingProgress = emptyMap(),
-                searchItems = st.searchItems.map { it.copy(inLibraryBookId = "") },
                 reader = ReaderUiState(),
             )
         }
     }
 
-    private suspend fun bootAuthenticatedUser(myEpoch: Int, userId: String) {
+    private suspend fun syncProfileFromServer(myEpoch: Int, fallbackLocalOnOffline: Boolean) {
         val srvUrl = _state.value.serverUrl
-        val localGoal = sessionStore.getReadingGoal(srvUrl, userId)
-        val localHist = sessionStore.getSearchHistory(srvUrl, userId)
-        val dlIds = offlineManager.listDownloadedBookIds(srvUrl, userId)
-        _state.update { it.copy(downloadedBookIds = dlIds) }
+        val uid = _state.value.currentUserId
+        if (uid.isBlank() || !_state.value.isLoggedIn) return
+        val localGoal = sessionStore.getReadingGoal(srvUrl, uid)
+        val localHist = sessionStore.getSearchHistory(srvUrl, uid)
 
         when (val profRes = apiClient.getProfile()) {
             is ApiResult.Success -> {
                 if (myEpoch != sessionEpoch) return
+                lastProfileSyncAt = System.currentTimeMillis()
                 val srvGoal = profRes.data.readingGoal
                 val mergedGoal = mergeGoals(localGoal, srvGoal)
-                sessionStore.setReadingGoal(srvUrl, userId, mergedGoal)
-                val mergedHist = if (profRes.data.searchHistory.isNotEmpty()) profRes.data.searchHistory else localHist
-                sessionStore.setSearchHistory(srvUrl, userId, mergedHist)
+                sessionStore.setReadingGoal(srvUrl, uid, mergedGoal)
+                if (mergedGoal != srvGoal) {
+                    apiClient.updateProfile(readingGoal = mergedGoal)
+                }
+                val srvHist = profRes.data.searchHistory
+                sessionStore.setSearchHistory(srvUrl, uid, srvHist)
                 _state.update {
                     it.copy(
-                        searchHistory = mergedHist,
+                        searchHistory = srvHist,
                         readingGoal = mergedGoal,
                         goalSummary = buildGoalSummary(mergedGoal),
                     )
                 }
             }
+            ApiResult.Unauthorized -> handleUnauthorized()
             else -> {
-                _state.update {
-                    it.copy(
-                        searchHistory = localHist,
-                        readingGoal = localGoal,
-                        goalSummary = buildGoalSummary(localGoal),
-                    )
+                if (fallbackLocalOnOffline && myEpoch == sessionEpoch) {
+                    _state.update {
+                        it.copy(
+                            searchHistory = localHist,
+                            readingGoal = localGoal,
+                            goalSummary = buildGoalSummary(localGoal),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    private suspend fun bootAuthenticatedUser(myEpoch: Int, userId: String) {
+        val srvUrl = _state.value.serverUrl
+        val dlIds = offlineManager.listDownloadedBookIds(srvUrl, userId)
+        _state.update { it.copy(downloadedBookIds = dlIds) }
+
+        syncProfileFromServer(myEpoch, fallbackLocalOnOffline = true)
 
         loadSources()
         refreshAllLibrary()
@@ -472,28 +517,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun pushSearchHistory(q: String) {
+        val uid = _state.value.currentUserId
+        if (!_state.value.isLoggedIn || uid.isBlank()) return
         val cur = _state.value.searchHistory
         val next = (listOf(q) + cur.filter { !it.equals(q, ignoreCase = true) }).take(12)
         _state.update { it.copy(searchHistory = next) }
         val srv = _state.value.serverUrl
-        val uid = _state.value.currentUserId
         viewModelScope.launch {
             sessionStore.setSearchHistory(srv, uid, next)
-            if (_state.value.isLoggedIn) {
-                apiClient.updateProfile(searchHistory = next)
-            }
+            apiClient.updateProfile(searchHistory = next)
         }
     }
 
     fun clearSearchHistory() {
+        val uid = _state.value.currentUserId
+        if (!_state.value.isLoggedIn || uid.isBlank()) return
         _state.update { it.copy(searchHistory = emptyList()) }
         val srv = _state.value.serverUrl
-        val uid = _state.value.currentUserId
         viewModelScope.launch {
             sessionStore.setSearchHistory(srv, uid, emptyList())
-            if (_state.value.isLoggedIn) {
-                apiClient.updateProfile(searchHistory = emptyList())
-            }
+            apiClient.updateProfile(searchHistory = emptyList())
         }
     }
 
@@ -691,20 +734,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshDownloadedIds()
         if (!_state.value.reader.isOpen) {
             refreshAllLibrary()
+            val epoch = sessionEpoch
             viewModelScope.launch {
-                val srvUrl = _state.value.serverUrl
-                val uid = _state.value.currentUserId
-                if (uid.isNotBlank()) {
-                    when (val profRes = apiClient.getProfile()) {
-                        is ApiResult.Success -> {
-                            val localGoal = sessionStore.getReadingGoal(srvUrl, uid)
-                            val merged = mergeGoals(localGoal, profRes.data.readingGoal)
-                            sessionStore.setReadingGoal(srvUrl, uid, merged)
-                            _state.update { it.copy(readingGoal = merged, goalSummary = buildGoalSummary(merged)) }
-                        }
-                        else -> Unit
-                    }
-                }
+                syncProfileFromServer(epoch, fallbackLocalOnOffline = false)
             }
         }
     }

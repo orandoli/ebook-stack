@@ -205,6 +205,25 @@ def test_portal_separation_admin_only_signup_guest_search_and_profile_isolation(
         assert "bkHomeGuestCard" in books_html
         assert "Z-Library" not in books_html
 
+        # Verify alice's cleared searchHistory stays [] (no resurrection on subsequent profile GET)
+        assert client.post("/api/auth/logout").status_code == 200
+        assert client.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "alicepass", "portal": "reader"},
+        ).status_code == 200
+        assert client.get("/api/auth/profile").json()["searchHistory"] == ["活着", "三体"]
+        assert client.put("/api/auth/profile", json={"searchHistory": []}).json()["searchHistory"] == []
+        assert client.get("/api/auth/profile").json()["searchHistory"] == []
+
+        # Verify static Web JS bundles enforce per-user history & prefs keys without resurrection
+        static_js_dir = Path(__file__).resolve().parent.parent / "zweb" / "static" / "js"
+        books_js = (static_js_dir / "books-main.js").read_text(encoding="utf-8")
+        search_dl_js = (static_js_dir / "search-dl.js").read_text(encoding="utf-8")
+        reader_js = (static_js_dir / "reader.js").read_text(encoding="utf-8")
+        assert "syncSearchHistoryToServer(localHist)" not in books_js
+        assert "ebook_zweb_recent_q_v2:" in search_dl_js and 'const RECENT_KEY = "ebook_zweb_recent_q"' not in search_dl_js
+        assert "prefsStorageKey()" in reader_js
+
         # Delete bob by admin -> bob profile removed cleanly
         assert client.post("/api/auth/logout").status_code == 200
         assert client.post(

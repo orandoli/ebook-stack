@@ -1114,6 +1114,8 @@ function bindBookActions(container) {
 }
 
 /* ==================== Tab Navigation ==================== */
+let lastTabProfileSyncAt = 0;
+
 function setTab(tabName, opts) {
   const options = opts || {};
   const next = ["home", "library", "search"].includes(tabName) ? tabName : "home";
@@ -1153,6 +1155,13 @@ function setTab(tabName, opts) {
   } else if (next === "search") {
     if (!availableSources.length) loadSources();
     renderSearchDiscover();
+    if (isLoggedIn()) {
+      const now = Date.now();
+      if (now - lastTabProfileSyncAt > 2500) {
+        lastTabProfileSyncAt = now;
+        loadUserProfile();
+      }
+    }
     if (!options.skipFocus && window.innerWidth > 820 && $("#bkSearchInput") && !searchQuery) {
       $("#bkSearchInput").focus();
     }
@@ -2053,16 +2062,13 @@ function syncReadingGoalToServer(goalPayload) {
 }
 
 function loadSearchHistory() {
+  if (!isLoggedIn()) {
+    userSearchHistory = [];
+    return [];
+  }
   try {
     const key = searchHistStorageKey();
-    let raw = JSON.parse(localStorage.getItem(key) || "null");
-    if (!Array.isArray(raw) && appState.currentUser && appState.currentUser.id === "__local__") {
-      raw = JSON.parse(localStorage.getItem(LEGACY_SEARCH_HIST_KEY) || "null");
-      if (Array.isArray(raw)) {
-        localStorage.setItem(key, JSON.stringify(raw.slice(0, 12)));
-        localStorage.removeItem(LEGACY_SEARCH_HIST_KEY);
-      }
-    }
+    const raw = JSON.parse(localStorage.getItem(key) || "null");
     if (Array.isArray(raw)) {
       userSearchHistory = raw.filter((s) => typeof s === "string" && s.trim()).slice(0, 12);
       return userSearchHistory;
@@ -2073,7 +2079,7 @@ function loadSearchHistory() {
 
 function loadUserProfile() {
   if (!isLoggedIn()) {
-    userSearchHistory = loadSearchHistory();
+    userSearchHistory = [];
     setReadingStatsUser("", null, null);
     renderSearchHistoryChips();
     return Promise.resolve(null);
@@ -2089,15 +2095,7 @@ function loadUserProfile() {
       return null;
     }
     const srvHist = Array.isArray(res.searchHistory) ? res.searchHistory : [];
-    const localHist = loadSearchHistory();
-    if (srvHist.length) {
-      saveLocalSearchHistory(srvHist);
-    } else if (localHist.length) {
-      saveLocalSearchHistory(localHist);
-      syncSearchHistoryToServer(localHist);
-    } else {
-      saveLocalSearchHistory([]);
-    }
+    saveLocalSearchHistory(srvHist);
     renderSearchHistoryChips();
     setReadingStatsUser(uid, res.readingGoal || null, syncReadingGoalToServer);
     return res;
@@ -3109,6 +3107,7 @@ async function initBooksUi() {
     if (now - lastVisibilitySyncAt < 3000) return;
     lastVisibilitySyncAt = now;
     refreshAllLibraryData({ silent: true });
+    loadUserProfile();
     renderGoalWidgets();
   });
 

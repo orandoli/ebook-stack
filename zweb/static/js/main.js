@@ -1,6 +1,6 @@
 import { $, api, appState, esc, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
 import { initAuth, loadAdminUsers } from "./auth.js";
-import { initSearchDl, pollJobs } from "./search-dl.js";
+import { initSearchDl, pollJobs, syncRecentQueriesFromAccount, clearRecentQueriesUi } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
 import { initUiUpdate } from "./ui-update.js";
@@ -457,6 +457,7 @@ function bootAuthenticatedApp() {
   });
   pollJobs({ includeFiles: false });
   refreshLibraryBadge();
+  syncRecentQueriesFromAccount();
 }
 
 async function bootstrap() {
@@ -505,6 +506,7 @@ async function bootstrap() {
       appState.lastDomains = null;
       appState.lastProxies = null;
       appState.lastStatus = null;
+      clearRecentQueriesUi();
     },
     onOpenUsersTab: () => openAdminDrawer("users"),
   });

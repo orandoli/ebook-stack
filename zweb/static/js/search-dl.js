@@ -1,4 +1,4 @@
-import { $, api, esc, fmt, showToast, confirmInline, hasOpenOverlay } from "./api.js";
+import { $, api, appState, esc, fmt, showToast, confirmInline, hasOpenOverlay } from "./api.js";
 
 let lastResults = [];
 let currentPage = 1;
@@ -6,7 +6,7 @@ let lastQuery = "";
 let selectedExt = "";
 let searchSeq = 0;
 let onLibraryIngestedHandler = null;
-const RECENT_KEY = "ebook_zweb_recent_q";
+const RECENT_KEY_PREFIX = "ebook_zweb_recent_q_v2:";
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
 const jobButtonMap = {};
@@ -55,28 +55,71 @@ function extractFirstIsbn(raw) {
   return "";
 }
 
-function loadRecentQueries() {
+function recentStorageKey() {
+  const uid = appState.currentUser && appState.currentUser.id ? String(appState.currentUser.id) : "";
+  return uid ? (RECENT_KEY_PREFIX + uid) : "";
+}
+
+function loadRecentQueries(maxItems = 8) {
+  const key = recentStorageKey();
+  if (!key) return [];
   try {
-    const raw = localStorage.getItem(RECENT_KEY);
+    const raw = localStorage.getItem(key);
     const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x.trim()).slice(0, 8) : [];
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x.trim()).slice(0, maxItems) : [];
   } catch (_) {
     return [];
   }
 }
 
+function saveLocalRecentQueries(list) {
+  const key = recentStorageKey();
+  if (!key) return [];
+  const clean = (Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 12);
+  try { localStorage.setItem(key, JSON.stringify(clean)); } catch (_) { }
+  return clean;
+}
+
 function saveRecentQuery(q) {
   const clean = String(q || "").trim();
-  if (!clean) return;
-  const next = [clean].concat(loadRecentQueries().filter((x) => x !== clean)).slice(0, 8);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (_) { }
+  const key = recentStorageKey();
+  if (!clean || !key) return;
+  const next = [clean].concat(loadRecentQueries(12).filter((x) => x.toLowerCase() !== clean.toLowerCase())).slice(0, 12);
+  saveLocalRecentQueries(next);
+  api("/api/auth/profile", { searchHistory: next }, "PUT").catch(() => {});
   renderRecentQueries();
+}
+
+export function clearRecentQueriesUi() {
+  const row = $("#recentRow");
+  if (row) {
+    row.classList.add("hide");
+    row.innerHTML = "";
+  }
+}
+
+export function syncRecentQueriesFromAccount() {
+  const key = recentStorageKey();
+  if (!key) {
+    clearRecentQueriesUi();
+    return Promise.resolve([]);
+  }
+  return api("/api/auth/profile").then((res) => {
+    if (!res || !res.ok) return [];
+    const srvHist = Array.isArray(res.searchHistory) ? res.searchHistory : [];
+    const saved = saveLocalRecentQueries(srvHist);
+    renderRecentQueries();
+    return saved;
+  }).catch(() => {
+    renderRecentQueries();
+    return loadRecentQueries();
+  });
 }
 
 function renderRecentQueries() {
   const row = $("#recentRow");
   if (!row) return;
-  const list = loadRecentQueries();
+  const list = loadRecentQueries(8);
   if (!list.length) {
     row.classList.add("hide");
     row.innerHTML = "";
@@ -96,7 +139,11 @@ function renderRecentQueries() {
   const clr = $("#btnClearRecent");
   if (clr) {
     clr.onclick = () => {
-      try { localStorage.removeItem(RECENT_KEY); } catch (_) { }
+      const k = recentStorageKey();
+      if (k) {
+        try { localStorage.setItem(k, "[]"); } catch (_) { }
+        api("/api/auth/profile", { searchHistory: [] }, "PUT").catch(() => {});
+      }
       renderRecentQueries();
     };
   }
