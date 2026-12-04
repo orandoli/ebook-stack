@@ -1,16 +1,16 @@
 {
-  "version": "2.4.10",
-  "publishedAt": "2026-12-04T10:31:31Z",
-  "notes": "Sync reader TOC auto-scroll, progress highlight, and locate-current button",
+  "version": "2.5.0",
+  "publishedAt": "2026-12-04T14:55:47Z",
+  "notes": "Add self-hosted Android APK OTA updates and fast single-bundle offline book download",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "83f512cbf78a2d882bebc68c48d095948f7f81e7bee436311e975ed2dabe56be",
+      "sha256": "04ca2dc3934031b8ab8df1db0b1df64691d963ea6b0889c1422ad2f7b86c8858",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "cc3331ab524c4cad03572b8d17a01dddbad1df5ec6394d526fd6701162896fa0"
+          "sha256": "a4c314f3b3c9114c576b8f0dbfcfd7e8b0317070b09d5ca8004ac420eb3c7018"
         },
         {
           "path": "css/tokens.css",
@@ -60,7 +60,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "3f906f0fa04f530b2e4572422aa25e80b885e9cc6a921ca6dd6e7c1cb2a1fd72"
+          "sha256": "bac6b09ee3a031e2209037857031a333ecfd2fdaef8b4122fe20c6e3f39a20de"
         },
         {
           "path": "js/search-dl.js",
@@ -80,7 +80,7 @@
         {
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
-          "sha256": "4104e870035bbc0555527452d1ec473e678f7a367a7e9ce6fade721e1d23808e"
+          "sha256": "2cd32b40503f51ed7f8307eb0c9ca53c3556767ef25a88a173825e27dc0a3192"
         },
         {
           "path": "covers/rec-biz-1.jpg",

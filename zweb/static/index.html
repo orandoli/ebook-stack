@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.10">
+<meta name="zweb-ui-version" content="2.5.0">
 <title>云书房</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.10-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.10-7d15e2">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.10-0dffd1">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.5.0-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.5.0-7d15e2">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.5.0-0dffd1">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -435,6 +435,41 @@
             <div class="bar">
               <button type="button" class="ghost btn-sm" id="btnSaveUpd">保存</button>
               <button type="button" class="btn-sm" id="btnCheckUpd">检查更新</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="apkCard" aria-label="Android 客户端发布">
+          <div class="card-head" style="margin-bottom:14px">
+            <h3 class="card-title">Android 客户端发布 <span class="small">供手机 App 内检查更新与 /books 下载</span></h3>
+            <span class="pill" id="apkStatusPill">未发布</span>
+          </div>
+
+          <div class="upd-setting-list">
+            <div class="upd-setting-row">
+              <div style="min-width:0">
+                <div class="upd-row-title" id="apkCurrentTitle">当前托管版本：尚未上传</div>
+                <div class="upd-row-desc" id="apkCurrentDesc">上传编译好的 .apk 后，所有已登录用户均可在手机客户端内一键检测升级或从云书房下载。</div>
+              </div>
+            </div>
+
+            <div class="upd-setting-row">
+              <div style="width:100%">
+                <div class="upd-row-title" style="margin-bottom:6px">更新说明（可选）</div>
+                <input type="text" id="apkNotesInput" aria-label="Android 客户端更新说明" placeholder="例如：新增目录自动定位与同步优化（版本号自动从 APK 读取）" style="width:100%">
+              </div>
+            </div>
+          </div>
+
+          <input type="file" id="apkFileInput" accept=".apk" class="hide" aria-hidden="true">
+
+          <div class="upd-card-foot">
+            <div class="bar">
+              <a class="ghost btn-sm hide" id="btnApkDownload" href="/api/app/download" download style="text-decoration:none">下载当前 APK</a>
+              <button type="button" class="ghost btn-sm hide" id="btnApkDelete">移除安装包</button>
+            </div>
+            <div class="bar">
+              <button type="button" class="btn-sm" id="btnApkUpload">选择 APK 并发布</button>
             </div>
           </div>
         </section>

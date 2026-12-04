@@ -398,3 +398,23 @@ val CATEGORY_RECOMMENDATIONS: List<CategoryRecommendation> = listOf(
         ),
     ),
 )
+
+@Serializable
+data class AppLatestResp(
+    val ok: Boolean = false,
+    val available: Boolean = false,
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    @SerialName("fileName") val filename: String = "",
+    val size: Long = 0L,
+    val sha256: String = "",
+    val notes: String = "",
+    val uploadedAt: Double = 0.0,
+    val downloadUrl: String = "/api/app/download",
+)
+
+@Serializable
+data class OfflineBundleAssetEntry(
+    val relPath: String = "",
+    val mime: String = "application/octet-stream",
+)

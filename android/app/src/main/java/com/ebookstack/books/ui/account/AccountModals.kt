@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ebookstack.books.AppUiState
+import com.ebookstack.books.BuildConfig
 import com.ebookstack.books.ui.theme.LocalAppleColors
 
 @Composable
@@ -33,6 +34,8 @@ fun AccountSheetModal(
     onDismiss: () -> Unit,
     onOpenPassword: () -> Unit,
     onLogout: () -> Unit,
+    onCheckAppUpdate: () -> Unit,
+    onDownloadAppUpdate: () -> Unit,
 ) {
     val c = LocalAppleColors.current
     val user = state.authMe?.user ?: return
@@ -45,7 +48,10 @@ fun AccountSheetModal(
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.padding(18.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -124,6 +130,52 @@ fun AccountSheetModal(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable(enabled = !state.appUpdateChecking && !state.appUpdateDownloading) {
+                                onCheckAppUpdate()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("客户端更新", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("当前版本 v${BuildConfig.VERSION_NAME}", color = c.muted, fontSize = 12.sp)
+                        }
+                        when {
+                            state.appUpdateChecking -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = c.blue,
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                            state.hasAppUpdate -> {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(c.blueSoft)
+                                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        "有新版 v${state.appUpdateInfo?.versionName.orEmpty()}",
+                                        color = c.blue,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            else -> {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("检查更新", color = c.muted, fontSize = 13.sp)
+                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.muted)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = c.line)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .clickable { onDismiss(); onOpenPassword() }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -143,6 +195,62 @@ fun AccountSheetModal(
                     ) {
                         Text("退出登录", color = c.red, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.red)
+                    }
+                }
+
+                // Inline App Update Card (only when an update is available, downloading, or an error occurred)
+                val upInfo = state.appUpdateInfo
+                if (state.hasAppUpdate || state.appUpdateDownloading || state.appUpdateError.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.line, RoundedCornerShape(14.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (upInfo != null && state.hasAppUpdate) {
+                            val sizeMb = String.format("%.1f MB", upInfo.size.toDouble() / (1024.0 * 1024.0))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "发现新版客户端 v${upInfo.versionName}",
+                                    color = c.text,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(sizeMb, color = c.muted, fontSize = 12.sp)
+                            }
+                            if (upInfo.notes.isNotBlank()) {
+                                Text(upInfo.notes, color = c.muted, fontSize = 12.5.sp)
+                            }
+                        }
+                        if (state.appUpdateDownloading) {
+                            val pct = (state.appUpdateProgress * 100f).toInt().coerceIn(0, 100)
+                            LinearProgressIndicator(
+                                progress = { state.appUpdateProgress.coerceIn(0f, 1f) },
+                                color = c.blue,
+                                trackColor = c.line,
+                                modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                            )
+                            Text("正在下载安装包 $pct%", color = c.muted, fontSize = 12.sp)
+                        } else if (state.hasAppUpdate) {
+                            Button(
+                                onClick = onDownloadAppUpdate,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = c.blue, contentColor = Color.White),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("立即更新", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (state.appUpdateError.isNotBlank()) {
+                            Text(state.appUpdateError, color = c.red, fontSize = 12.sp)
+                        }
                     }
                 }
             }

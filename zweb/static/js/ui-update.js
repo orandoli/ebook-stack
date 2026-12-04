@@ -1,4 +1,4 @@
-import { $, appState, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
+import { $, api, apiDelete, appState, esc, fmtTime, showToast, confirmInline, openDialogFocus, closeDialogFocus } from "./api.js";
 
 const DEFAULT_GITHUB_REPO = "orandoli/ebook-stack";
 const DEFAULT_GITHUB_BRANCH = "main";
@@ -254,10 +254,112 @@ function rollbackNow() {
   });
 }
 
+function formatBytesShort(bytes) {
+  const n = Number(bytes || 0);
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+  if (n >= 1024) return Math.round(n / 1024) + " KB";
+  return n + " B";
+}
+
+function renderApkRelease(d) {
+  const pill = $("#apkStatusPill");
+  const titleEl = $("#apkCurrentTitle");
+  const descEl = $("#apkCurrentDesc");
+  const dlBtn = $("#btnApkDownload");
+  const delBtn = $("#btnApkDelete");
+  if (!pill || !titleEl || !descEl) return;
+
+  if (!d || !d.available) {
+    pill.className = "pill";
+    pill.textContent = "未发布";
+    titleEl.textContent = "当前托管版本：尚未上传";
+    descEl.textContent = "上传编译好的 .apk 后，所有已登录用户均可在手机客户端内一键检测升级或从云书房下载。";
+    if (dlBtn) dlBtn.classList.add("hide");
+    if (delBtn) delBtn.classList.add("hide");
+    return;
+  }
+
+  pill.className = "pill ok";
+  pill.textContent = "已发布 v" + (d.versionName || d.versionCode);
+  titleEl.innerHTML =
+    '当前版本：<code class="mono">v' + esc(String(d.versionName || "")) +
+    "</code> (code " + Number(d.versionCode || 0) + ") · " + esc(formatBytesShort(d.size));
+  const parts = [];
+  if (d.notes) parts.push(d.notes);
+  if (d.sha256) parts.push("SHA256 " + String(d.sha256).slice(0, 12));
+  if (d.uploadedAt) parts.push("发布于 " + fmtTime(d.uploadedAt));
+  descEl.textContent = parts.join(" · ") || d.fileName;
+  if (dlBtn) {
+    dlBtn.classList.remove("hide");
+    dlBtn.setAttribute("download", d.fileName || "cloud-books.apk");
+  }
+  if (delBtn) delBtn.classList.remove("hide");
+}
+
+function loadApkReleaseStatus() {
+  if (!appState.currentUser || appState.currentUser.role !== "admin") {
+    return Promise.resolve(null);
+  }
+  return api("/api/app/latest").then((d) => {
+    if (d && d.ok) renderApkRelease(d);
+    return d;
+  }).catch(() => null);
+}
+
+function uploadApkFile(file) {
+  if (!file) return;
+  if (!String(file.name || "").toLowerCase().endsWith(".apk")) {
+    showToast("请选择 .apk 格式的 Android 安装包", "warn");
+    return;
+  }
+  const btn = $("#btnApkUpload");
+  const notesInp = $("#apkNotesInput");
+  const notes = notesInp ? notesInp.value.trim() : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "上传中 0%…";
+  }
+
+  const qs = notes ? ("?notes=" + encodeURIComponent(notes)) : "";
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/admin/app/upload" + qs, true);
+  xhr.setRequestHeader("Content-Type", "application/vnd.android.package-archive");
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable && btn && ev.total > 0) {
+      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+      btn.textContent = "上传中 " + pct + "%…";
+    }
+  };
+  xhr.onload = () => {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "选择 APK 并发布";
+    }
+    let data = null;
+    try { data = JSON.parse(xhr.responseText || "{}"); } catch (_) { }
+    if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) {
+      if (notesInp) notesInp.value = "";
+      renderApkRelease(data);
+      showToast("已发布 Android 客户端 v" + (data.versionName || data.versionCode), "ok");
+    } else {
+      showToast((data && data.detail) || ("发布失败 (" + xhr.status + ")"), "bad");
+    }
+  };
+  xhr.onerror = () => {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "选择 APK 并发布";
+    }
+    showToast("网络异常，上传 APK 失败", "bad");
+  };
+  xhr.send(file);
+}
+
 function pollStatus(syncForm) {
   if (!appState.currentUser || appState.currentUser.role !== "admin") {
     return Promise.resolve(null);
   }
+  loadApkReleaseStatus();
   return updReq("/api/ui-update/status", undefined, true).then((d) => {
     if (d) renderUpdState(d, !!syncForm);
     return d;
@@ -281,6 +383,34 @@ export function initUiUpdate() {
   if ($("#btnApplyUpdInline")) $("#btnApplyUpdInline").onclick = applyNow;
   if ($("#updEnabled")) {
     $("#updEnabled").onchange = () => saveConfig(true);
+  }
+
+  if ($("#btnApkUpload") && $("#apkFileInput")) {
+    $("#btnApkUpload").onclick = () => {
+      $("#apkFileInput").value = "";
+      $("#apkFileInput").click();
+    };
+    $("#apkFileInput").onchange = () => {
+      const f = $("#apkFileInput").files && $("#apkFileInput").files[0];
+      if (f) uploadApkFile(f);
+    };
+  }
+  if ($("#btnApkDelete")) {
+    $("#btnApkDelete").onclick = () => {
+      const btn = $("#btnApkDelete");
+      confirmInline(btn, "确认移除?", () => {
+        btn.disabled = true;
+        apiDelete("/api/admin/app/release").then((d) => {
+          btn.disabled = false;
+          if (d && d.ok) {
+            renderApkRelease(d);
+            showToast("已移除托管安装包", "warn");
+          } else {
+            showToast((d && d.detail) || "移除失败", "bad");
+          }
+        });
+      });
+    };
   }
 
   if ($("#btnUpdModalCancel")) {

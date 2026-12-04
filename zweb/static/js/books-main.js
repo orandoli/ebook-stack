@@ -136,6 +136,7 @@ const CATEGORY_RECOMMENDATIONS = [
 ];
 
 let activeTab = "home"; // home | library | search
+let latestAppRelease = null;
 let inCollectionsView = false;
 
 // Library state
@@ -406,6 +407,14 @@ function renderAccountSheet() {
       subEl.textContent = bookCount + " 本藏书 · " + doneCount + " 本已读完";
     }
     const items = [];
+    if (latestAppRelease && latestAppRelease.available) {
+      const verTag = latestAppRelease.versionName ? ("v" + latestAppRelease.versionName) : "最新版";
+      items.push(
+        '<a class="bk-acc-action-btn" href="/api/app/download" download="' + esc(latestAppRelease.fileName || "cloud-books.apk") + '" id="bkAccApkDownload">' +
+          "<span>下载 Android 客户端（" + esc(verTag) + "）</span><span>↓</span>" +
+        "</a>"
+      );
+    }
     if (isAdmin) {
       items.push(
         '<a class="bk-acc-action-btn is-primary" href="/admin" id="bkAccAdminLink">' +
@@ -469,6 +478,14 @@ function renderAccountSheet() {
   }
 }
 
+function fetchLatestAppRelease() {
+  if (!isLoggedIn()) return Promise.resolve(null);
+  return api("/api/app/latest").then((d) => {
+    if (d && d.ok) latestAppRelease = d;
+    return latestAppRelease;
+  }).catch(() => null);
+}
+
 function openAccountSheet() {
   closeAllPopovers();
   renderAccountSheet();
@@ -477,6 +494,11 @@ function openAccountSheet() {
   if (!bd || !box) return;
   bd.classList.remove("hide");
   openDialogFocus(box, $("#btnCloseAccountSheet"));
+  if (isLoggedIn()) {
+    fetchLatestAppRelease().then(() => {
+      if (!bd.classList.contains("hide")) renderAccountSheet();
+    });
+  }
 }
 
 function closeAccountSheet() {

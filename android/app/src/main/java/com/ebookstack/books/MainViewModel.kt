@@ -115,12 +115,21 @@ data class AppUiState(
     val showPasswordDialog: Boolean = false,
     val showGoalDialog: Boolean = false,
     val toastMessage: String? = null,
+    val appUpdateInfo: AppLatestResp? = null,
+    val appUpdateChecking: Boolean = false,
+    val appUpdateDownloading: Boolean = false,
+    val appUpdateProgress: Float = 0f,
+    val appUpdateError: String = "",
+    val pendingInstallApkPath: String? = null,
 ) {
     val isLoggedIn: Boolean
         get() = authMe?.authenticated == true && authMe.user != null
 
     val currentUserId: String
         get() = authMe?.user?.id.orEmpty()
+
+    val hasAppUpdate: Boolean
+        get() = appUpdateInfo?.let { it.available && it.versionCode > BuildConfig.VERSION_CODE } == true
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -135,6 +144,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var jobPollJob: Job? = null
     private var goalSyncJob: Job? = null
     private var progressSaveJob: Job? = null
+    private var appUpdateJob: Job? = null
     private val downloadJobs = mutableMapOf<String, Job>()
     private var pendingProgressToFlush: LocalProgressRecord? = null
     private var currentBookBaseServerTs: Double = 0.0
@@ -319,6 +329,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchDebounceJob = null
         progressSaveJob?.cancel()
         progressSaveJob = null
+        appUpdateJob?.cancel()
+        appUpdateJob = null
         downloadJobs.values.forEach { it.cancel() }
         downloadJobs.clear()
         pendingProgressToFlush = null
@@ -358,6 +370,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showGoalDialog = false,
                 showPasswordDialog = false,
                 toastMessage = null,
+                appUpdateInfo = null,
+                appUpdateChecking = false,
+                appUpdateDownloading = false,
+                appUpdateProgress = 0f,
+                appUpdateError = "",
+                pendingInstallApkPath = null,
             )
         }
     }
@@ -417,6 +435,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadSources()
         refreshAllLibrary()
         pollUserJobsOnce()
+        checkAppUpdate(manual = false)
         if (_state.value.searchQuery.isNotBlank()) {
             runSourceSearch(page = 1, append = false)
         }
@@ -1774,5 +1793,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = transform(_state.value.readerPrefs)
         _state.update { it.copy(readerPrefs = next) }
         viewModelScope.launch { sessionStore.setReaderPrefs(next) }
+    }
+
+    fun checkAppUpdate(manual: Boolean) {
+        val myEpoch = sessionEpoch
+        if (!_state.value.isLoggedIn) return
+        if (_state.value.appUpdateChecking && !manual) return
+        viewModelScope.launch {
+            _state.update { it.copy(appUpdateChecking = true, appUpdateError = "") }
+            when (val res = apiClient.getLatestAppRelease()) {
+                is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
+                    val info = res.data
+                    val hasNew = info.available && info.versionCode > BuildConfig.VERSION_CODE
+                    _state.update {
+                        it.copy(
+                            appUpdateInfo = info,
+                            appUpdateChecking = false,
+                            appUpdateError = "",
+                        )
+                    }
+                    if (manual) {
+                        if (hasNew) {
+                            showToast("发现新版本 v${info.versionName}")
+                        } else {
+                            showToast("当前已是最新版本 (v${BuildConfig.VERSION_NAME})")
+                        }
+                    }
+                }
+                ApiResult.Unauthorized -> {
+                    _state.update { it.copy(appUpdateChecking = false) }
+                    handleUnauthorized(myEpoch)
+                }
+                is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch) return@launch
+                    val msg = if (res.code == 404) "服务端暂未开启客户端更新" else res.message
+                    _state.update {
+                        it.copy(
+                            appUpdateChecking = false,
+                            appUpdateError = if (manual) msg else "",
+                        )
+                    }
+                    if (manual) showToast(msg)
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallAppUpdate() {
+        val myEpoch = sessionEpoch
+        if (!_state.value.isLoggedIn || _state.value.appUpdateDownloading) return
+        val info = _state.value.appUpdateInfo ?: return
+        if (!info.available || info.versionCode <= BuildConfig.VERSION_CODE) {
+            showToast("当前已是最新版本")
+            return
+        }
+        appUpdateJob?.cancel()
+        appUpdateJob = viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    appUpdateDownloading = true,
+                    appUpdateProgress = 0.02f,
+                    appUpdateError = "",
+                )
+            }
+            val cacheDir = File(getApplication<Application>().cacheDir, "apk_updates")
+            cacheDir.mkdirs()
+            val target = File(cacheDir, "cloudbooks-v${info.versionCode}.apk")
+            when (val res = apiClient.downloadApkRelease(target, info.sha256) { p ->
+                if (myEpoch == sessionEpoch) {
+                    _state.update { st -> st.copy(appUpdateProgress = p) }
+                }
+            }) {
+                is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
+                    _state.update {
+                        it.copy(
+                            appUpdateDownloading = false,
+                            appUpdateProgress = 1f,
+                            appUpdateError = "",
+                            pendingInstallApkPath = target.absolutePath,
+                        )
+                    }
+                }
+                ApiResult.Unauthorized -> {
+                    if (myEpoch == sessionEpoch) {
+                        _state.update { it.copy(appUpdateDownloading = false) }
+                    }
+                    handleUnauthorized(myEpoch)
+                }
+                is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch) return@launch
+                    _state.update {
+                        it.copy(
+                            appUpdateDownloading = false,
+                            appUpdateProgress = 0f,
+                            appUpdateError = res.message,
+                        )
+                    }
+                    showToast(res.message)
+                }
+            }
+        }
+    }
+
+    fun consumePendingInstallApk() {
+        _state.update { it.copy(pendingInstallApkPath = null) }
     }
 }

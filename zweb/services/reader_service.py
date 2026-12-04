@@ -6,11 +6,13 @@ import base64
 from collections import OrderedDict
 import html
 from html.parser import HTMLParser
+import json
 import mimetypes
 from pathlib import Path
 import posixpath
 import re
 import struct
+import tempfile
 import threading
 from typing import Any, Optional
 import urllib.parse
@@ -102,6 +104,13 @@ def _open_safe_epub(path: Path) -> zipfile.ZipFile:
     return zf
 
 
+def _safe_unlink(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 class _ChapterHtmlSanitizer(HTMLParser):
     """Strict allowlist HTML sanitizer for untrusted EPUB chapter XHTML."""
 
@@ -115,6 +124,8 @@ class _ChapterHtmlSanitizer(HTMLParser):
         self._saw_body = False
         self._first_heading = ""
         self._capture_heading = False
+        self.referenced_assets: list[str] = []
+        self._referenced_asset_set: set[str] = set()
 
     def _rewrite_asset_url(self, raw_src: str) -> str:
         if not self._book_id:
@@ -127,6 +138,9 @@ class _ChapterHtmlSanitizer(HTMLParser):
         joined = joined.lstrip("/")
         if not joined or joined.startswith(".."):
             return ""
+        if joined not in self._referenced_asset_set:
+            self._referenced_asset_set.add(joined)
+            self.referenced_assets.append(joined)
         return f"/api/reader/books/{urllib.parse.quote(self._book_id, safe='')}/asset/{urllib.parse.quote(joined, safe='/')}"
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
@@ -1352,6 +1366,26 @@ class ReaderService:
         info = self._get_or_load_index(book_id, path, ext)
         return [{"index": c["index"], "title": c["title"]} for c in info["chapters"]]
 
+    @staticmethod
+    def _build_txt_chapter_html(entry: dict[str, Any], full_text: str) -> str:
+        chunk = full_text[entry["start"]:entry["end"]].strip()
+        lines = [ln.strip() for ln in chunk.split("\n") if ln.strip()]
+        body_lines = lines[1:] if (lines and lines[0] == entry["title"]) else lines
+        paras = [f"<p>{html.escape(ln)}</p>" for ln in body_lines]
+        return "\n".join(paras) or "<p>（本章无文字内容）</p>"
+
+    @staticmethod
+    def _chapter_payload(idx: int, total: int, title: str, html_body: str) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "index": idx,
+            "total": total,
+            "title": title,
+            "html": html_body or "<p>（本章无文字内容）</p>",
+            "prev": idx - 1 if idx > 0 else None,
+            "next": idx + 1 if idx + 1 < total else None,
+        }
+
     def get_chapter(self, book_id: str, path: Path, ext: str, chapter_idx: int) -> dict[str, Any]:
         ext_l = ext.lower()
         info = self._get_or_load_index(book_id, path, ext_l)
@@ -1374,46 +1408,114 @@ class ReaderService:
             ch_title = entry["title"]
             if ch_title.startswith("第 ") and ch_title.endswith(" 节") and detected_heading:
                 ch_title = detected_heading
-            return {
-                "index": chapter_idx,
-                "total": total,
-                "title": ch_title,
-                "html": clean_html or "<p>（本章无文字内容）</p>",
-                "prev": chapter_idx - 1 if chapter_idx > 0 else None,
-                "next": chapter_idx + 1 if chapter_idx + 1 < total else None,
-            }
+            return self._chapter_payload(chapter_idx, total, ch_title, clean_html)
 
         if ext_l == "txt":
             full_text = info.get("_txtContent")
             if full_text is None:
                 full_text = path.read_bytes().decode(info.get("encoding") or "utf-8", errors="replace")
                 full_text = full_text.replace("\r\n", "\n").replace("\r", "\n")
-            chunk = full_text[entry["start"]:entry["end"]].strip()
-            lines = [ln.strip() for ln in chunk.split("\n") if ln.strip()]
-            body_lines = lines
-            if lines and lines[0] == entry["title"]:
-                body_lines = lines[1:]
-            paras = [f"<p>{html.escape(ln)}</p>" for ln in body_lines]
-            return {
-                "index": chapter_idx,
-                "total": total,
-                "title": entry["title"],
-                "html": "\n".join(paras) or "<p>（本章无文字内容）</p>",
-                "prev": chapter_idx - 1 if chapter_idx > 0 else None,
-                "next": chapter_idx + 1 if chapter_idx + 1 < total else None,
-            }
+            return self._chapter_payload(chapter_idx, total, entry["title"], self._build_txt_chapter_html(entry, full_text))
 
         if "html" in entry:
-            return {
-                "index": chapter_idx,
-                "total": total,
-                "title": entry["title"],
-                "html": entry["html"] or "<p>（本章无文字内容）</p>",
-                "prev": chapter_idx - 1 if chapter_idx > 0 else None,
-                "next": chapter_idx + 1 if chapter_idx + 1 < total else None,
-            }
+            return self._chapter_payload(chapter_idx, total, entry["title"], entry["html"])
 
         raise HTTPException(400, f"格式 .{ext_l} 不支持按章流式接口")
+
+    def build_offline_bundle_zip(self, book_id: str, path: Path, ext: str) -> Path:
+        """Pack all sanitized flow chapters and referenced EPUB images into a single ZIP."""
+        ext_l = ext.lower()
+        info = self._get_or_load_index(book_id, path, ext_l)
+        if info.get("renderMode") != "flow":
+            raise HTTPException(400, info.get("unsupportedReason") or "该格式不支持流式离线包，请直接下载原文件")
+        chapters = info.get("chapters") or []
+        total = len(chapters)
+        if total == 0:
+            raise HTTPException(404, "书籍没有可离线章节")
+
+        fd, tmp_name = tempfile.mkstemp(prefix="zweb-offline-", suffix=".zip")
+        os_fd_closed = False
+        try:
+            import os
+            os.close(fd)
+            os_fd_closed = True
+        except OSError:
+            pass
+        tmp_path = Path(tmp_name)
+
+        try:
+            with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as out_zf:
+                if ext_l == "epub":
+                    asset_members: list[str] = []
+                    asset_seen: set[str] = set()
+                    with _open_safe_epub(path) as src_zf:
+                        for idx, entry in enumerate(chapters):
+                            raw_html = _read_zip_member_limited(src_zf, entry["href"]).decode("utf-8", errors="replace")
+                            sanitizer = _ChapterHtmlSanitizer(book_id, posixpath.dirname(entry["href"]))
+                            sanitizer.feed(raw_html)
+                            sanitizer.close()
+                            clean_html, detected_heading = sanitizer.result_html()
+                            ch_title = entry["title"]
+                            if ch_title.startswith("第 ") and ch_title.endswith(" 节") and detected_heading:
+                                ch_title = detected_heading
+                            payload = self._chapter_payload(idx, total, ch_title, clean_html)
+                            out_zf.writestr(f"chapters/ch_{idx}.json", json.dumps(payload, ensure_ascii=False))
+                            for rel in sanitizer.referenced_assets:
+                                if rel not in asset_seen:
+                                    asset_seen.add(rel)
+                                    asset_members.append(rel)
+
+                        manifest_entries: dict[str, dict[str, str]] = {}
+                        collected_assets: list[tuple[str, bytes]] = []
+                        for rel in asset_members:
+                            try:
+                                safe_member = _safe_zip_member(rel)
+                                mime, _ = mimetypes.guess_type(safe_member)
+                                mime = (mime or "application/octet-stream").lower()
+                                if mime not in _SAFE_IMAGE_MIMES:
+                                    continue
+                                data = _read_zip_member_limited(src_zf, safe_member, 5 * 1024 * 1024)
+                            except HTTPException:
+                                continue
+                            zip_name = f"assets/{len(collected_assets)}.bin"
+                            manifest_entries[zip_name] = {
+                                "relPath": urllib.parse.quote(rel, safe="/"),
+                                "mime": mime,
+                            }
+                            collected_assets.append((zip_name, data))
+
+                    # Write assets_manifest.json BEFORE assets/*.bin so streaming readers unpack in one pass
+                    out_zf.writestr("assets_manifest.json", json.dumps(manifest_entries, ensure_ascii=False))
+                    for zip_name, data in collected_assets:
+                        out_zf.writestr(zip_name, data)
+
+                elif ext_l == "txt":
+                    full_text = info.get("_txtContent")
+                    if full_text is None:
+                        full_text = path.read_bytes().decode(info.get("encoding") or "utf-8", errors="replace")
+                        full_text = full_text.replace("\r\n", "\n").replace("\r", "\n")
+                    for idx, entry in enumerate(chapters):
+                        payload = self._chapter_payload(idx, total, entry["title"], self._build_txt_chapter_html(entry, full_text))
+                        out_zf.writestr(f"chapters/ch_{idx}.json", json.dumps(payload, ensure_ascii=False))
+                    out_zf.writestr("assets_manifest.json", "{}")
+
+                else:
+                    if not all("html" in entry for entry in chapters):
+                        raise HTTPException(400, f"格式 .{ext_l} 不支持按章流式打包")
+                    for idx, entry in enumerate(chapters):
+                        payload = self._chapter_payload(idx, total, entry["title"], entry["html"])
+                        out_zf.writestr(f"chapters/ch_{idx}.json", json.dumps(payload, ensure_ascii=False))
+                    out_zf.writestr("assets_manifest.json", "{}")
+            return tmp_path
+        except BaseException:
+            if not os_fd_closed:
+                try:
+                    import os
+                    os.close(fd)
+                except OSError:
+                    pass
+            _safe_unlink(tmp_path)
+            raise
 
     def search_book(
         self, book_id: str, path: Path, ext: str, query: str, *, limit: int = 60

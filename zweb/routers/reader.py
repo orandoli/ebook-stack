@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
+
+
+def _cleanup_temp_file(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 class ProgressReq(BaseModel):
@@ -94,6 +104,27 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         path, row = lib.get_book_path_and_meta(book_id, user["id"])
         ch = await asyncio.to_thread(reader.get_chapter, book_id, path, str(row["ext"]), chapter_idx)
         return {"ok": True, **ch}
+
+    @router.get("/api/reader/books/{book_id}/offline-bundle")
+    async def reader_offline_bundle(
+        book_id: str,
+        request: Request,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        lib = request.app.state.library
+        reader = request.app.state.reader
+        path, row = lib.get_book_path_and_meta(book_id, user["id"])
+        zip_path = await asyncio.to_thread(reader.build_offline_bundle_zip, book_id, path, str(row["ext"]))
+        return FileResponse(
+            str(zip_path),
+            media_type="application/zip",
+            filename=f"{book_id}-offline.zip",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+            background=BackgroundTask(_cleanup_temp_file, zip_path),
+        )
 
     @router.get("/api/reader/books/{book_id}/asset/{asset_path:path}")
     async def reader_asset(

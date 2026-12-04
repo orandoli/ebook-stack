@@ -1,14 +1,20 @@
 package com.ebookstack.books
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,11 +58,54 @@ class MainActivity : ComponentActivity() {
 
     private var volumeSignal by mutableIntStateOf(0)
     private var volumeDirection by mutableIntStateOf(0)
+    private var pendingApkPathForRetry: String? = null
+
+    private val unknownSourcesLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val retryPath = pendingApkPathForRetry
+        pendingApkPathForRetry = null
+        if (retryPath != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())) {
+            launchApkInstaller(retryPath)
+        } else if (retryPath != null) {
+            vm.showToast("未授权安装未知来源应用，请开启权限后重试")
+        }
+    }
 
     private val uploadPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val filename = resolveFilename(uri) ?: "upload.epub"
         vm.uploadBookUri(filename, uri)
+    }
+
+    private fun launchApkInstaller(apkPath: String) {
+        val file = File(apkPath)
+        if (!file.isFile) {
+            vm.showToast("安装包文件不存在")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingApkPathForRetry = apkPath
+            vm.showToast("请允许安装来自此来源的应用")
+            runCatching {
+                unknownSourcesLauncher.launch(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                )
+            }.onFailure {
+                pendingApkPathForRetry = null
+                vm.showToast("无法打开安装权限设置页")
+            }
+            return
+        }
+        runCatching {
+            val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        }.onFailure {
+            vm.showToast("无法启动系统安装程序")
+        }
     }
 
     private fun resolveFilename(uri: android.net.Uri): String? {
@@ -132,6 +181,14 @@ class MainActivity : ComponentActivity() {
                     if (state.toastMessage != null) {
                         delay(2800)
                         vm.clearToast()
+                    }
+                }
+
+                LaunchedEffect(state.pendingInstallApkPath) {
+                    val path = state.pendingInstallApkPath
+                    if (!path.isNullOrBlank()) {
+                        vm.consumePendingInstallApk()
+                        launchApkInstaller(path)
                     }
                 }
 
@@ -381,6 +438,8 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { vm.closeAccountSheet() },
                             onOpenPassword = { vm.openPasswordDialog() },
                             onLogout = { vm.logout() },
+                            onCheckAppUpdate = { vm.checkAppUpdate(manual = true) },
+                            onDownloadAppUpdate = { vm.downloadAndInstallAppUpdate() },
                         )
                     }
 

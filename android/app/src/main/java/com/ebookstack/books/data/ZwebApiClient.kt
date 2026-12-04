@@ -30,6 +30,7 @@ import okio.source
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 sealed class ApiResult<out T> {
@@ -549,6 +550,115 @@ class ZwebApiClient(
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    suspend fun getLatestAppRelease(): ApiResult<AppLatestResp> =
+        executeJson("/api/app/latest")
+
+    suspend fun downloadApkRelease(
+        targetFile: File,
+        expectedSha256: String,
+        onProgress: (Float) -> Unit,
+    ): ApiResult<File> = withContext(Dispatchers.IO) {
+        val client = okHttpClient.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
+        val req = Request.Builder().url("$activeServerUrl/api/app/download").get().build()
+        val tmp = File(targetFile.parentFile, targetFile.name + ".tmp")
+        try {
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 401) return@withContext ApiResult.Unauthorized
+                if (!resp.isSuccessful) return@withContext ApiResult.Error("安装包下载失败 (${resp.code})", resp.code)
+                val body = resp.body ?: return@withContext ApiResult.Error("安装包内容为空")
+                val totalLen = body.contentLength()
+                targetFile.parentFile?.mkdirs()
+                val digest = MessageDigest.getInstance("SHA-256")
+                var readSum = 0L
+                val buf = ByteArray(32 * 1024)
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            digest.update(buf, 0, n)
+                            readSum += n
+                            if (totalLen > 0L) {
+                                onProgress((readSum.toFloat() / totalLen.toFloat()).coerceIn(0.02f, 0.98f))
+                            }
+                        }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                val expected = expectedSha256.trim().lowercase()
+                if (expected.isNotBlank()) {
+                    val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (actualHex != expected) {
+                        tmp.delete()
+                        return@withContext ApiResult.Error("安装包校验失败，请重试")
+                    }
+                }
+                if (!tmp.renameTo(targetFile)) {
+                    tmp.copyTo(targetFile, overwrite = true)
+                    tmp.delete()
+                }
+                onProgress(1f)
+                ApiResult.Success(targetFile)
+            }
+        } catch (ce: CancellationException) {
+            tmp.delete()
+            throw ce
+        } catch (_: Exception) {
+            tmp.delete()
+            ApiResult.Error("安装包下载失败，请检查网络后重试")
+        }
+    }
+
+    suspend fun downloadOfflineBundle(
+        bookId: String,
+        targetZip: File,
+        onProgress: (Float) -> Unit,
+    ): ApiResult<File> = withContext(Dispatchers.IO) {
+        val client = okHttpClient.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
+        val req = Request.Builder().url("$activeServerUrl/api/reader/books/${enc(bookId)}/offline-bundle").get().build()
+        val tmp = File(targetZip.parentFile, targetZip.name + ".tmp")
+        try {
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 401) return@withContext ApiResult.Unauthorized
+                if (!resp.isSuccessful) return@withContext ApiResult.Error("离线包下载失败 (${resp.code})", resp.code)
+                val body = resp.body ?: return@withContext ApiResult.Error("离线包内容为空")
+                val totalLen = body.contentLength()
+                targetZip.parentFile?.mkdirs()
+                var readSum = 0L
+                val buf = ByteArray(32 * 1024)
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            readSum += n
+                            if (totalLen > 0L) {
+                                onProgress((readSum.toFloat() / totalLen.toFloat()).coerceIn(0.02f, 0.98f))
+                            }
+                        }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (!tmp.renameTo(targetZip)) {
+                    tmp.copyTo(targetZip, overwrite = true)
+                    tmp.delete()
+                }
+                onProgress(1f)
+                ApiResult.Success(targetZip)
+            }
+        } catch (ce: CancellationException) {
+            tmp.delete()
+            throw ce
+        } catch (_: Exception) {
+            tmp.delete()
+            ApiResult.Error("离线包下载失败，请检查网络后重试")
         }
     }
 }

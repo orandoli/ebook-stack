@@ -20,6 +20,7 @@ if __package__:
     from .routers import auth as auth_router
     from .routers import library as library_router
     from .routers import network, pool, reader as reader_router, search_dl, sources as sources_router, system
+    from .services.app_release_service import AppReleaseService
     from .services.auth_service import AuthService
     from .services.download_service import DownloadWorkerPool
     from .services.event_log import PoolEventLogger
@@ -42,6 +43,7 @@ else:
     from routers import auth as auth_router
     from routers import library as library_router
     from routers import network, pool, reader as reader_router, search_dl, sources as sources_router, system
+    from services.app_release_service import AppReleaseService
     from services.auth_service import AuthService
     from services.download_service import DownloadWorkerPool
     from services.event_log import PoolEventLogger
@@ -56,7 +58,7 @@ else:
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "2.4.10"
+APP_VERSION = "2.5.0"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -76,6 +78,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     sync_svc = SyncService(cfg, db, probe_svc, pool=pool_svc, proxy=proxy_svc, event_log=event_log)
     pool_svc.set_on_pool_deficit(sync_svc.request_replenish)
     ui_update_svc = UiUpdateService(cfg, db, proxy=proxy_svc)
+    app_release_svc = AppReleaseService(cfg, db)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -142,6 +145,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.state.sync = sync_svc
     application.state.event_log = event_log
     application.state.ui_update = ui_update_svc
+    application.state.app_release = app_release_svc
 
     require_user, require_admin, optional_user = make_auth_deps(cfg, auth_svc)
     application.include_router(auth_router.make_router(require_user, require_admin, optional_user))

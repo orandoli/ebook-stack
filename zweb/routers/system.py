@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
-import re
+import asyncio
 from collections.abc import Callable
+from contextlib import suppress
+import hashlib
+import os
+from pathlib import Path
+import re
+import tempfile
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 
 if __package__ == "routers":
     from core.errors import ZwebError
+    from services.app_release_service import MAX_APK_BYTES
 else:
     from ..core.errors import ZwebError
+    from ..services.app_release_service import MAX_APK_BYTES
 
 
 class UiUpdateConfigReq(BaseModel):
@@ -138,5 +146,68 @@ def make_router(
     async def ui_update_rollback(request: Request, req: Optional[UiUpdateTargetsReq] = None):
         targets = req.targets if req else None
         return await request.app.state.ui_update.rollback_targets(targets)
+
+    @router.get("/api/app/latest", dependencies=auth)
+    async def app_latest(request: Request):
+        return request.app.state.app_release.get_latest()
+
+    @router.get("/api/app/download", dependencies=auth)
+    async def app_download(request: Request):
+        apk_path, meta = request.app.state.app_release.get_apk_file()
+        return FileResponse(
+            str(apk_path),
+            media_type="application/vnd.android.package-archive",
+            filename=meta["fileName"],
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "ETag": f'"{meta["sha256"]}"',
+            },
+        )
+
+    @router.post("/api/admin/app/upload")
+    async def admin_app_upload(
+        request: Request,
+        versionCode: Optional[int] = Query(default=None, ge=1, le=999999),
+        versionName: str = Query(default="", max_length=32),
+        notes: str = Query(default="", max_length=300),
+        admin_user: dict[str, Any] = Depends(admin_dep or auth_dep),
+    ):
+        svc = request.app.state.app_release
+        rel_dir = svc.releases_dir
+        rel_dir.mkdir(parents=True, exist_ok=True)
+        fd, raw_tmp = tempfile.mkstemp(prefix=".apk_upload_", suffix=".apk", dir=str(rel_dir))
+        os.close(fd)
+        tmp_path = Path(raw_tmp)
+        hasher = hashlib.sha256()
+        total = 0
+        try:
+            with tmp_path.open("wb") as out:
+                async for chunk in request.stream():
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_APK_BYTES:
+                        raise HTTPException(413, "APK 文件过大（最大支持 150 MB）")
+                    hasher.update(chunk)
+                    out.write(chunk)
+            return await asyncio.to_thread(
+                svc.save_uploaded_apk,
+                tmp_path,
+                size=total,
+                sha256=hasher.hexdigest(),
+                version_code=versionCode,
+                version_name=versionName,
+                notes=notes,
+                uploaded_by=str(admin_user.get("username") or ""),
+            )
+        finally:
+            if tmp_path.exists():
+                with suppress(OSError):
+                    tmp_path.unlink()
+
+    @router.delete("/api/admin/app/release", dependencies=admin)
+    async def admin_app_delete(request: Request):
+        return request.app.state.app_release.delete_release()
 
     return router

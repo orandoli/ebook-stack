@@ -3,12 +3,20 @@ package com.ebookstack.books.data
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipInputStream
 
 class OfflineBookManager(
     context: Context,
@@ -160,38 +168,123 @@ class OfflineBookManager(
                 }
             } else if (meta.renderMode == "flow") {
                 val totalCh = maxOf(meta.toc.size, meta.book.chapterCount, 1)
-                val cachedAssets = mutableSetOf<String>()
                 val assetsDir = File(dir, "assets")
-                for (i in 0 until totalCh) {
-                    currentCoroutineContext().ensureActive()
-                    val chRes = apiClient.fetchChapterDirect(bookId, i)
-                    if (chRes is ApiResult.Unauthorized) {
+                val bundleZip = File(dir, ".bundle.zip")
+                val bundleRes = apiClient.downloadOfflineBundle(bookId, bundleZip) { p ->
+                    onProgress(0.05f + p * 0.70f)
+                }
+                when (bundleRes) {
+                    is ApiResult.Unauthorized -> {
                         dir.deleteRecursively()
                         return@withContext ApiResult.Unauthorized
                     }
-                    if (chRes !is ApiResult.Success || !chRes.data.ok) {
-                        dir.deleteRecursively()
-                        val msg = (chRes as? ApiResult.Error)?.message ?: "下载第 ${i + 1} 章失败"
-                        return@withContext ApiResult.Error(msg)
-                    }
-                    val ch = chRes.data
-                    File(dir, "ch_$i.json").writeText(json.encodeToString(ch))
-
-                    imgSrcRegex.findAll(ch.html).forEach { m ->
-                        currentCoroutineContext().ensureActive()
-                        val url = m.groupValues.getOrNull(1).orEmpty()
-                        val relPath = url.substringAfter("/asset/", missingDelimiterValue = "").substringBefore("?").trimStart('/')
-                        if (relPath.isNotBlank() && cachedAssets.add(relPath)) {
-                            val asset = apiClient.fetchRawBytes(url)
-                            if (asset != null) {
-                                assetsDir.mkdirs()
-                                val key = sessionStore.scopeHash(relPath)
-                                File(assetsDir, "$key.mime").writeText(asset.first)
-                                File(assetsDir, "$key.bin").writeBytes(asset.second)
+                    is ApiResult.Success -> {
+                        var assetManifest: Map<String, OfflineBundleAssetEntry> = emptyMap()
+                        var unpackedChapters = 0
+                        val chapterFileRe = Regex("""ch_\d+\.json""")
+                        try {
+                            ZipInputStream(bundleZip.inputStream().buffered()).use { zis ->
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val entry = zis.nextEntry ?: break
+                                    val name = entry.name.replace('\\', '/')
+                                    if (entry.isDirectory || name.contains("..") || name.startsWith("/")) {
+                                        zis.closeEntry()
+                                        continue
+                                    }
+                                    when {
+                                        name == "assets_manifest.json" -> {
+                                            val text = zis.readBytes().toString(Charsets.UTF_8)
+                                            assetManifest = runCatching {
+                                                json.decodeFromString<Map<String, OfflineBundleAssetEntry>>(text)
+                                            }.getOrDefault(emptyMap())
+                                        }
+                                        name.startsWith("chapters/") -> {
+                                            val baseName = name.substringAfter("chapters/")
+                                            if (chapterFileRe.matches(baseName)) {
+                                                File(dir, baseName).outputStream().use { out -> zis.copyTo(out) }
+                                                unpackedChapters += 1
+                                                onProgress(0.75f + (unpackedChapters.toFloat() / totalCh.toFloat()).coerceIn(0f, 1f) * 0.22f)
+                                            }
+                                        }
+                                        name.startsWith("assets/") -> {
+                                            val metaEntry = assetManifest[name]
+                                            val relPath = metaEntry?.relPath?.trim()?.trimStart('/') ?: ""
+                                            if (relPath.isNotBlank()) {
+                                                assetsDir.mkdirs()
+                                                val key = sessionStore.scopeHash(relPath)
+                                                File(assetsDir, "$key.mime").writeText(
+                                                    metaEntry?.mime?.ifBlank { "application/octet-stream" } ?: "application/octet-stream"
+                                                )
+                                                File(assetsDir, "$key.bin").outputStream().use { out -> zis.copyTo(out) }
+                                            }
+                                        }
+                                    }
+                                    zis.closeEntry()
+                                }
                             }
+                        } finally {
+                            bundleZip.delete()
+                        }
+                        if (unpackedChapters <= 0) {
+                            dir.deleteRecursively()
+                            return@withContext ApiResult.Error("离线包内容为空，请重试")
                         }
                     }
-                    onProgress(0.05f + ((i + 1).toFloat() / totalCh.toFloat()) * 0.92f)
+                    is ApiResult.Error -> {
+                        if (bundleRes.code != 404) {
+                            dir.deleteRecursively()
+                            return@withContext ApiResult.Error(bundleRes.message, bundleRes.code)
+                        }
+                        // Fallback for older servers without /offline-bundle: concurrent batch fetch (6x concurrency)
+                        val cachedAssets = ConcurrentHashMap.newKeySet<String>()
+                        val completed = AtomicInteger(0)
+                        val semaphore = Semaphore(6)
+                        val chapterResults = coroutineScope {
+                            (0 until totalCh).map { i ->
+                                async {
+                                    semaphore.withPermit {
+                                        currentCoroutineContext().ensureActive()
+                                        val chRes = apiClient.fetchChapterDirect(bookId, i)
+                                        if (chRes !is ApiResult.Success || !chRes.data.ok) {
+                                            return@withPermit chRes
+                                        }
+                                        val ch = chRes.data
+                                        File(dir, "ch_$i.json").writeText(json.encodeToString(ch))
+                                        imgSrcRegex.findAll(ch.html).forEach { m ->
+                                            currentCoroutineContext().ensureActive()
+                                            val url = m.groupValues.getOrNull(1).orEmpty()
+                                            val relPath = url.substringAfter("/asset/", missingDelimiterValue = "")
+                                                .substringBefore("?").trimStart('/')
+                                            if (relPath.isNotBlank() && cachedAssets.add(relPath)) {
+                                                val asset = apiClient.fetchRawBytes(url)
+                                                if (asset != null) {
+                                                    assetsDir.mkdirs()
+                                                    val key = sessionStore.scopeHash(relPath)
+                                                    File(assetsDir, "$key.mime").writeText(asset.first)
+                                                    File(assetsDir, "$key.bin").writeBytes(asset.second)
+                                                }
+                                            }
+                                        }
+                                        val done = completed.incrementAndGet()
+                                        onProgress(0.05f + (done.toFloat() / totalCh.toFloat()) * 0.92f)
+                                        chRes
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                        val firstUnauth = chapterResults.firstOrNull { it is ApiResult.Unauthorized }
+                        if (firstUnauth != null) {
+                            dir.deleteRecursively()
+                            return@withContext ApiResult.Unauthorized
+                        }
+                        val firstErr = chapterResults.firstOrNull { it !is ApiResult.Success || !it.data.ok }
+                        if (firstErr != null) {
+                            dir.deleteRecursively()
+                            val msg = (firstErr as? ApiResult.Error)?.message ?: "下载章节失败，请重试"
+                            return@withContext ApiResult.Error(msg)
+                        }
+                    }
                 }
             } else {
                 val rawTarget = File(dir, "book.$ext")
@@ -216,9 +309,9 @@ class OfflineBookManager(
         } catch (ce: CancellationException) {
             dir.deleteRecursively()
             throw ce
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             dir.deleteRecursively()
-            ApiResult.Error(e.message ?: "下载失败")
+            ApiResult.Error("下载失败，请检查网络后重试")
         }
     }
 }
