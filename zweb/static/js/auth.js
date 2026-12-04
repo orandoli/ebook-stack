@@ -12,10 +12,16 @@ import {
 } from "./api.js";
 
 const AUTH_CHANNEL_NAME = "ebook_stack_library";
+const USER_SCOPED_PREFIXES = [
+  "ebook_books_search_hist_v2:",
+  "ebook_zweb_recent_q_v2:",
+  "ebook_zweb_reading_goal_v2:",
+  "ebook_zweb_reader_v21_prefs:",
+];
 
 let authCallbacks = {
   portal: "reader",
-  allowGuest: false,
+  onBeforeLogout: null,
   onAuthenticated: null,
   onLoggedOut: null,
   onAuthChange: null,
@@ -25,6 +31,13 @@ let authOverlayMode = "login"; // "login" | "setup"
 let authOverlayDismissible = false;
 let authEventsBound = false;
 let authBroadcastCh = null;
+
+function clearUserLocalStorage(uid) {
+  if (!uid) return;
+  USER_SCOPED_PREFIXES.forEach((prefix) => {
+    try { localStorage.removeItem(prefix + uid); } catch (_) { }
+  });
+}
 
 function broadcastAuthChanged() {
   if (typeof BroadcastChannel === "undefined") return;
@@ -48,7 +61,7 @@ function setAuthError(msg) {
 
 export function openAuthOverlay(mode, dismissible) {
   authOverlayMode = mode === "setup" ? "setup" : "login";
-  authOverlayDismissible = dismissible === undefined ? !!authCallbacks.allowGuest : !!dismissible;
+  authOverlayDismissible = !!dismissible;
   const ov = $("#authOverlay");
   if (!ov) return;
   const isSetup = authOverlayMode === "setup";
@@ -117,7 +130,6 @@ export function closeAuthOverlay() {
 
 function dismissAuthOverlay() {
   closeAuthOverlay();
-  window.dispatchEvent(new CustomEvent("zweb:auth-dismissed"));
 }
 
 function applyUserToUi(info) {
@@ -194,9 +206,14 @@ function closePwdModal() {
 
 export async function doLogout() {
   closeUserPopover();
+  const prevUid = appState.currentUser && appState.currentUser.id ? String(appState.currentUser.id) : "";
+  if (typeof authCallbacks.onBeforeLogout === "function") {
+    try { await authCallbacks.onBeforeLogout(); } catch (_) { }
+  }
   try {
     await fetch("/api/auth/logout", { method: "POST" });
   } catch (_) { }
+  if (prevUid) clearUserLocalStorage(prevUid);
   appState.currentUser = null;
   const me = await fetch("/api/auth/me").then((r) => r.json()).catch(() => null);
   const nextInfo = me || {
@@ -212,7 +229,7 @@ export async function doLogout() {
   if (typeof authCallbacks.onLoggedOut === "function") {
     authCallbacks.onLoggedOut(nextInfo);
   }
-  if (!authCallbacks.allowGuest) {
+  if (authCallbacks.portal !== "reader") {
     openAuthOverlay("login", false);
   }
   return nextInfo;
@@ -576,9 +593,10 @@ function bindAuthEvents() {
   }
 
   window.addEventListener("zweb:auth-required", () => {
+    if (authCallbacks.portal === "reader") return;
     const ov = $("#authOverlay");
     if (ov && ov.classList.contains("hide")) {
-      openAuthOverlay("login", !!authCallbacks.allowGuest);
+      openAuthOverlay("login", false);
     }
   });
 }
@@ -586,7 +604,7 @@ function bindAuthEvents() {
 export async function initAuth(callbacks) {
   authCallbacks = Object.assign({
     portal: "reader",
-    allowGuest: false,
+    onBeforeLogout: null,
     onAuthenticated: null,
     onLoggedOut: null,
     onAuthChange: null,
@@ -598,7 +616,7 @@ export async function initAuth(callbacks) {
     return { authenticated: false, user: null };
   }
   applyUserToUi(me);
-  if (!me.authenticated && !authCallbacks.allowGuest) {
+  if (!me.authenticated && authCallbacks.portal !== "reader") {
     openAuthOverlay(me.needsSetup ? "setup" : "login", false);
     return me;
   }

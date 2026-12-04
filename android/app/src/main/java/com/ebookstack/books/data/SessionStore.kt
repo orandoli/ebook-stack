@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
@@ -38,8 +37,6 @@ class SessionStore(context: Context) {
         return normalizeServerUrl(prefs[KEY_SERVER_URL] ?: DEFAULT_SERVER_URL)
     }
 
-    fun getServerUrlBlocking(): String = runBlocking { getServerUrl() }
-
     suspend fun setServerUrl(url: String): String {
         val clean = normalizeServerUrl(url)
         appContext.dataStore.edit { it[KEY_SERVER_URL] = clean }
@@ -65,9 +62,9 @@ class SessionStore(context: Context) {
         appContext.dataStore.edit { it[KEY_READER_PREFS] = encoded }
     }
 
-    fun getSessionCookieBlocking(serverUrl: String): String = runBlocking {
+    suspend fun getSessionCookie(serverUrl: String): String {
         val key = stringPreferencesKey("cookie_" + serverHash(serverUrl))
-        appContext.dataStore.data.first()[key].orEmpty()
+        return appContext.dataStore.data.first()[key].orEmpty()
     }
 
     suspend fun setSessionCookie(serverUrl: String, cookieValue: String) {
@@ -78,14 +75,16 @@ class SessionStore(context: Context) {
     }
 
     suspend fun getSearchHistory(serverUrl: String, userId: String): List<String> {
-        val uidHash = serverHash(userId.ifBlank { "guest" })
+        if (userId.isBlank()) return emptyList()
+        val uidHash = serverHash(userId)
         val key = stringPreferencesKey("sh_${serverHash(serverUrl)}_$uidHash")
         val raw = appContext.dataStore.data.first()[key] ?: return emptyList()
         return runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
     }
 
     suspend fun setSearchHistory(serverUrl: String, userId: String, history: List<String>) {
-        val uidHash = serverHash(userId.ifBlank { "guest" })
+        if (userId.isBlank()) return
+        val uidHash = serverHash(userId)
         val key = stringPreferencesKey("sh_${serverHash(serverUrl)}_$uidHash")
         val clean = history.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(12)
         appContext.dataStore.edit { it[key] = json.encodeToString(clean) }

@@ -202,7 +202,8 @@ def test_portal_separation_admin_only_signup_guest_search_and_profile_isolation(
         assert "bkDeskAccountBtn" in books_html
         assert "bkMobAccountBtn" in books_html
         assert "bkAccountBackdrop" in books_html
-        assert "bkHomeGuestCard" in books_html
+        assert "bkHomeGuestCard" not in books_html
+        assert "先去搜索逛逛" not in books_html
         assert "Z-Library" not in books_html
 
         # Verify alice's cleared searchHistory stays [] (no resurrection on subsequent profile GET)
@@ -301,7 +302,9 @@ def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_
         assert "本地书房" not in admin_html
         assert "adminSelfCard" in admin_html
         assert "普通用户登录将自动进入私人云书房" in admin_html
-        assert "先逛逛云书房搜索" in admin_html
+        assert "先逛逛云书房搜索" not in admin_html
+        assert "<title>云书房</title>" in admin_html
+        assert ">云书房<" in admin_html
 
         lg_reader = client.post(
             "/api/auth/login",
@@ -315,3 +318,183 @@ def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_
         assert r_root.status_code == 302 and r_root.headers["location"] == "/books"
         assert client.get("/api/pool").status_code == 403
         assert client.get("/api/admin/sources").status_code == 403
+
+
+def test_security_isolation_and_lifecycle_regressions(tmp_path: Path):
+    import base64
+    import io
+    import zipfile
+
+    # 1. HTTP Basic mode blocks anonymous POST /api/auth/setup with 403
+    basic_cfg = replace(
+        Settings.from_env({
+            "HOME": str(tmp_path / "basic_home"),
+            "ZLIB_DOWNLOAD_DIR": str(tmp_path / "basic_dl"),
+            "ZLIB_LIBRARY_DIR": str(tmp_path / "basic_lib"),
+            "ZWEB_DOMAINS_FILE": str(tmp_path / "basic_harvest" / "domains.json"),
+            "ZWEB_ACCOUNTS_FILE": str(tmp_path / "basic_harvest" / "accounts.json"),
+            "LANDING_DIR": str(tmp_path / "basic_landing"),
+            "ZWEB_USER": "basicadmin",
+            "ZWEB_PASS": "basicpw",
+            "ZWEB_POOL_AUTO_REPLENISH": "0",
+        }),
+        static_dir=Path(__file__).resolve().parent.parent / "zweb" / "static",
+    )
+    with TestClient(create_app(basic_cfg, cli=_MockCatalogCli())) as basic_client:
+        r_setup_blocked = basic_client.post(
+            "/api/auth/setup",
+            json={"username": "eviladmin", "password": "evilpassword"},
+        )
+        assert r_setup_blocked.status_code == 403
+
+    # Build a tiny self-contained EPUB with cover image for IDOR, rename & orphan cleanup tests
+    png_1x1 = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    )
+    epub_buf = io.BytesIO()
+    with zipfile.ZipFile(epub_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("mimetype", "application/epub+zip")
+        zf.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>'
+            "</container>",
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            '<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/opf" version="3.0">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>原始共享书名</dc:title>'
+            '<dc:creator>原作者</dc:creator><meta name="cover" content="cover-img"/></metadata>'
+            '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+            '<item id="cover-img" href="images/cover.png" media-type="image/png" properties="cover-image"/>'
+            '<item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest>'
+            '<spine><itemref idref="ch1"/></spine></package>',
+        )
+        zf.writestr(
+            "OEBPS/nav.xhtml",
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>'
+            '<nav epub:type="toc"><ol><li><a href="text/ch1.xhtml">第一章</a></li></ol></nav></body></html>',
+        )
+        zf.writestr("OEBPS/images/cover.png", png_1x1)
+        zf.writestr(
+            "OEBPS/text/ch1.xhtml",
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>第一章</h1><p>独占内容测试。</p></body></html>',
+        )
+    epub_bytes = epub_buf.getvalue()
+
+    settings = _make_settings(tmp_path / "main", auth_mode="session")
+    # Put an unimported file in local_download_dir to verify importableCacheCount=0 for regular users
+    settings.local_download_dir.mkdir(parents=True, exist_ok=True)
+    (settings.local_download_dir / "admin_cached.txt").write_text("第一章\n管理员本地缓存。\n", encoding="utf-8")
+
+    with (
+        TestClient(create_app(settings, cli=_MockCatalogCli())) as admin_cli,
+        TestClient(create_app(settings, cli=_MockCatalogCli())) as alice_cli,
+        TestClient(create_app(settings, cli=_MockCatalogCli())) as bob_cli,
+    ):
+        assert admin_cli.post("/api/auth/setup", json={"username": "admin", "password": "adminpass"}).status_code == 200
+        assert admin_cli.post("/api/auth/users", json={"username": "alice", "password": "alicepass", "role": "user"}).status_code == 200
+        assert admin_cli.post("/api/auth/users", json={"username": "bob", "password": "bobpass", "role": "user"}).status_code == 200
+        assert alice_cli.post("/api/auth/login", json={"username": "alice", "password": "alicepass"}).status_code == 200
+        assert bob_cli.post("/api/auth/login", json={"username": "bob", "password": "bobpass"}).status_code == 200
+
+        # Non-admin importableCacheCount must be 0 even with files in local_download_dir
+        assert alice_cli.get("/api/library").json()["importableCacheCount"] == 0
+        assert admin_cli.get("/api/library").json()["importableCacheCount"] >= 1
+
+        # Alice uploads book A (with cover); Bob does NOT own A
+        up_a = alice_cli.post("/api/library/upload?filename=alice_only.epub", content=epub_bytes)
+        assert up_a.status_code == 200
+        book_a_id = up_a.json()["book"]["id"]
+        assert up_a.json()["book"]["hasCover"] is True
+        stored_a = list(settings.library_dir.glob(f"{book_a_id}.epub"))
+        cover_a = list((settings.library_dir / "covers").glob(f"{book_a_id}.*"))
+        assert len(stored_a) == 1 and len(cover_a) == 1
+
+        # 2. Cross-user reader/library IDOR returns 404 across all endpoints and leaves Alice's book intact
+        assert bob_cli.get(f"/api/reader/books/{book_a_id}/meta").status_code == 404
+        assert bob_cli.get(f"/api/reader/books/{book_a_id}/chapter/0").status_code == 404
+        assert bob_cli.get(f"/api/reader/books/{book_a_id}/search?q=独占").status_code == 404
+        assert bob_cli.get(f"/api/reader/books/{book_a_id}/file").status_code == 404
+        assert bob_cli.post(
+            f"/api/reader/books/{book_a_id}/progress",
+            json={"chapterIdx": 0, "chapterTitle": "第一章", "scrollRatio": 0.5, "percent": 50.0},
+        ).status_code == 404
+        assert bob_cli.get(f"/api/reader/books/{book_a_id}/bookmarks").status_code == 404
+        assert bob_cli.post(
+            f"/api/reader/books/{book_a_id}/bookmarks",
+            json={"chapterIdx": 0, "chapterTitle": "第一章", "scrollRatio": 0.1, "excerpt": "test"},
+        ).status_code == 404
+        assert bob_cli.get(f"/api/reader/books/{book_a_id}/annotations").status_code == 404
+        assert bob_cli.post(
+            f"/api/reader/books/{book_a_id}/annotations",
+            json={"chapterIdx": 0, "chapterTitle": "第一章", "quote": "test"},
+        ).status_code == 404
+        assert bob_cli.get(f"/api/library/books/{book_a_id}/cover").status_code == 404
+        assert bob_cli.delete(f"/api/library/books/{book_a_id}").status_code == 404
+        assert stored_a[0].is_file()
+
+        # 4. Out-of-range chapterIdx -> 422 Pydantic validation error (no 500 OverflowError)
+        huge = 10**20
+        assert alice_cli.post(
+            f"/api/reader/books/{book_a_id}/progress",
+            json={"chapterIdx": huge, "chapterTitle": "overflow", "scrollRatio": 0.0, "percent": 0.0},
+        ).status_code == 422
+        assert alice_cli.post(
+            f"/api/reader/books/{book_a_id}/bookmarks",
+            json={"chapterIdx": huge, "chapterTitle": "overflow", "scrollRatio": 0.0, "excerpt": "x"},
+        ).status_code == 422
+        assert alice_cli.post(
+            f"/api/reader/books/{book_a_id}/annotations",
+            json={"chapterIdx": huge, "chapterTitle": "overflow", "quote": "x"},
+        ).status_code == 422
+
+        # 3. Shared book between Alice & Bob: Alice's rename only affects Alice's shelf
+        shared_txt = "第一章\n\n共享文本正文。\n".encode("utf-8")
+        up_s_alice = alice_cli.post("/api/library/upload?filename=shared.txt", content=shared_txt)
+        up_s_bob = bob_cli.post("/api/library/upload?filename=shared.txt", content=shared_txt)
+        shared_id = up_s_alice.json()["book"]["id"]
+        assert up_s_bob.json()["book"]["id"] == shared_id
+
+        rn_res = alice_cli.patch(f"/api/library/books/{shared_id}", json={"title": "Alice 专属书名"})
+        assert rn_res.status_code == 200 and rn_res.json()["book"]["title"] == "Alice 专属书名"
+        bob_shared = next(b for b in bob_cli.get("/api/library").json()["books"] if b["id"] == shared_id)
+        assert bob_shared["title"] == "shared"
+
+        # 6. Deleting Alice removes orphan book_a (including EPUB & cover on disk), while preserving shared_id owned by Bob
+        users = admin_cli.get("/api/auth/users").json()["users"]
+        admin_uid = next(u["id"] for u in users if u["username"] == "admin")
+        alice_uid = next(u["id"] for u in users if u["username"] == "alice")
+        bob_uid = next(u["id"] for u in users if u["username"] == "bob")
+        assert admin_cli.delete(f"/api/auth/users/{alice_uid}").status_code == 200
+        assert not stored_a[0].exists()
+        assert not cover_a[0].exists()
+        assert bob_cli.get(f"/api/reader/books/{shared_id}/meta").status_code == 200
+
+        # 7. DownloadWorkerPool.user_owns_local_file honors latest owner and works past 200 global jobs
+        dl_svc = admin_cli.app.state.downloads
+        for idx in range(210):
+            dl_svc._jobs.upsert({
+                "id": f"jpad{idx:04d}",
+                "ref": f"pad:{idx}",
+                "mode": "local",
+                "status": "done",
+                "userId": admin_uid if idx == 0 else "other-user",
+                "downloadUrl": "/api/local-files/" + ("shared_dl.epub" if idx == 0 else f"pad_{idx}.epub"),
+                "createdAt": 1000.0 + idx,
+                "endedAt": 1000.0 + idx,
+            })
+        assert dl_svc.user_owns_local_file(admin_uid, "shared_dl.epub") is True
+        # Re-delivering same filename to bob transfers latest ownership to bob (no cross-user leak)
+        dl_svc._jobs.upsert({
+            "id": "jlatestbob",
+            "ref": "pad:latest",
+            "mode": "local",
+            "status": "done",
+            "userId": bob_uid,
+            "downloadUrl": "/api/local-files/shared_dl.epub",
+            "createdAt": 2000.0,
+            "endedAt": 2000.0,
+        })
+        assert dl_svc.user_owns_local_file(bob_uid, "shared_dl.epub") is True
+        assert dl_svc.user_owns_local_file(admin_uid, "shared_dl.epub") is False

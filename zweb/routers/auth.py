@@ -96,6 +96,10 @@ def make_router(
     @router.post("/api/auth/setup")
     async def auth_setup(req: LoginReq, request: Request, response: Response):
         auth_svc = request.app.state.auth
+        settings = request.app.state.settings
+        # Legacy HTTP Basic deployments must never allow anonymous first-admin claim via the web setup route
+        if settings.username:
+            raise HTTPException(403, "当前部署已启用 HTTP Basic 认证，禁止通过网页初始化管理员")
         user = auth_svc.setup_first_admin(req.username, req.password)
         token, max_age = auth_svc.create_session(user["id"], request.headers.get("user-agent", ""))
         _set_session_cookie(response, request, token, max_age)

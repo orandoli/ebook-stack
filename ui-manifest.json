@@ -1,16 +1,16 @@
 {
-  "version": "2.4.4",
-  "publishedAt": "2026-12-04T00:49:09Z",
-  "notes": "Strict per-account history sync across Web and Android",
+  "version": "2.4.5",
+  "publishedAt": "2026-12-04T02:03:29Z",
+  "notes": "Full codebase security, isolation, sync & guest-cleanup release",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "07483d6d7c82440e4559de9b460c26336c8252e4e1fee66eeaffa4643c52eb58",
+      "sha256": "802e2649111ad7cc43ba8c5efe68297235c455dfec6f0e9aaf20f9c5a8c36c19",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "71c29527dc74d25e321860f55422fd5c531b3a2699bd3c6661ebffe11b0dca39"
+          "sha256": "2570013388e4cc18c7a9b0e39c6f1e242d4d2873737223a5424954fd007702a3"
         },
         {
           "path": "css/tokens.css",
@@ -40,7 +40,7 @@
         {
           "path": "js/auth.js",
           "url": "zweb/static/js/auth.js",
-          "sha256": "54e4344b374a499749a4c501a41de9f55099e53cecbec47f50c37671714b926b"
+          "sha256": "90b4c5bcebafc39c6856771b0c1568249e4b66e577c919ef6c8d3f9fc4425760"
         },
         {
           "path": "js/library.js",
@@ -50,22 +50,22 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "2fe89adb978467fd2e2c9187ed048a53621f14d305b7d32b5b3025c341040b40"
+          "sha256": "07d16dfd887d7c97ce41ae81b215b389f3ff062d346181dfaaf9416803f65708"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "a5e5545265e4bf1fe2cc67b327a7d692f66d74439669f2f615a6026e2ebbbd09"
+          "sha256": "1d6adddf2005739c606bb1a8bfc5f49ee73b13fe8d9f933d3445c0ae4b0d06c2"
         },
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "0de99e2e90bbe7e181d5509e7c77b359414e0e4d4ea0deb5214d6fed94d20637"
+          "sha256": "baa987f370a4ca536e39407cd7459685848f7682b2fc8204a7fd00fa0abb69b2"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "2273e2005d10154bc79c9ee4c67b7fd2d9c4d28ad080987c7db3a6c8ff247bac"
+          "sha256": "bfc07e122d88c0efad8c671de3af7028fb8cc7f1478672fb0d076264ac3f24ec"
         },
         {
           "path": "js/pool.js",

@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.4">
+<meta name="zweb-ui-version" content="2.4.5">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.4-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.4-66f717">
-<link rel="stylesheet" href="/static/css/books.css?v=2.4.4-d56839">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.5-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.5-66f717">
+<link rel="stylesheet" href="/static/css/books.css?v=2.4.5-d56839">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -120,21 +120,6 @@
               </svg>
             </span>
           </button>
-        </div>
-      </div>
-
-      <!-- 访客未登录引导卡（允许先逛搜索与分类推荐，登录后同步个人书库与历史） -->
-      <div class="bk-empty-hero bk-home-guest hide" id="bkHomeGuestCard">
-        <div class="bk-empty-icon" aria-hidden="true">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>
-          </svg>
-        </div>
-        <h2 class="bk-empty-title">登录你的云书房</h2>
-        <p class="bk-empty-desc">登录后同步私人书架、藏书、每日阅读目标与搜索历史；未登录也可直接先去「搜索」逛一逛。</p>
-        <div class="bk-empty-actions">
-          <button type="button" class="bk-primary-pill" id="bkGuestLoginBtn">登录账号</button>
-          <button type="button" class="bk-secondary-pill" id="bkGuestExploreBtn">先去搜索逛逛</button>
         </div>
       </div>
 
@@ -488,10 +473,10 @@
         </div>
         <div class="bk-acc-info">
           <div class="bk-acc-name-row">
-            <span class="bk-acc-name" id="bkAccName">访客模式</span>
-            <span class="bk-acc-role-pill" id="bkAccRolePill">未登录</span>
+            <span class="bk-acc-name" id="bkAccName">云书房</span>
+            <span class="bk-acc-role-pill" id="bkAccRolePill">读者</span>
           </div>
-          <div class="bk-acc-sub" id="bkAccSub">可自由浏览搜索与分类推荐，登录后同步书架与阅读记录</div>
+          <div class="bk-acc-sub" id="bkAccSub">书架、藏书、阅读进度与搜索历史跟随账号跨设备同步</div>
         </div>
       </div>
       <div class="bk-acc-actions" id="bkAccActions"></div>
@@ -499,7 +484,7 @@
   </div>
 </div>
 
-<!-- Web 登录弹窗（可关闭，允许访客先逛搜索） -->
+<!-- Web 登录弹窗（会话失效时兜底，未登录访问 /books 由服务端直接 302 至 /） -->
 <div class="auth-overlay hide" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
   <div class="auth-card">
     <button type="button" class="auth-close-x hide" id="btnCloseAuthOverlay" aria-label="关闭登录窗口">×</button>

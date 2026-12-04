@@ -49,7 +49,6 @@ fun LibraryScreen(
     state: AppUiState,
     imageLoader: ImageLoader,
     resolveUrl: (String) -> String,
-    onOpenLogin: () -> Unit,
     onGoSearch: () -> Unit,
     onUploadClick: () -> Unit,
     onUpdateFilter: ((LibraryFilterState) -> LibraryFilterState, Boolean) -> Unit,
@@ -74,40 +73,6 @@ fun LibraryScreen(
     var renameColTarget by remember { mutableStateOf<CollectionItem?>(null) }
     var armedDelBatch by remember { mutableStateOf(false) }
     var armedDelColId by remember { mutableStateOf("") }
-
-    if (!state.isLoggedIn) {
-        Box(modifier = Modifier.fillMaxSize().background(c.bg).padding(20.dp), contentAlignment = Alignment.Center) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(c.surface)
-                    .border(1.dp, c.line, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 22.dp, vertical = 30.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("登录查看个人书库", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "每位账号拥有独立的私人云书架、自定义藏书、阅读进度与批注记录。",
-                    color = c.muted,
-                    fontSize = 13.5.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    Button(
-                        onClick = onOpenLogin,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.pillBg, contentColor = c.pillFg),
-                    ) { Text("登录账号", fontWeight = FontWeight.SemiBold) }
-                    OutlinedButton(onClick = onGoSearch, shape = CircleShape) {
-                        Text("先去搜索逛逛", color = c.text)
-                    }
-                }
-            }
-        }
-        return
-    }
 
     // Tier 2: 藏书 Flat List
     if (lf.inCollectionsView) {
@@ -483,6 +448,11 @@ fun LibraryScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("无图书", color = c.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                                 Text(emptySub, color = c.muted, fontSize = 13.5.sp, textAlign = TextAlign.Center)
+                                if (!lf.downloadedOnly && lf.status.isBlank() && !isFiltered && lf.query.isBlank()) {
+                                    TextButton(onClick = onGoSearch) {
+                                        Text("去搜索", color = c.blue, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
                     }

@@ -7,18 +7,18 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ProgressReq(BaseModel):
-    chapterIdx: int = 0
+    chapterIdx: int = Field(default=0, ge=0, le=100000)
     chapterTitle: str = ""
     scrollRatio: float = 0.0
     percent: float = 0.0
 
 
 class BookmarkReq(BaseModel):
-    chapterIdx: int = 0
+    chapterIdx: int = Field(default=0, ge=0, le=100000)
     chapterTitle: str = ""
     scrollRatio: float = 0.0
     excerpt: str = ""
@@ -26,7 +26,7 @@ class BookmarkReq(BaseModel):
 
 
 class AnnotationReq(BaseModel):
-    chapterIdx: int = 0
+    chapterIdx: int = Field(default=0, ge=0, le=100000)
     chapterTitle: str = ""
     quote: str
     prefix: str = ""
@@ -51,7 +51,7 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
     ):
         lib = request.app.state.library
         reader = request.app.state.reader
-        path, row = lib.get_book_path_and_meta(book_id)
+        path, row = lib.get_book_path_and_meta(book_id, user["id"])
         book = lib.get_book_for_user(user["id"], book_id)
         r_info = await asyncio.to_thread(reader.get_render_info, book_id, path, str(row["ext"]))
         bookmarks = lib.list_bookmarks(user["id"], book_id)
@@ -74,11 +74,11 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         request: Request,
         q: str = Query("", max_length=80),
         limit: int = Query(60, ge=1, le=100),
-        _user: dict[str, Any] = Depends(require_user),
+        user: dict[str, Any] = Depends(require_user),
     ):
         lib = request.app.state.library
         reader = request.app.state.reader
-        path, row = lib.get_book_path_and_meta(book_id)
+        path, row = lib.get_book_path_and_meta(book_id, user["id"])
         res = await asyncio.to_thread(reader.search_book, book_id, path, str(row["ext"]), q, limit=limit)
         return {"ok": True, **res}
 
@@ -87,11 +87,11 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         book_id: str,
         chapter_idx: int,
         request: Request,
-        _user: dict[str, Any] = Depends(require_user),
+        user: dict[str, Any] = Depends(require_user),
     ):
         lib = request.app.state.library
         reader = request.app.state.reader
-        path, row = lib.get_book_path_and_meta(book_id)
+        path, row = lib.get_book_path_and_meta(book_id, user["id"])
         ch = await asyncio.to_thread(reader.get_chapter, book_id, path, str(row["ext"]), chapter_idx)
         return {"ok": True, **ch}
 
@@ -100,11 +100,11 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         book_id: str,
         asset_path: str,
         request: Request,
-        _user: dict[str, Any] = Depends(require_user),
+        user: dict[str, Any] = Depends(require_user),
     ):
         lib = request.app.state.library
         reader = request.app.state.reader
-        path, _row = lib.get_book_path_and_meta(book_id)
+        path, _row = lib.get_book_path_and_meta(book_id, user["id"])
         return await asyncio.to_thread(reader.get_epub_asset, path, asset_path)
 
     @router.get("/api/reader/books/{book_id}/file")
@@ -112,12 +112,13 @@ def make_router(require_user: Callable[..., dict[str, Any]]) -> APIRouter:
         book_id: str,
         request: Request,
         inline: int = 0,
-        _user: dict[str, Any] = Depends(require_user),
+        user: dict[str, Any] = Depends(require_user),
     ):
         lib = request.app.state.library
         reader = request.app.state.reader
-        path, row = lib.get_book_path_and_meta(book_id)
-        display = f"{row['title']}.{row['ext']}"
+        path, _row = lib.get_book_path_and_meta(book_id, user["id"])
+        book = lib.get_book_for_user(user["id"], book_id)
+        display = f"{book['title']}.{book['ext']}"
         return reader.serve_book_file(path, display, request, inline=bool(inline))
 
     @router.post("/api/reader/books/{book_id}/progress")

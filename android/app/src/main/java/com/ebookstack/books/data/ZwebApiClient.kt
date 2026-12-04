@@ -1,10 +1,14 @@
 package com.ebookstack.books.data
 
 import android.content.Context
+import android.net.Uri
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -15,11 +19,16 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
 import java.io.File
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -44,10 +53,20 @@ class ZwebApiClient(
     private val cookieLock = Any()
 
     @Volatile
-    private var activeServerUrl: String = sessionStore.getServerUrlBlocking()
+    private var activeServerUrl: String = SessionStore.DEFAULT_SERVER_URL
 
     @Volatile
-    private var activeCookieValue: String = sessionStore.getSessionCookieBlocking(activeServerUrl)
+    private var activeCookieValue: String = ""
+
+    suspend fun restoreFromStore(): String = withContext(Dispatchers.IO) {
+        val srv = sessionStore.getServerUrl()
+        val cookie = sessionStore.getSessionCookie(srv)
+        synchronized(cookieLock) {
+            activeServerUrl = srv
+            activeCookieValue = cookie
+        }
+        srv
+    }
 
     private fun matchesActiveOrigin(url: HttpUrl, targetServerUrl: String): Boolean {
         val expected = targetServerUrl.toHttpUrlOrNull() ?: return false
@@ -114,7 +133,7 @@ class ZwebApiClient(
 
     suspend fun switchServer(newUrl: String): String {
         val clean = sessionStore.setServerUrl(newUrl)
-        val loadedCookie = withContext(Dispatchers.IO) { sessionStore.getSessionCookieBlocking(clean) }
+        val loadedCookie = withContext(Dispatchers.IO) { sessionStore.getSessionCookie(clean) }
         synchronized(cookieLock) {
             activeServerUrl = clean
             activeCookieValue = loadedCookie
@@ -254,9 +273,19 @@ class ZwebApiClient(
         return executeJson("/api/library$qs")
     }
 
-    suspend fun uploadBook(filename: String, bytes: ByteArray): ApiResult<BookMutationResp> = withContext(Dispatchers.IO) {
+    suspend fun uploadBookUri(filename: String, uri: Uri): ApiResult<BookMutationResp> = withContext(Dispatchers.IO) {
         val url = "$activeServerUrl/api/library/upload?filename=${enc(filename)}"
-        val req = Request.Builder().url(url).post(bytes.toRequestBody(octetMediaType)).build()
+        val streamingBody = object : RequestBody() {
+            override fun contentType(): MediaType = octetMediaType
+            override fun writeTo(sink: BufferedSink) {
+                val stream = context.contentResolver.openInputStream(uri)
+                    ?: throw IOException("无法读取所选文件")
+                stream.use { input ->
+                    sink.writeAll(input.source())
+                }
+            }
+        }
+        val req = Request.Builder().url(url).post(streamingBody).build()
         try {
             okHttpClient.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
@@ -267,6 +296,8 @@ class ZwebApiClient(
                 }
                 ApiResult.Success(json.decodeFromString<BookMutationResp>(text))
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             ApiResult.Error(e.message ?: "上传异常")
         }
@@ -354,7 +385,8 @@ class ZwebApiClient(
         executeJson("/api/reader/books/${enc(bookId)}/chapter/$chapterIdx")
 
     suspend fun getChapter(bookId: String, chapterIdx: Int, userId: String): ApiResult<ChapterResp> {
-        val safeUid = userId.ifBlank { "guest" }
+        if (userId.isBlank()) return ApiResult.Unauthorized
+        val safeUid = sessionStore.scopeHash(userId)
         val cacheFile = File(context.cacheDir, "reader_chapters/$safeUid/${bookId.replace("/", "_")}/$chapterIdx.json")
         if (cacheFile.isFile) {
             val cached = runCatching { json.decodeFromString<ChapterResp>(cacheFile.readText()) }.getOrNull()
@@ -433,7 +465,8 @@ class ZwebApiClient(
         executeJson("/api/reader/books/${enc(bookId)}/annotations/${enc(annId)}", method = "DELETE")
 
     suspend fun downloadBookFileToCache(bookId: String, ext: String, userId: String): ApiResult<File> = withContext(Dispatchers.IO) {
-        val safeUid = userId.ifBlank { "guest" }
+        if (userId.isBlank()) return@withContext ApiResult.Unauthorized
+        val safeUid = sessionStore.scopeHash(userId)
         val cleanExt = ext.trim().lowercase().ifBlank { "pdf" }
         val outFile = File(context.cacheDir, "reader_pdfs/$safeUid/${bookId.replace("/", "_")}.$cleanExt")
         if (outFile.isFile && outFile.length() > 64L) return@withContext ApiResult.Success(outFile)
@@ -463,6 +496,7 @@ class ZwebApiClient(
         onProgress: (Float) -> Unit,
     ): ApiResult<File> = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("$activeServerUrl/api/reader/books/${enc(bookId)}/file?inline=1").get().build()
+        val tmp = File(targetFile.parentFile, targetFile.name + ".tmp")
         try {
             okHttpClient.newCall(req).execute().use { resp ->
                 if (resp.code == 401) return@withContext ApiResult.Unauthorized
@@ -470,12 +504,12 @@ class ZwebApiClient(
                 val body = resp.body ?: return@withContext ApiResult.Error("文件为空")
                 val totalLen = body.contentLength()
                 targetFile.parentFile?.mkdirs()
-                val tmp = File(targetFile.parentFile, targetFile.name + ".tmp")
                 var readSum = 0L
                 val buf = ByteArray(16 * 1024)
                 body.byteStream().use { input ->
                     tmp.outputStream().use { out ->
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val n = input.read(buf)
                             if (n <= 0) break
                             out.write(buf, 0, n)
@@ -486,6 +520,7 @@ class ZwebApiClient(
                         }
                     }
                 }
+                currentCoroutineContext().ensureActive()
                 if (!tmp.renameTo(targetFile)) {
                     tmp.copyTo(targetFile, overwrite = true)
                     tmp.delete()
@@ -493,7 +528,11 @@ class ZwebApiClient(
                 onProgress(1f)
                 ApiResult.Success(targetFile)
             }
+        } catch (ce: CancellationException) {
+            tmp.delete()
+            throw ce
         } catch (e: Exception) {
+            tmp.delete()
             ApiResult.Error(e.message ?: "读取文件失败")
         }
     }

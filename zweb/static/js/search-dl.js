@@ -7,6 +7,7 @@ let selectedExt = "";
 let searchSeq = 0;
 let onLibraryIngestedHandler = null;
 const RECENT_KEY_PREFIX = "ebook_zweb_recent_q_v2:";
+let recentQuerySeq = 0;
 const autoSaveJobs = {};
 const triggeredSaveJobs = {};
 const jobButtonMap = {};
@@ -84,6 +85,7 @@ function saveRecentQuery(q) {
   const clean = String(q || "").trim();
   const key = recentStorageKey();
   if (!clean || !key) return;
+  recentQuerySeq += 1;
   const next = [clean].concat(loadRecentQueries(12).filter((x) => x.toLowerCase() !== clean.toLowerCase())).slice(0, 12);
   saveLocalRecentQueries(next);
   api("/api/auth/profile", { searchHistory: next }, "PUT").catch(() => {});
@@ -104,13 +106,17 @@ export function syncRecentQueriesFromAccount() {
     clearRecentQueriesUi();
     return Promise.resolve([]);
   }
+  const seq = recentQuerySeq;
   return api("/api/auth/profile").then((res) => {
+    if (recentStorageKey() !== key) return [];
+    if (seq !== recentQuerySeq) return loadRecentQueries();
     if (!res || !res.ok) return [];
     const srvHist = Array.isArray(res.searchHistory) ? res.searchHistory : [];
     const saved = saveLocalRecentQueries(srvHist);
     renderRecentQueries();
     return saved;
   }).catch(() => {
+    if (recentStorageKey() !== key) return [];
     renderRecentQueries();
     return loadRecentQueries();
   });
@@ -141,6 +147,7 @@ function renderRecentQueries() {
     clr.onclick = () => {
       const k = recentStorageKey();
       if (k) {
+        recentQuerySeq += 1;
         try { localStorage.setItem(k, "[]"); } catch (_) { }
         api("/api/auth/profile", { searchHistory: [] }, "PUT").catch(() => {});
       }

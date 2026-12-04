@@ -1,5 +1,5 @@
 import { $, api, appState, esc, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
-import { initAuth, loadAdminUsers } from "./auth.js";
+import { initAuth, loadAdminUsers, refreshAuthState } from "./auth.js";
 import { initSearchDl, pollJobs, syncRecentQueriesFromAccount, clearRecentQueriesUi } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
@@ -426,6 +426,9 @@ function bootAuthenticatedApp() {
 
   if (!appBooted) {
     appBooted = true;
+    document.title = "Z-Library 工作台";
+    if ($("#brandTitle")) $("#brandTitle").textContent = "Z-Library 工作台";
+    if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "Z-Library 工作台，返回搜索首页");
     initTransferPopover();
     initTransferTabs();
     initSearchDl({
@@ -441,13 +444,29 @@ function bootAuthenticatedApp() {
       try {
         libBroadcastCh = new BroadcastChannel(CHANNEL_NAME);
         libBroadcastCh.onmessage = (ev) => {
-          if (ev && ev.data && ev.data.type === "library-updated") {
+          const data = ev && ev.data;
+          if (!data) return;
+          if (data.type === "library-updated") {
             refreshLibraryBadge();
+          } else if (data.type === "auth-changed") {
+            const prevUid = appState.currentUser ? appState.currentUser.id : "";
+            refreshAuthState().then((me) => {
+              if (!me || !me.authenticated || !me.user) {
+                window.location.replace("/");
+              } else if (me.user.role !== "admin") {
+                window.location.replace("/books");
+              } else if (me.user.id !== prevUid) {
+                window.location.reload();
+              }
+            });
           }
         };
       } catch (_) { }
     }
   } else {
+    document.title = "Z-Library 工作台";
+    if ($("#brandTitle")) $("#brandTitle").textContent = "Z-Library 工作台";
+    if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "Z-Library 工作台，返回搜索首页");
     initUiUpdate();
   }
 
@@ -493,7 +512,6 @@ async function bootstrap() {
 
   const me = await initAuth({
     portal: "unified",
-    allowGuest: false,
     onAuthenticated: (nextMe) => {
       if (nextMe && nextMe.user && nextMe.user.role !== "admin") {
         window.location.replace("/books");
@@ -506,6 +524,9 @@ async function bootstrap() {
       appState.lastDomains = null;
       appState.lastProxies = null;
       appState.lastStatus = null;
+      document.title = "云书房";
+      if ($("#brandTitle")) $("#brandTitle").textContent = "云书房";
+      if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "云书房，返回首页");
       clearRecentQueriesUi();
     },
     onOpenUsersTab: () => openAdminDrawer("users"),

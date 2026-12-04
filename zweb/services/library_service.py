@@ -77,10 +77,13 @@ class LibraryService:
         bid = str(row["id"])
         cover_path = str(row["cover_path"] or "")
         ext = str(row["ext"] or "").lower()
+        custom_title = ""
+        if "custom_title" in row.keys() and row["custom_title"]:
+            custom_title = str(row["custom_title"]).strip()
         return {
             "id": bid,
             "zRef": str(row["z_ref"] or ""),
-            "title": str(row["title"]),
+            "title": custom_title or str(row["title"]),
             "author": str(row["author"] or ""),
             "ext": ext,
             "size": int(row["size"] or 0),
@@ -110,14 +113,28 @@ class LibraryService:
         with closing(self._db.connect()) as conn:
             return conn.execute("SELECT * FROM library_books WHERE id = ?", (book_id,)).fetchone()
 
+    def ensure_on_shelf(self, user_id: str, book_id: str) -> None:
+        """Raise 404 unless book_id is on user_id's own bookshelf (prevents cross-user IDOR)."""
+        uid = (user_id or "").strip()
+        bid = (book_id or "").strip()
+        if not uid or not bid:
+            raise HTTPException(404, "书库中未找到该书")
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM user_bookshelf WHERE user_id = ? AND book_id = ?",
+                (uid, bid),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(404, "书库中未找到该书")
+
     def get_book_for_user(self, user_id: str, book_id: str) -> dict[str, Any]:
         with closing(self._db.connect()) as conn:
             row = conn.execute(
                 "SELECT b.*, s.status, s.added_at, s.last_read_at, s.finished_at, "
-                "s.want_to_read, s.hidden_from_continue, "
+                "s.want_to_read, s.hidden_from_continue, s.custom_title, "
                 "p.chapter_idx, p.chapter_title, p.scroll_ratio, p.percent, p.updated_at AS prog_updated_at "
                 "FROM library_books b "
-                "LEFT JOIN user_bookshelf s ON s.book_id = b.id AND s.user_id = ? "
+                "JOIN user_bookshelf s ON s.book_id = b.id AND s.user_id = ? "
                 "LEFT JOIN reading_progress p ON p.book_id = b.id AND p.user_id = ? "
                 "WHERE b.id = ?",
                 (user_id, user_id, book_id),
@@ -161,7 +178,11 @@ class LibraryService:
                 clean_title = title.strip()
                 if not clean_title or len(clean_title) > 240:
                     raise HTTPException(400, "书名长度需为 1–240 字")
-                conn.execute("UPDATE library_books SET title = ? WHERE id = ?", (clean_title, book_id))
+                # Per-user rename: never mutate the shared, deduplicated library_books row
+                conn.execute(
+                    "UPDATE user_bookshelf SET custom_title = ? WHERE user_id = ? AND book_id = ?",
+                    (clean_title, user_id, book_id),
+                )
             if want_to_read is not None:
                 conn.execute(
                     "UPDATE user_bookshelf SET want_to_read = ? WHERE user_id = ? AND book_id = ?",
@@ -202,6 +223,9 @@ class LibraryService:
     def add_to_bookshelf(self, user_id: str, book_id: str) -> None:
         now = time.time()
         with self._db.transaction() as conn:
+            exists = conn.execute("SELECT 1 FROM library_books WHERE id = ?", (book_id,)).fetchone()
+            if exists is None:
+                raise HTTPException(404, "书库中未找到该书")
             conn.execute(
                 "INSERT INTO user_bookshelf (user_id, book_id, status, added_at, last_read_at) "
                 "VALUES (?, ?, 'unread', ?, 0) "
@@ -242,14 +266,75 @@ class LibraryService:
             existing = conn.execute("SELECT * FROM library_books WHERE sha256 = ?", (digest,)).fetchone()
         if existing is not None and self._book_file_path(existing).is_file():
             bid = str(existing["id"])
-            if z_ref and not str(existing["z_ref"] or ""):
+            try:
+                if z_ref and not str(existing["z_ref"] or ""):
+                    with self._db.transaction() as conn:
+                        conn.execute("UPDATE library_books SET z_ref = ? WHERE id = ?", (z_ref.strip(), bid))
+                self.add_to_bookshelf(user_id, bid)
+                if move:
+                    with suppress(OSError):
+                        src_path.unlink()
+                return self.get_book_for_user(user_id, bid)
+            except HTTPException as exc:
+                if exc.status_code != 404:
+                    raise
+                existing = None
+
+        if existing is not None:
+            # Existing DB record whose physical file is missing on disk: repair in place without violating sha256 UNIQUE
+            info = self._reader.inspect_book(src_path, ext)
+            bid = str(existing["id"])
+            rel_name = f"{bid}.{ext}"
+            dst_path = self.library_dir / rel_name
+            old_cover_rel = str(existing["cover_path"] or "")
+            cover_rel = old_cover_rel if (old_cover_rel and (self.covers_dir / old_cover_rel).is_file()) else ""
+            cover_file: Optional[Path] = None
+            try:
+                if move:
+                    shutil.move(str(src_path), str(dst_path))
+                else:
+                    shutil.copyfile(str(src_path), str(dst_path))
+
+                if info.get("coverBytes"):
+                    cext = info.get("coverExt") or "jpg"
+                    cover_rel = f"{bid}.{cext}"
+                    cover_file = self.covers_dir / cover_rel
+                    cover_file.write_bytes(info["coverBytes"])
+
+                now = time.time()
+                meta_str = json.dumps({"encoding": info.get("encoding") or ""}, separators=(",", ":"))
                 with self._db.transaction() as conn:
-                    conn.execute("UPDATE library_books SET z_ref = ? WHERE id = ?", (z_ref.strip(), bid))
-            self.add_to_bookshelf(user_id, bid)
-            if move:
+                    still = conn.execute("SELECT 1 FROM library_books WHERE id = ?", (bid,)).fetchone()
+                    if still is not None:
+                        conn.execute(
+                            "UPDATE library_books SET ext = ?, size = ?, file_path = ?, cover_path = ?, "
+                            "chapter_count = ?, meta_json = ?, "
+                            "z_ref = CASE WHEN z_ref = '' THEN ? ELSE z_ref END WHERE id = ?",
+                            (
+                                ext, size, rel_name, cover_rel,
+                                int(info.get("chapterCount") or 1), meta_str,
+                                (z_ref or "").strip(), bid,
+                            ),
+                        )
+                        conn.execute(
+                            "INSERT INTO user_bookshelf (user_id, book_id, status, added_at, last_read_at) "
+                            "VALUES (?, ?, 'unread', ?, 0) "
+                            "ON CONFLICT (user_id, book_id) DO NOTHING",
+                            (user_id, bid, now),
+                        )
+                        return self.get_book_for_user(user_id, bid)
                 with suppress(OSError):
-                    src_path.unlink()
-            return self.get_book_for_user(user_id, bid)
+                    dst_path.unlink()
+                if cover_file is not None:
+                    with suppress(OSError):
+                        cover_file.unlink()
+            except Exception:
+                with suppress(OSError):
+                    dst_path.unlink()
+                if cover_file is not None:
+                    with suppress(OSError):
+                        cover_file.unlink()
+                raise
 
         info = self._reader.inspect_book(src_path, ext)
         bid = "b" + uuid.uuid4().hex[:12]
@@ -725,11 +810,12 @@ class LibraryService:
         query: str = "",
         collection_id: str = "",
         sort: str = "recent",
+        include_importable: bool = False,
     ) -> dict[str, Any]:
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
                 "SELECT b.*, s.status, s.added_at, s.last_read_at, s.finished_at, "
-                "s.want_to_read, s.hidden_from_continue, s.manual_order, "
+                "s.want_to_read, s.hidden_from_continue, s.manual_order, s.custom_title, "
                 "p.chapter_idx, p.chapter_title, p.scroll_ratio, p.percent, p.updated_at AS prog_updated_at "
                 "FROM user_bookshelf s "
                 "JOIN library_books b ON b.id = s.book_id "
@@ -827,7 +913,7 @@ class LibraryService:
             filtered.sort(key=lambda x: x["lastReadAt"] if x["lastReadAt"] > 0 else x["addedAt"], reverse=True)
 
         importable = 0
-        if self._settings.local_download_dir.exists():
+        if include_importable and self._settings.local_download_dir.exists():
             for p in self._settings.local_download_dir.iterdir():
                 if p.is_file() and not p.name.startswith(".tmp_") and p.suffix.lstrip(".").lower() in SUPPORTED_LIBRARY_EXTS:
                     importable += 1
@@ -843,7 +929,9 @@ class LibraryService:
 
     def remove_from_bookshelf(self, user_id: str, book_id: str) -> dict[str, Any]:
         with self._db.transaction() as conn:
-            conn.execute("DELETE FROM user_bookshelf WHERE user_id = ? AND book_id = ?", (user_id, book_id))
+            cur = conn.execute("DELETE FROM user_bookshelf WHERE user_id = ? AND book_id = ?", (user_id, book_id))
+            if int(cur.rowcount or 0) == 0:
+                raise HTTPException(404, "书库中未找到该书")
             conn.execute("DELETE FROM reading_progress WHERE user_id = ? AND book_id = ?", (user_id, book_id))
             conn.execute("DELETE FROM reading_bookmarks WHERE user_id = ? AND book_id = ?", (user_id, book_id))
             conn.execute("DELETE FROM reading_annotations WHERE user_id = ? AND book_id = ?", (user_id, book_id))
@@ -888,7 +976,9 @@ class LibraryService:
             },
         )
 
-    def get_book_path_and_meta(self, book_id: str) -> tuple[Path, sqlite3.Row]:
+    def get_book_path_and_meta(self, book_id: str, user_id: Optional[str] = None) -> tuple[Path, sqlite3.Row]:
+        if user_id is not None:
+            self.ensure_on_shelf(user_id, book_id)
         row = self.get_book_record(book_id)
         if row is None:
             raise HTTPException(404, "书库中未找到该书")
@@ -907,6 +997,7 @@ class LibraryService:
         scroll_ratio: float = 0.0,
         percent: float = 0.0,
     ) -> dict[str, Any]:
+        self.ensure_on_shelf(user_id, book_id)
         row = self.get_book_record(book_id)
         if row is None:
             raise HTTPException(404, "书库中未找到该书")
@@ -918,16 +1009,16 @@ class LibraryService:
         fin_ts = now if next_status == "finished" else 0.0
 
         with self._db.transaction() as conn:
-            conn.execute(
-                "INSERT INTO user_bookshelf (user_id, book_id, status, added_at, last_read_at, finished_at, hidden_from_continue) "
-                "VALUES (?, ?, ?, ?, ?, ?, 0) "
-                "ON CONFLICT (user_id, book_id) DO UPDATE SET "
-                "status = excluded.status, last_read_at = excluded.last_read_at, hidden_from_continue = 0, "
-                "finished_at = CASE WHEN excluded.status = 'finished' THEN "
-                "CASE WHEN user_bookshelf.finished_at > 0 THEN user_bookshelf.finished_at ELSE excluded.finished_at END "
-                "ELSE 0 END",
-                (user_id, book_id, next_status, now, now, fin_ts),
+            cur = conn.execute(
+                "UPDATE user_bookshelf SET status = ?, last_read_at = ?, hidden_from_continue = 0, "
+                "finished_at = CASE WHEN ? = 'finished' THEN "
+                "CASE WHEN finished_at > 0 THEN finished_at ELSE ? END "
+                "ELSE 0 END "
+                "WHERE user_id = ? AND book_id = ?",
+                (next_status, now, next_status, fin_ts, user_id, book_id),
             )
+            if int(cur.rowcount or 0) == 0:
+                raise HTTPException(404, "书库中未找到该书")
             conn.execute(
                 "INSERT INTO reading_progress (user_id, book_id, chapter_idx, chapter_title, scroll_ratio, percent, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?) "
@@ -949,6 +1040,7 @@ class LibraryService:
         }
 
     def list_bookmarks(self, user_id: str, book_id: str) -> list[dict[str, Any]]:
+        self.ensure_on_shelf(user_id, book_id)
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
                 "SELECT * FROM reading_bookmarks WHERE user_id = ? AND book_id = ? ORDER BY created_at DESC",
@@ -978,6 +1070,7 @@ class LibraryService:
         excerpt: str = "",
         note: str = "",
     ) -> dict[str, Any]:
+        self.ensure_on_shelf(user_id, book_id)
         if self.get_book_record(book_id) is None:
             raise HTTPException(404, "书库中未找到该书")
         bm_id = "bm" + uuid.uuid4().hex[:12]
@@ -1014,6 +1107,7 @@ class LibraryService:
     # ---- Highlights & Notes (Annotations) ----
 
     def list_annotations(self, user_id: str, book_id: str) -> list[dict[str, Any]]:
+        self.ensure_on_shelf(user_id, book_id)
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
                 "SELECT * FROM reading_annotations WHERE user_id = ? AND book_id = ? "
@@ -1049,6 +1143,7 @@ class LibraryService:
         color: str = "indigo",
         note: str = "",
     ) -> dict[str, Any]:
+        self.ensure_on_shelf(user_id, book_id)
         if self.get_book_record(book_id) is None:
             raise HTTPException(404, "书库中未找到该书")
         clean_quote = (quote or "").strip()

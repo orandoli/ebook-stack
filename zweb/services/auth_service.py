@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, suppress
 import hashlib
 import hmac
 import json
@@ -545,6 +545,7 @@ class AuthService:
     def delete_user(self, target_id: str, *, actor_id: str) -> dict[str, Any]:
         if target_id == actor_id:
             raise HTTPException(400, "不能删除当前登录账号")
+        orphans_to_unlink: list[tuple[str, str]] = []
         with self._db.transaction() as conn:
             self._assert_actor_is_admin(conn, actor_id)
             row = conn.execute("SELECT role, enabled FROM users WHERE id = ?", (target_id,)).fetchone()
@@ -555,6 +556,10 @@ class AuthService:
             ).fetchone()[0]
             if row["role"] == "admin" and bool(row["enabled"]) and int(admin_cnt) <= 1:
                 raise HTTPException(400, "不能删除最后一个管理员账号")
+            owned_bids = [
+                str(r["book_id"])
+                for r in conn.execute("SELECT book_id FROM user_bookshelf WHERE user_id = ?", (target_id,)).fetchall()
+            ]
             conn.execute("DELETE FROM user_sessions WHERE user_id = ?", (target_id,))
             conn.execute("DELETE FROM reading_bookmarks WHERE user_id = ?", (target_id,))
             conn.execute("DELETE FROM reading_annotations WHERE user_id = ?", (target_id,))
@@ -565,11 +570,37 @@ class AuthService:
             )
             conn.execute("DELETE FROM user_collections WHERE user_id = ?", (target_id,))
             conn.execute("DELETE FROM user_bookshelf WHERE user_id = ?", (target_id,))
+            for bid in owned_bids:
+                remaining = conn.execute(
+                    "SELECT COUNT(*) FROM user_bookshelf WHERE book_id = ?",
+                    (bid,),
+                ).fetchone()[0]
+                if int(remaining) == 0:
+                    orow = conn.execute(
+                        "SELECT file_path, cover_path FROM library_books WHERE id = ?",
+                        (bid,),
+                    ).fetchone()
+                    conn.execute("DELETE FROM library_books WHERE id = ?", (bid,))
+                    if orow is not None:
+                        orphans_to_unlink.append((str(orow["file_path"] or ""), str(orow["cover_path"] or "")))
             conn.execute(
                 "DELETE FROM kv_settings WHERE key IN (?, ?)",
                 (f"user_profile:{target_id}", f"reader_prefs:{target_id}"),
             )
             conn.execute("DELETE FROM users WHERE id = ?", (target_id,))
+        lib_base = self._settings.library_dir.resolve()
+        covers_base = (self._settings.library_dir / "covers").resolve()
+        for fp, cp in orphans_to_unlink:
+            if fp:
+                with suppress(Exception):
+                    f = (lib_base / fp).resolve()
+                    if f.parent == lib_base and f.is_file():
+                        f.unlink()
+            if cp:
+                with suppress(Exception):
+                    c = (covers_base / cp).resolve()
+                    if c.parent == covers_base and c.is_file():
+                        c.unlink()
         return {"ok": True, "deleted": target_id}
 
     def get_user_profile(self, user_id: str) -> dict[str, Any]:

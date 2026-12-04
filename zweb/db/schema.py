@@ -210,6 +210,8 @@ def initialize_schema(database: Database) -> None:
             connection.execute("ALTER TABLE user_bookshelf ADD COLUMN hidden_from_continue INTEGER NOT NULL DEFAULT 0")
         if "manual_order" not in cols:
             connection.execute("ALTER TABLE user_bookshelf ADD COLUMN manual_order INTEGER NOT NULL DEFAULT 0")
+        if "custom_title" not in cols:
+            connection.execute("ALTER TABLE user_bookshelf ADD COLUMN custom_title TEXT NOT NULL DEFAULT ''")
         col_cols = {row[1] for row in connection.execute("PRAGMA table_info(user_collections)").fetchall()}
         if "sort_order" not in col_cols:
             connection.execute("ALTER TABLE user_collections ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")

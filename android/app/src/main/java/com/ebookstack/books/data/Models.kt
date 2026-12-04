@@ -68,6 +68,7 @@ data class LocalProgressRecord(
     val percent: Double = 0.0,
     val updatedAt: Double = 0.0,
     val synced: Boolean = false,
+    val baseServerUpdatedAt: Double = 0.0,
 )
 
 @Serializable

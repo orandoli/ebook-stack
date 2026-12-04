@@ -49,7 +49,6 @@ fun HomeScreen(
     resolveUrl: (String) -> String,
     onToggleTheme: () -> Unit,
     onOpenAccount: () -> Unit,
-    onOpenLogin: () -> Unit,
     onGoSearch: () -> Unit,
     onGoLibrary: () -> Unit,
     onUploadClick: () -> Unit,
@@ -107,23 +106,10 @@ fun HomeScreen(
                     }
                     AccountAvatarButton(
                         username = state.authMe?.user?.username,
-                        isSignedIn = state.isLoggedIn,
                         onClick = onOpenAccount,
                     )
                 }
             }
-        }
-
-        // Guest Mode Welcome Card
-        if (!state.isLoggedIn) {
-            item {
-                GuestHomeCard(
-                    serverError = state.serverError,
-                    onLogin = onOpenLogin,
-                    onExploreSearch = onGoSearch,
-                )
-            }
-            return@LazyColumn
         }
 
         // Empty Signed-in Library Hero
@@ -268,63 +254,6 @@ fun HomeScreen(
                 },
             )
             Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun GuestHomeCard(
-    serverError: String,
-    onLogin: () -> Unit,
-    onExploreSearch: () -> Unit,
-) {
-    val c = LocalAppleColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.surface)
-            .border(1.dp, c.line, RoundedCornerShape(20.dp))
-            .padding(horizontal = 22.dp, vertical = 30.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(c.surface2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Person, contentDescription = null, tint = c.text, modifier = Modifier.size(30.dp))
-        }
-        Text("登录你的云书房", color = c.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "登录后同步私人书架、藏书、每日阅读目标与搜索历史；未登录也可直接先去「搜索」逛一逛。",
-            color = c.muted,
-            fontSize = 13.5.sp,
-            textAlign = TextAlign.Center,
-            lineHeight = 20.sp,
-        )
-        if (serverError.isNotBlank()) {
-            Text(
-                "连接提示：$serverError（可在右上角「账户」修改服务器地址）",
-                color = c.red,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-            Button(
-                onClick = onLogin,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = c.pillBg, contentColor = c.pillFg),
-            ) {
-                Text("登录账号", fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(onClick = onExploreSearch, shape = CircleShape) {
-                Text("先去搜索逛逛", color = c.text)
-            }
         }
     }
 }

@@ -234,7 +234,6 @@ fun GoalRingPill(
 @Composable
 fun AccountAvatarButton(
     username: String?,
-    isSignedIn: Boolean,
     onClick: () -> Unit,
 ) {
     val c = LocalAppleColors.current
@@ -242,12 +241,12 @@ fun AccountAvatarButton(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(if (isSignedIn) c.blueSoft else c.surface)
-            .border(1.dp, if (isSignedIn) c.blue.copy(alpha = 0.45f) else c.line, CircleShape)
+            .background(c.blueSoft)
+            .border(1.dp, c.blue.copy(alpha = 0.45f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (isSignedIn && !username.isNullOrBlank()) {
+        if (!username.isNullOrBlank()) {
             Text(
                 text = username.take(1).uppercase(),
                 color = c.blue,
@@ -258,7 +257,7 @@ fun AccountAvatarButton(
             Icon(
                 imageVector = Icons.Outlined.Person,
                 contentDescription = "账户",
-                tint = c.text,
+                tint = c.blue,
                 modifier = Modifier.size(18.dp),
             )
         }

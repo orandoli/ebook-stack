@@ -75,6 +75,7 @@ def make_router(
     ):
         return request.app.state.library.list_bookshelf(
             user["id"], status=status, ext=ext, query=q, collection_id=collection, sort=sort,
+            include_importable=user.get("role") == "admin",
         )
 
     @router.get("/api/library/collections")
@@ -187,7 +188,22 @@ def make_router(
         user: dict[str, Any] = Depends(require_user),
     ):
         # Raw binary upload (zero python-multipart dependency required!)
-        body = await request.body()
+        max_bytes = 120 * 1024 * 1024
+        declared = request.headers.get("content-length")
+        if declared is not None:
+            try:
+                if int(declared) > max_bytes:
+                    raise HTTPException(413, "单个文件最大支持 120 MB")
+            except ValueError:
+                raise HTTPException(400, "无效的 Content-Length")
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(413, "单个文件最大支持 120 MB")
+            chunks.append(chunk)
+        body = b"".join(chunks)
         book = await asyncio.to_thread(request.app.state.library.upload_bytes, user["id"], filename, body)
         return {"ok": True, "book": book}
 

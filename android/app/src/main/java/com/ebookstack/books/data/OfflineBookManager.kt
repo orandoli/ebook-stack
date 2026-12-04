@@ -1,7 +1,10 @@
 package com.ebookstack.books.data
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -17,8 +20,9 @@ class OfflineBookManager(
     private val imgSrcRegex = Regex("""src\s*=\s*['"]([^'"]+/api/reader/books/[^'"]+/asset/[^'"]+)['"]""", RegexOption.IGNORE_CASE)
 
     private fun userRoot(serverUrl: String, userId: String): File {
+        require(userId.isNotBlank()) { "userId must not be blank" }
         val srvHash = sessionStore.serverScopeHash(serverUrl)
-        val usrHash = sessionStore.scopeHash(userId.ifBlank { "guest" })
+        val usrHash = sessionStore.scopeHash(userId)
         return File(appContext.filesDir, "offline_books/$srvHash/$usrHash")
     }
 
@@ -159,6 +163,7 @@ class OfflineBookManager(
                 val cachedAssets = mutableSetOf<String>()
                 val assetsDir = File(dir, "assets")
                 for (i in 0 until totalCh) {
+                    currentCoroutineContext().ensureActive()
                     val chRes = apiClient.fetchChapterDirect(bookId, i)
                     if (chRes is ApiResult.Unauthorized) {
                         dir.deleteRecursively()
@@ -173,6 +178,7 @@ class OfflineBookManager(
                     File(dir, "ch_$i.json").writeText(json.encodeToString(ch))
 
                     imgSrcRegex.findAll(ch.html).forEach { m ->
+                        currentCoroutineContext().ensureActive()
                         val url = m.groupValues.getOrNull(1).orEmpty()
                         val relPath = url.substringAfter("/asset/", missingDelimiterValue = "").substringBefore("?").trimStart('/')
                         if (relPath.isNotBlank() && cachedAssets.add(relPath)) {
@@ -207,6 +213,9 @@ class OfflineBookManager(
             completeMarker(dir).writeText("1")
             onProgress(1f)
             ApiResult.Success(Unit)
+        } catch (ce: CancellationException) {
+            dir.deleteRecursively()
+            throw ce
         } catch (e: Exception) {
             dir.deleteRecursively()
             ApiResult.Error(e.message ?: "下载失败")

@@ -6,6 +6,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any, Optional
 import asyncio
+import http.client
 import ipaddress
 import socket
 import ssl
@@ -111,18 +112,107 @@ class _SafeCoverRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def _resolve_safe_addrs(host: str, port: int) -> list[tuple[int, int, int, str, tuple[Any, ...]]]:
+    clean_host = (host or "").strip("[]")
+    try:
+        ip_obj = ipaddress.ip_address(clean_host)
+    except ValueError:
+        ip_obj = None
+    if ip_obj is not None:
+        if _is_forbidden_cover_ip(ip_obj):
+            raise HTTPException(status_code=403, detail="forbidden cover host")
+        infos = socket.getaddrinfo(clean_host, port, type=socket.SOCK_STREAM)
+    else:
+        try:
+            infos = socket.getaddrinfo(clean_host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise HTTPException(status_code=502, detail=f"dns failed: {exc}") from exc
+    if not infos:
+        raise HTTPException(status_code=502, detail="dns returned no records")
+    safe: list[tuple[int, int, int, str, tuple[Any, ...]]] = []
+    for family, socktype, proto, canonname, sockaddr in infos:
+        ip_str = str(sockaddr[0]).split("%")[0]
+        if _is_forbidden_cover_ip(ipaddress.ip_address(ip_str)):
+            raise HTTPException(status_code=403, detail="forbidden cover host")
+        safe.append((family, socktype, proto, canonname, sockaddr))
+    return safe
+
+
+def _connect_safe_socket(
+    host: str,
+    port: int,
+    timeout: Any = socket._GLOBAL_DEFAULT_TIMEOUT,
+    source_address: Any = None,
+) -> socket.socket:
+    addrs = _resolve_safe_addrs(host, port)
+    last_err: Optional[OSError] = None
+    for family, socktype, proto, _canonname, sockaddr in addrs:
+        sock: Optional[socket.socket] = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT and timeout is not None:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            last_err = exc
+            if sock is not None:
+                sock.close()
+    assert last_err is not None
+    raise last_err
+
+
+class _SafeHTTPConnection(http.client.HTTPConnection):
+    def connect(self) -> None:
+        self.sock = _connect_safe_socket(self.host, self.port, self.timeout, self.source_address)
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _SafeHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        raw_sock = _connect_safe_socket(self.host, self.port, self.timeout, self.source_address)
+        if self._tunnel_host:
+            self.sock = raw_sock
+            self._tunnel()
+            server_hostname = self._tunnel_host
+        else:
+            server_hostname = self.host
+        self.sock = self._context.wrap_socket(raw_sock, server_hostname=server_hostname)
+
+
+class _SafeHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_SafeHTTPConnection, req)
+
+
+class _SafeHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_SafeHTTPSConnection, req, context=self._context)
+
+
 def _fetch_cover_sync(url: str, proxy_url: str = "") -> tuple[bytes, str]:
     _validate_cover_url(url)
 
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    handlers: list[urllib.request.BaseHandler] = [
-        _SafeCoverRedirectHandler(),
-        urllib.request.HTTPSHandler(context=ctx),
-    ]
-    if proxy_url and proxy_url.lower().startswith(("http://", "https://")):
-        handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+    use_proxy = bool(proxy_url and proxy_url.lower().startswith(("http://", "https://")))
+    if use_proxy:
+        handlers: list[urllib.request.BaseHandler] = [
+            _SafeCoverRedirectHandler(),
+            urllib.request.HTTPSHandler(context=ctx),
+            urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}),
+        ]
+    else:
+        # Pin DNS resolution directly into the connected socket so DNS rebinding cannot bypass SSRF checks
+        handlers = [
+            _SafeCoverRedirectHandler(),
+            _SafeHTTPHandler(),
+            _SafeHTTPSHandler(context=ctx),
+        ]
     opener = urllib.request.build_opener(*handlers)
     req = urllib.request.Request(
         url,
@@ -239,12 +329,14 @@ def make_router(
             },
         )
 
-    @router.post("/api/download", dependencies=admin)
-    async def download(req: DownloadReq, request: Request):
+    @router.post("/api/download")
+    async def download(req: DownloadReq, request: Request, user: Any = Depends(admin_dep or auth_dep)):
+        uid = str(user.get("id") or "") if isinstance(user, dict) else ""
         return request.app.state.downloads.submit(
             req.id,
             account=req.account,
             mode=req.mode,
+            user_id=uid,
         )
 
     @router.get("/api/jobs", dependencies=admin)

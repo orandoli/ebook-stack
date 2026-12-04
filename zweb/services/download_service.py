@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import shutil
@@ -220,31 +221,36 @@ class DownloadWorkerPool:
 
     def list_user_library_jobs(self, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
         uid = (user_id or "").strip()
-        raw = self._jobs.list(limit=max(limit * 3, 60))
-        out: list[dict[str, Any]] = []
-        for j in raw:
-            if str(j.get("mode") or "") not in ("library", "local"):
-                continue
-            if str(j.get("userId") or "") != uid:
-                continue
-            out.append(self.sanitize_user_job(j))
-            if len(out) >= limit:
-                break
-        return out
+        if not uid:
+            return []
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM download_jobs "
+                "WHERE mode IN ('library', 'local') AND json_extract(payload_json, '$.userId') = ? "
+                "ORDER BY created_at DESC, id LIMIT ?",
+                (uid, max(1, int(limit))),
+            ).fetchall()
+        return [self.sanitize_user_job(json.loads(r[0])) for r in rows]
 
     def user_owns_local_file(self, user_id: str, name: str) -> bool:
         uid = (user_id or "").strip()
         if not uid or not name:
             return False
         expected_url = "/api/local-files/" + urllib.parse.quote(name, safe="")
-        for j in self._jobs.list(limit=200):
-            if str(j.get("mode") or "") != "local":
-                continue
-            if str(j.get("userId") or "") != uid:
-                continue
-            if str(j.get("status") or "") == "done" and str(j.get("downloadUrl") or "") == expected_url:
-                return True
-        return False
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM download_jobs "
+                "WHERE mode IN ('local', 'both') AND status = 'done' AND download_url = ? "
+                "ORDER BY ended_at DESC, created_at DESC, id DESC LIMIT 1",
+                (expected_url,),
+            ).fetchone()
+        if row is None:
+            return False
+        try:
+            payload = json.loads(row[0])
+        except Exception:
+            return False
+        return str(payload.get("userId") or "") == uid
 
     def submit(
         self,

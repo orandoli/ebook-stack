@@ -35,7 +35,6 @@ import com.ebookstack.books.data.BookItem
 import com.ebookstack.books.ui.account.AccountSheetModal
 import com.ebookstack.books.ui.account.ChangePasswordDialog
 import com.ebookstack.books.ui.account.FullScreenLoginGate
-import com.ebookstack.books.ui.account.LoginDialog
 import com.ebookstack.books.ui.components.BookContextMenuSheet
 import com.ebookstack.books.ui.components.PickCollectionDialog
 import com.ebookstack.books.ui.components.TextInputDialog
@@ -57,8 +56,7 @@ class MainActivity : ComponentActivity() {
     private val uploadPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val filename = resolveFilename(uri) ?: "upload.epub"
-        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@registerForActivityResult
-        vm.uploadBookBytes(filename, bytes)
+        vm.uploadBookUri(filename, uri)
     }
 
     private fun resolveFilename(uri: android.net.Uri): String? {
@@ -123,6 +121,13 @@ class MainActivity : ComponentActivity() {
                 var pickColBatchMode by remember { mutableStateOf(false) }
                 var renameBookTarget by remember { mutableStateOf<BookItem?>(null) }
 
+                LaunchedEffect(state.currentUserId, state.isLoggedIn) {
+                    contextMenuTarget = null
+                    pickColBookTarget = null
+                    pickColBatchMode = false
+                    renameBookTarget = null
+                }
+
                 LaunchedEffect(state.toastMessage) {
                     if (state.toastMessage != null) {
                         delay(2800)
@@ -162,7 +167,7 @@ class MainActivity : ComponentActivity() {
                             onClose = { vm.closeReader() },
                             onLoadChapter = { idx, sr -> vm.loadChapter(idx, sr, persistProgress = true) },
                             onFlowPageStats = { p, t, r -> vm.updateFlowPageStats(p, t, r) },
-                            onPdfProgress = { p, t -> vm.updatePdfProgress(p, t) },
+                            onPdfProgress = { p, t, persist -> vm.updatePdfProgress(p, t, persist) },
                             onSearchInBook = { q -> vm.searchInBook(q) },
                             onAddBookmark = { ex -> vm.addCurrentBookmark(ex) },
                             onDeleteBookmark = { id -> vm.deleteBookmark(id) },
@@ -224,7 +229,6 @@ class MainActivity : ComponentActivity() {
                                             resolveUrl = { vm.apiClient.resolveAssetUrl(it) },
                                             onToggleTheme = { vm.toggleTheme() },
                                             onOpenAccount = { vm.openAccountSheet() },
-                                            onOpenLogin = { vm.openLoginDialog() },
                                             onGoSearch = { vm.setTab(BooksTab.SEARCH) },
                                             onGoLibrary = { vm.setTab(BooksTab.LIBRARY) },
                                             onUploadClick = { uploadPicker.launch(arrayOf("*/*")) },
@@ -237,7 +241,6 @@ class MainActivity : ComponentActivity() {
                                             state = state,
                                             imageLoader = vm.apiClient.imageLoader,
                                             resolveUrl = { vm.apiClient.resolveAssetUrl(it) },
-                                            onOpenLogin = { vm.openLoginDialog() },
                                             onGoSearch = { vm.setTab(BooksTab.SEARCH) },
                                             onUploadClick = { uploadPicker.launch(arrayOf("*/*")) },
                                             onUpdateFilter = { tr, rel -> vm.updateLibFilter(tr, rel) },
@@ -291,114 +294,105 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Modals & Bottom Sheets
-                contextMenuTarget?.let { (book, inCont) ->
-                    BookContextMenuSheet(
-                        book = book,
-                        inContinue = inCont,
-                        isDownloaded = state.downloadedBookIds.contains(book.id),
-                        isDownloading = state.downloadingProgress.containsKey(book.id),
-                        onDismiss = { contextMenuTarget = null },
-                        onDownloadOffline = { vm.downloadBookOffline(book) },
-                        onRemoveOfflineDownload = { vm.removeOfflineDownload(book.id, book.title) },
-                        onToggleWant = {
-                            vm.patchBookMeta(
-                                book.id,
-                                wantToRead = !book.wantToRead,
-                                toastMsg = if (book.wantToRead) "已移出欲读清单" else "已添加到欲读清单",
-                            )
-                        },
-                        onAddToCollection = { pickColBatchMode = false; pickColBookTarget = book },
-                        onToggleFinished = {
-                            val next = if (book.status == "finished") "reading" else "finished"
-                            vm.patchBookMeta(book.id, status = next, toastMsg = if (next == "finished") "已标记为已读完" else "已恢复为在读")
-                        },
-                        onRename = { renameBookTarget = book },
-                        onHideFromContinue = {
-                            vm.patchBookMeta(book.id, hiddenFromContinue = true, toastMsg = "已从“继续阅读”移除")
-                        },
-                        onDelete = { vm.deleteBook(book.id) },
-                    )
-                }
-
-                if (pickColBookTarget != null || pickColBatchMode) {
-                    val b = pickColBookTarget
-                    val latestBook = b?.let { target ->
-                        state.libraryBooks.firstOrNull { it.id == target.id } ?: state.homeBooks.firstOrNull { it.id == target.id } ?: target
+                // Modals & Bottom Sheets (only when signed in)
+                if (state.isLoggedIn) {
+                    contextMenuTarget?.let { (book, inCont) ->
+                        BookContextMenuSheet(
+                            book = book,
+                            inContinue = inCont,
+                            isDownloaded = state.downloadedBookIds.contains(book.id),
+                            isDownloading = state.downloadingProgress.containsKey(book.id),
+                            onDismiss = { contextMenuTarget = null },
+                            onDownloadOffline = { vm.downloadBookOffline(book) },
+                            onRemoveOfflineDownload = { vm.removeOfflineDownload(book.id, book.title) },
+                            onToggleWant = {
+                                vm.patchBookMeta(
+                                    book.id,
+                                    wantToRead = !book.wantToRead,
+                                    toastMsg = if (book.wantToRead) "已移出欲读清单" else "已添加到欲读清单",
+                                )
+                            },
+                            onAddToCollection = { pickColBatchMode = false; pickColBookTarget = book },
+                            onToggleFinished = {
+                                val next = if (book.status == "finished") "reading" else "finished"
+                                vm.patchBookMeta(book.id, status = next, toastMsg = if (next == "finished") "已标记为已读完" else "已恢复为在读")
+                            },
+                            onRename = { renameBookTarget = book },
+                            onHideFromContinue = {
+                                vm.patchBookMeta(book.id, hiddenFromContinue = true, toastMsg = "已从“继续阅读”移除")
+                            },
+                            onDelete = { vm.deleteBook(book.id) },
+                        )
                     }
-                    PickCollectionDialog(
-                        title = if (pickColBatchMode) "已选 ${state.libFilter.selectedBookIds.size} 本图书" else "《${latestBook?.title.orEmpty()}》",
-                        collections = state.collections,
-                        selectedColIds = latestBook?.collectionIds.orEmpty(),
-                        isBatch = pickColBatchMode,
-                        onToggleCollection = { col, currentlyIn ->
-                            if (pickColBatchMode) {
-                                pickColBatchMode = false
-                                vm.batchUpdateSelected("add_collection", col.id)
-                            } else if (latestBook != null) {
-                                vm.toggleBookInCollection(col.id, latestBook.id, currentlyIn)
-                            }
-                        },
-                        onCreateAndAdd = { newName ->
-                            if (pickColBatchMode) {
-                                val ids = state.libFilter.selectedBookIds.toList()
-                                pickColBatchMode = false
-                                vm.createCollection(newName, batchIds = ids)
-                            } else if (latestBook != null) {
-                                vm.createCollection(newName, addBookId = latestBook.id)
-                            }
-                        },
-                        onDismiss = { pickColBookTarget = null; pickColBatchMode = false },
-                    )
-                }
 
-                renameBookTarget?.let { b ->
-                    TextInputDialog(
-                        title = "重新命名图书",
-                        initialValue = b.title,
-                        placeholder = "输入新名称",
-                        onConfirm = { newTitle ->
-                            renameBookTarget = null
-                            vm.patchBookMeta(b.id, title = newTitle, toastMsg = "书名已更新")
-                        },
-                        onDismiss = { renameBookTarget = null },
-                    )
-                }
+                    if (pickColBookTarget != null || pickColBatchMode) {
+                        val b = pickColBookTarget
+                        val latestBook = b?.let { target ->
+                            state.libraryBooks.firstOrNull { it.id == target.id } ?: state.homeBooks.firstOrNull { it.id == target.id } ?: target
+                        }
+                        PickCollectionDialog(
+                            title = if (pickColBatchMode) "已选 ${state.libFilter.selectedBookIds.size} 本图书" else "《${latestBook?.title.orEmpty()}》",
+                            collections = state.collections,
+                            selectedColIds = latestBook?.collectionIds.orEmpty(),
+                            isBatch = pickColBatchMode,
+                            onToggleCollection = { col, currentlyIn ->
+                                if (pickColBatchMode) {
+                                    pickColBatchMode = false
+                                    vm.batchUpdateSelected("add_collection", col.id)
+                                } else if (latestBook != null) {
+                                    vm.toggleBookInCollection(col.id, latestBook.id, currentlyIn)
+                                }
+                            },
+                            onCreateAndAdd = { newName ->
+                                if (pickColBatchMode) {
+                                    val ids = state.libFilter.selectedBookIds.toList()
+                                    pickColBatchMode = false
+                                    vm.createCollection(newName, batchIds = ids)
+                                } else if (latestBook != null) {
+                                    vm.createCollection(newName, addBookId = latestBook.id)
+                                }
+                            },
+                            onDismiss = { pickColBookTarget = null; pickColBatchMode = false },
+                        )
+                    }
 
-                if (state.showGoalDialog) {
-                    ReadingGoalDialog(
-                        currentTargetMins = state.readingGoal.targetMins,
-                        onSave = { mins -> vm.setDailyReadingGoal(mins) },
-                        onDismiss = { vm.closeGoalDialog() },
-                    )
-                }
+                    renameBookTarget?.let { b ->
+                        TextInputDialog(
+                            title = "重新命名图书",
+                            initialValue = b.title,
+                            placeholder = "输入新名称",
+                            onConfirm = { newTitle ->
+                                renameBookTarget = null
+                                vm.patchBookMeta(b.id, title = newTitle, toastMsg = "书名已更新")
+                            },
+                            onDismiss = { renameBookTarget = null },
+                        )
+                    }
 
-                if (state.showAccountSheet) {
-                    AccountSheetModal(
-                        state = state,
-                        onDismiss = { vm.closeAccountSheet() },
-                        onOpenLogin = { vm.openLoginDialog() },
-                        onOpenPassword = { vm.openPasswordDialog() },
-                        onLogout = { vm.logout() },
-                        onSaveServerUrl = { url -> vm.switchServerUrl(url) },
-                    )
-                }
+                    if (state.showGoalDialog) {
+                        ReadingGoalDialog(
+                            currentTargetMins = state.readingGoal.targetMins,
+                            onSave = { mins -> vm.setDailyReadingGoal(mins) },
+                            onDismiss = { vm.closeGoalDialog() },
+                        )
+                    }
 
-                if (state.showLoginDialog) {
-                    LoginDialog(
-                        serverUrl = state.serverUrl,
-                        error = state.loginError,
-                        busy = state.loginBusy,
-                        onLogin = { u, p -> vm.submitLogin(u, p) },
-                        onDismiss = { vm.dismissLoginDialog() },
-                    )
-                }
+                    if (state.showAccountSheet) {
+                        AccountSheetModal(
+                            state = state,
+                            onDismiss = { vm.closeAccountSheet() },
+                            onOpenPassword = { vm.openPasswordDialog() },
+                            onLogout = { vm.logout() },
+                            onSaveServerUrl = { url -> vm.switchServerUrl(url) },
+                        )
+                    }
 
-                if (state.showPasswordDialog) {
-                    ChangePasswordDialog(
-                        onSave = { oldP, newP -> vm.changePassword(oldP, newP) },
-                        onDismiss = { vm.closePasswordDialog() },
-                    )
+                    if (state.showPasswordDialog) {
+                        ChangePasswordDialog(
+                            onSave = { oldP, newP -> vm.changePassword(oldP, newP) },
+                            onDismiss = { vm.closePasswordDialog() },
+                        )
+                    }
                 }
             }
         }

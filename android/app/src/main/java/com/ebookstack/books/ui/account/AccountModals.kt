@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,14 +30,13 @@ import com.ebookstack.books.ui.theme.LocalAppleColors
 fun AccountSheetModal(
     state: AppUiState,
     onDismiss: () -> Unit,
-    onOpenLogin: () -> Unit,
     onOpenPassword: () -> Unit,
     onLogout: () -> Unit,
     onSaveServerUrl: (String) -> Unit,
 ) {
     val c = LocalAppleColors.current
-    val user = state.authMe?.user
-    val signedIn = state.isLoggedIn && user != null
+    val user = state.authMe?.user ?: return
+    val username = user.username
     var srvInput by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -79,19 +77,19 @@ fun AccountSheetModal(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(if (signedIn) c.blueSoft else c.surface3),
+                            .background(c.blueSoft),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (signedIn) {
-                            Text(user!!.username.take(1).uppercase(), color = c.blue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        if (username.isNotBlank()) {
+                            Text(username.take(1).uppercase(), color = c.blue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         } else {
-                            Icon(Icons.Outlined.Person, contentDescription = null, tint = c.text, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Outlined.Person, contentDescription = null, tint = c.blue, modifier = Modifier.size(24.dp))
                         }
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = if (signedIn) user!!.username else "访客模式",
+                                text = username,
                                 color = c.text,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -99,20 +97,14 @@ fun AccountSheetModal(
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (signedIn) c.blueSoft else c.surface3)
+                                    .background(c.blueSoft)
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
-                                val roleLabel = when {
-                                    signedIn && user?.role == "admin" -> "管理员"
-                                    signedIn -> "云书房读者"
-                                    else -> "未登录"
-                                }
-                                Text(roleLabel, color = if (signedIn) c.blue else c.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("云书房读者", color = c.blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         Text(
-                            text = if (signedIn) "${state.counts.all} 本藏书 · ${state.counts.finished} 本已读完"
-                            else "可先逛「搜索」；登录后同步私人书架与历史记录",
+                            text = "${state.counts.all} 本藏书 · ${state.counts.finished} 本已读完",
                             color = c.muted,
                             fontSize = 12.5.sp,
                         )
@@ -149,130 +141,29 @@ fun AccountSheetModal(
                         .background(c.surface2)
                         .border(1.dp, c.line, RoundedCornerShape(14.dp)),
                 ) {
-                    if (signedIn) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onDismiss(); onOpenPassword() }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("修改登录密码", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.muted)
-                        }
-                        HorizontalDivider(color = c.line)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onDismiss(); onLogout() }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("退出登录", color = c.red, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.red)
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onDismiss(); onOpenLogin() }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("登录云书房账号", color = c.blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.blue)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun LoginDialog(
-    serverUrl: String,
-    error: String,
-    busy: Boolean,
-    onLogin: (String, String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val c = LocalAppleColors.current
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = c.surface,
-            contentColor = c.text,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("登录云书房", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(c.surface2)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .clickable { onDismiss(); onOpenPassword() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "关闭", tint = c.muted, modifier = Modifier.size(18.dp))
+                        Text("修改登录密码", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.muted)
                     }
-                }
-                Text(
-                    "输入管理员为您分配的账号与密码，同步书架、藏书、阅读目标与搜索历史。",
-                    color = c.muted,
-                    fontSize = 13.sp,
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("用户名") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("密码") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (error.isNotBlank()) {
-                    Text(error, color = c.red, fontSize = 12.5.sp)
-                }
-                Button(
-                    onClick = { onLogin(username, password) },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.blue, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                ) {
-                    Text(if (busy) "登录中…" else "登录", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("服务器：$serverUrl", color = c.dim, fontSize = 11.5.sp)
-                    Text(
-                        "稍后登录",
-                        color = c.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.clickable(onClick = onDismiss).padding(4.dp),
-                    )
+                    HorizontalDivider(color = c.line)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onDismiss(); onLogout() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("退出登录", color = c.red, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.red)
+                    }
                 }
             }
         }

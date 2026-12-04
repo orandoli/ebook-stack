@@ -7,8 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.4">
-<title>Z-Library 工作台</title>
+<meta name="zweb-ui-version" content="2.4.5">
+<title>云书房</title>
 <script>
 (function () {
   try {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.4-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.4-4550c9">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.4-66f717">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.5-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.5-4550c9">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.5-66f717">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -34,14 +34,14 @@
 <div class="app-shell">
   <!-- 极简单层顶栏 -->
   <header class="topbar-v2" aria-label="主导航">
-    <a class="brand" href="/" id="brandHome" aria-label="Z-Library 工作台，返回搜索首页" title="返回搜索首页">
+    <a class="brand" href="/" id="brandHome" aria-label="云书房，返回首页" title="返回首页">
       <span class="brand-icon" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
         </svg>
       </span>
-      <span class="brand-title">Z-Library 工作台</span>
+      <span class="brand-title" id="brandTitle">云书房</span>
     </a>
 
     <div class="tb-right">
@@ -599,7 +599,7 @@
       <button type="submit" class="auth-submit" id="btnAuthSubmit">登录</button>
     </form>
     <div class="auth-foot">
-      <a class="ghost btn-sm" href="/books#search" id="authReaderPortalLink">未登录？先逛逛云书房搜索 ↗</a>
+      <span>账号由管理员统一创建 · Cookie 安全会话保护</span>
       <button type="button" class="ghost btn-sm hide" id="btnAuthCancel">暂不设置</button>
     </div>
   </div>

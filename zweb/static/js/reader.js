@@ -12,12 +12,12 @@ const PREFS_STORAGE_KEY = "ebook_zweb_reader_v21_prefs";
 const LEGACY_GOAL_STORAGE_KEY = "ebook_zweb_reading_goal_v1";
 const GOAL_STORAGE_PREFIX = "ebook_zweb_reading_goal_v2:";
 
-let statsUserKey = "guest";
+let statsUserKey = "";
 let statsSyncCallback = null;
 let statsSyncTimer = null;
 
 function goalStorageKey() {
-  return GOAL_STORAGE_PREFIX + (statsUserKey || "guest");
+  return statsUserKey ? (GOAL_STORAGE_PREFIX + statsUserKey) : "";
 }
 
 const DEFAULT_PREFS = {
@@ -112,6 +112,7 @@ let activeTocTab = "toc";
 let tocFilterQuery = "";
 let lastSearchQuery = "";
 let readerInitialized = false;
+let openSeq = 0;
 
 const darkMql = typeof window !== "undefined" && window.matchMedia
   ? window.matchMedia("(prefers-color-scheme: dark)")
@@ -134,8 +135,12 @@ function todayDateKey() {
 
 function loadRawGoalStore() {
   const today = todayDateKey();
+  const key = goalStorageKey();
+  if (!key) {
+    return { date: today, seconds: 0, targetMins: 30, history: {}, bestStreak: 0 };
+  }
   try {
-    const raw = JSON.parse(localStorage.getItem(goalStorageKey()) || "{}");
+    const raw = JSON.parse(localStorage.getItem(key) || "{}");
     const targetMins = Math.max(5, Math.min(480, Number(raw.targetMins) || 30));
     const history = (raw.history && typeof raw.history === "object") ? { ...raw.history } : {};
     const rawTodaySecs = raw.date === today ? Math.max(0, Number(raw.seconds) || 0) : 0;
@@ -165,19 +170,22 @@ function saveRawGoalStore(store) {
     history: prunedHistory,
     bestStreak: Math.max(0, Math.round(Number(store.bestStreak) || 0)),
   };
-  try { localStorage.setItem(goalStorageKey(), JSON.stringify(payload)); } catch (_) { }
+  const key = goalStorageKey();
+  if (key) {
+    try { localStorage.setItem(key, JSON.stringify(payload)); } catch (_) { }
+  }
   return payload;
 }
 
 function scheduleGoalSync(immediate) {
-  if (!statsSyncCallback || statsUserKey === "guest") return;
+  if (!statsSyncCallback || !statsUserKey) return;
   if (statsSyncTimer) {
     clearTimeout(statsSyncTimer);
     statsSyncTimer = null;
   }
   const run = () => {
     statsSyncTimer = null;
-    if (statsSyncCallback && statsUserKey !== "guest") {
+    if (statsSyncCallback && statsUserKey) {
       statsSyncCallback(getRawReadingGoalPayload());
     }
   };
@@ -185,6 +193,16 @@ function scheduleGoalSync(immediate) {
     run();
   } else {
     statsSyncTimer = setTimeout(run, 1800);
+  }
+}
+
+export function flushGoalSyncNow() {
+  if (statsSyncTimer) {
+    clearTimeout(statsSyncTimer);
+    statsSyncTimer = null;
+    if (statsSyncCallback && statsUserKey) {
+      statsSyncCallback(getRawReadingGoalPayload());
+    }
   }
 }
 
@@ -202,8 +220,9 @@ export function setReadingStatsUser(userId, serverGoal, onSync) {
     clearTimeout(statsSyncTimer);
     statsSyncTimer = null;
   }
-  statsUserKey = userId ? String(userId) : "guest";
+  statsUserKey = userId ? String(userId) : "";
   statsSyncCallback = typeof onSync === "function" ? onSync : null;
+  currentPrefs = loadLocalPrefs();
 
   if (!userId) {
     window.dispatchEvent(new CustomEvent("zweb:reading-stats"));
@@ -385,12 +404,14 @@ function stopReadingStatTicker() {
 // ---- Preferences Persistence & Mapping (100% compatible with v2.0.x backend) ----
 
 function prefsStorageKey() {
-  return PREFS_STORAGE_KEY + ":" + (statsUserKey || "guest");
+  return statsUserKey ? (PREFS_STORAGE_KEY + ":" + statsUserKey) : "";
 }
 
 function loadLocalPrefs() {
+  const key = prefsStorageKey();
+  if (!key) return Object.assign({}, DEFAULT_PREFS);
   try {
-    const raw = JSON.parse(localStorage.getItem(prefsStorageKey()) || "null");
+    const raw = JSON.parse(localStorage.getItem(key) || "null");
     if (raw && typeof raw === "object") {
       return Object.assign({}, DEFAULT_PREFS, raw);
     }
@@ -399,18 +420,18 @@ function loadLocalPrefs() {
 }
 
 function saveLocalPrefs(p) {
-  try { localStorage.setItem(prefsStorageKey(), JSON.stringify(p)); } catch (_) { }
+  const key = prefsStorageKey();
+  if (!key) return;
+  try { localStorage.setItem(key, JSON.stringify(p)); } catch (_) { }
 }
 
 function mergeServerPrefs(serverPrefs) {
-  const localRaw = (() => {
-    try { return JSON.parse(localStorage.getItem(prefsStorageKey()) || "null"); } catch (_) { return null; }
-  })();
-  // If user already has rich v2.1 local prefs, keep them as primary and only fill missing values
-  if (localRaw && typeof localRaw === "object") {
-    return Object.assign({}, DEFAULT_PREFS, localRaw);
-  }
-  const merged = Object.assign({}, DEFAULT_PREFS);
+  const key = prefsStorageKey();
+  const localRaw = key ? (() => {
+    try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { return null; }
+  })() : null;
+  // Seed from local-only fields (brightness, boldText, etc.) then layer synced server preferences on top
+  const merged = Object.assign({}, DEFAULT_PREFS, (localRaw && typeof localRaw === "object") ? localRaw : {});
   if (!serverPrefs || typeof serverPrefs !== "object") return merged;
   if (serverPrefs.theme === "paper") { merged.preset = "original"; merged.appearance = "light"; }
   else if (serverPrefs.theme === "mist") { merged.preset = "paper"; merged.appearance = "light"; }
@@ -420,7 +441,7 @@ function mergeServerPrefs(serverPrefs) {
   if (serverPrefs.font === "sans" || serverPrefs.font === "serif") merged.font = serverPrefs.font;
   if (typeof serverPrefs.fontSize === "number") merged.fontSize = Math.max(14, Math.min(26, serverPrefs.fontSize));
   if (typeof serverPrefs.lineHeight === "number") merged.lineHeight = Math.max(1.2, Math.min(2.2, serverPrefs.lineHeight));
-  if (typeof serverPrefs.letterSpacing === "number") merged.charSpacing = Math.max(0, Math.min(16, Math.round(serverPrefs.letterSpacing * 6)));
+  if (typeof serverPrefs.letterSpacing === "number") merged.charSpacing = Math.max(0, Math.min(16, Math.round(serverPrefs.letterSpacing * 8)));
   if (["narrow", "medium", "wide"].includes(serverPrefs.width)) merged.width = serverPrefs.width;
   if (serverPrefs.layout === "scroll") merged.pageTurn = "scroll";
   else if (serverPrefs.pageAnim === "curl") merged.pageTurn = "curl";
@@ -1817,6 +1838,7 @@ function toggleOrientationLock() {
 export async function openReader(bookId) {
   const ov = $("#readerOverlay");
   if (!ov || !bookId) return;
+  const myOpenSeq = ++openSeq;
 
   chapterCache = new Map();
   currentBook = null;
@@ -1853,6 +1875,7 @@ export async function openReader(bookId) {
   } catch (_) { }
 
   const meta = await api("/api/reader/books/" + encodeURIComponent(bookId) + "/meta");
+  if (myOpenSeq !== openSeq) return;
   if (!meta || !meta.ok || !meta.book) {
     showToast((meta && meta.detail) || "无法打开该图书", "bad");
     closeReader();
@@ -1937,6 +1960,7 @@ export async function openReader(bookId) {
 }
 
 export function closeReader() {
+  openSeq += 1;
   const ov = $("#readerOverlay");
   if (!ov || ov.classList.contains("hide")) return;
   stopReadingStatTicker();

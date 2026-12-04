@@ -53,15 +53,20 @@ import com.ebookstack.books.data.ReaderPrefs
 import com.ebookstack.books.data.ZwebApiClient
 import com.ebookstack.books.ui.components.BookCoverArt
 import com.ebookstack.books.ui.theme.LocalAppleColors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.URLEncoder
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -100,7 +105,7 @@ fun ReaderScreen(
     onClose: () -> Unit,
     onLoadChapter: (Int, Double) -> Unit,
     onFlowPageStats: (Int, Int, Double) -> Unit,
-    onPdfProgress: (Int, Int) -> Unit,
+    onPdfProgress: (Int, Int, Boolean) -> Unit,
     onSearchInBook: (String) -> Unit,
     onAddBookmark: (String) -> Unit,
     onDeleteBookmark: (String) -> Unit,
@@ -144,10 +149,14 @@ fun ReaderScreen(
 
     val isPdf = meta?.renderMode == "pdf" || meta?.book?.ext?.equals("pdf", ignoreCase = true) == true
 
-    // Volume key page turning signal
+    // Volume key page turning signal (ignore initial/stale counter on reader entry)
+    var lastHandledVolumeSignal by remember { mutableIntStateOf(volumeSignal) }
     LaunchedEffect(volumeSignal) {
-        if (volumeSignal > 0 && volumeDirection != 0 && !isPdf) {
-            webViewRef?.evaluateJavascript("window.goPageDelta && window.goPageDelta($volumeDirection);", null)
+        if (volumeSignal != lastHandledVolumeSignal) {
+            lastHandledVolumeSignal = volumeSignal
+            if (volumeDirection != 0 && !isPdf) {
+                webViewRef?.evaluateJavascript("window.goPageDelta && window.goPageDelta($volumeDirection);", null)
+            }
         }
     }
 
@@ -174,12 +183,15 @@ fun ReaderScreen(
                     volumeSignal = volumeSignal,
                     volumeDirection = volumeDirection,
                     onTapCenter = { hudVisible = !hudVisible; stackExpanded = false },
+                    onClose = onClose,
                     onPageChanged = onPdfProgress,
                 )
             }
             r.currentChapter != null -> {
                 FlowChapterWebView(
                     serverUrl = apiClient.currentServerUrl(),
+                    bookId = r.bookId,
+                    navNonce = r.navNonce,
                     chapterHtml = r.currentChapter.html,
                     chapterIdx = r.currentChapter.index,
                     totalChapters = r.currentChapter.totalChapters,
@@ -449,6 +461,8 @@ private fun StackMenuItem(label: String, icon: androidx.compose.ui.graphics.vect
 @Composable
 private fun FlowChapterWebView(
     serverUrl: String,
+    bookId: String,
+    navNonce: Int,
     chapterHtml: String,
     chapterIdx: Int,
     totalChapters: Int,
@@ -477,9 +491,11 @@ private fun FlowChapterWebView(
     val paginated = prefs.pageTurn != "scroll"
 
     val safeChapterHtml = remember(chapterHtml) { sanitizeChapterHtml(chapterHtml) }
-    var liveRatio by remember(chapterIdx) { mutableStateOf(initialScrollRatio) }
+    var liveRatio by remember(bookId, chapterIdx, navNonce) { mutableDoubleStateOf(initialScrollRatio) }
+    val serverOrigin = remember(serverUrl) { serverUrl.trimEnd('/') }
 
-    val wrappedHtml = remember(chapterIdx, safeChapterHtml, bgHex, fgHex, prefs.font, prefs.boldText, prefs.fontSize, prefs.lineHeight, prefs.charSpacing, prefs.justify, paginated) {
+    val wrappedHtml = remember(bookId, chapterIdx, navNonce, safeChapterHtml, bgHex, fgHex, prefs.font, prefs.boldText, prefs.fontSize, prefs.lineHeight, prefs.charSpacing, prefs.justify, paginated, serverOrigin) {
+        val cspNonce = UUID.randomUUID().toString().replace("-", "")
         buildFlowHtmlDocument(
             bodyHtml = safeChapterHtml,
             bgHex = bgHex,
@@ -491,6 +507,8 @@ private fun FlowChapterWebView(
             charSpacingPct = prefs.charSpacing,
             justify = prefs.justify,
             paginated = paginated,
+            serverOrigin = serverOrigin,
+            cspNonce = cspNonce,
         )
     }
 
@@ -498,7 +516,7 @@ private fun FlowChapterWebView(
     val latestStats by rememberUpdatedState(onPageStats)
     val latestBoundary by rememberUpdatedState(onBoundaryNav)
     val latestSelection by rememberUpdatedState(onSelection)
-    val serverOrigin = remember(serverUrl) { serverUrl.trimEnd('/') }
+    val latestBookId by rememberUpdatedState(bookId)
 
     AndroidView(
         modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -552,7 +570,17 @@ private fun FlowChapterWebView(
 
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val u = request?.url?.toString().orEmpty()
-                        if (u.startsWith("$serverOrigin/api/")) {
+                        if (u.startsWith("data:", ignoreCase = true)) {
+                            return super.shouldInterceptRequest(view, request)
+                        }
+                        val bid = latestBookId
+                        val encodedBid = runCatching { URLEncoder.encode(bid, "UTF-8") }.getOrDefault(bid)
+                        val assetPrefixRaw = "$serverOrigin/api/reader/books/$bid/asset/"
+                        val assetPrefixEnc = "$serverOrigin/api/reader/books/$encodedBid/asset/"
+                        val isAllowedAsset = request?.method.equals("GET", ignoreCase = true) &&
+                            bid.isNotBlank() &&
+                            (u.startsWith(assetPrefixRaw) || u.startsWith(assetPrefixEnc))
+                        if (isAllowedAsset) {
                             val offline = onFetchOfflineAsset(u)
                             if (offline != null) {
                                 return WebResourceResponse(offline.first, "utf-8", ByteArrayInputStream(offline.second))
@@ -562,7 +590,14 @@ private fun FlowChapterWebView(
                                 return WebResourceResponse(fetched.first, "utf-8", ByteArrayInputStream(fetched.second))
                             }
                         }
-                        return super.shouldInterceptRequest(view, request)
+                        return WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            403,
+                            "Forbidden",
+                            emptyMap(),
+                            ByteArrayInputStream(ByteArray(0)),
+                        )
                     }
                 }
                 onWebViewReady(this)
@@ -571,7 +606,7 @@ private fun FlowChapterWebView(
         update = { wv ->
             wv.isVerticalScrollBarEnabled = !paginated
             wv.setBackgroundColor(safeColorInt(bgHex))
-            val tagKey = "$chapterIdx|$wrappedHtml"
+            val tagKey = "$bookId|$chapterIdx|$navNonce|$wrappedHtml"
             if (wv.tag != tagKey) {
                 wv.tag = tagKey
                 val htmlWithRatio = wrappedHtml.replace("__INITIAL_RATIO__", liveRatio.coerceIn(0.0, 1.0).toString())
@@ -597,7 +632,7 @@ private val RE_IFRAME_BLOCK = Regex("""<iframe\b[^>]*>[\s\S]*?</iframe>""", Rege
 private val RE_IFRAME_SELF = Regex("""<iframe\b[^>]*/?>""", RegexOption.IGNORE_CASE)
 private val RE_OBJECT_BLOCK = Regex("""<object\b[^>]*>[\s\S]*?</object>""", RegexOption.IGNORE_CASE)
 private val RE_EMBED_SELF = Regex("""<embed\b[^>]*/?>""", RegexOption.IGNORE_CASE)
-private val RE_ON_HANDLER = Regex("""\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", RegexOption.IGNORE_CASE)
+private val RE_ON_HANDLER = Regex("""(?i)(?:[\s/"'`])on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""")
 private val RE_JS_URI = Regex("""\b(href|src)\s*=\s*(['"])\s*javascript:[^'"]*\2""", RegexOption.IGNORE_CASE)
 
 private fun sanitizeChapterHtml(raw: String): String {
@@ -608,7 +643,7 @@ private fun sanitizeChapterHtml(raw: String): String {
     clean = RE_IFRAME_SELF.replace(clean, "")
     clean = RE_OBJECT_BLOCK.replace(clean, "")
     clean = RE_EMBED_SELF.replace(clean, "")
-    clean = RE_ON_HANDLER.replace(clean, "")
+    clean = RE_ON_HANDLER.replace(clean, " ")
     clean = RE_JS_URI.replace(clean, "$1=$2#$2")
     return clean
 }
@@ -624,6 +659,8 @@ private fun buildFlowHtmlDocument(
     charSpacingPct: Int,
     justify: Boolean,
     paginated: Boolean,
+    serverOrigin: String,
+    cspNonce: String,
 ): String {
     val letterEm = (charSpacingPct / 100f) * 0.25f
     val align = if (justify) "justify" else "left"
@@ -647,6 +684,7 @@ private fun buildFlowHtmlDocument(
 
     return """<!doctype html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src $serverOrigin data:; style-src 'unsafe-inline'; script-src 'nonce-$cspNonce'; connect-src 'none'; font-src $serverOrigin data:;">
 <style>
 $layoutCss
 #col, #vp {
@@ -665,7 +703,7 @@ p { margin:0 0 0.8em; }
 </style></head>
 <body>
 <div id="vp"><div id="col">$bodyHtml</div></div>
-<script>
+<script nonce="$cspNonce">
 (function(){
   var paginated = $paginated;
   var initialRatio = __INITIAL_RATIO__;
@@ -775,11 +813,18 @@ p { margin:0 0 0.8em; }
       }
       initialized = true;
     } else {
-      measure();
-      if (initialRatio > 0) {
-        var sh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        window.scrollTo(0, sh * initialRatio);
+      function applyScrollTarget() {
+        if (initialRatio > 0) {
+          var sh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          window.scrollTo(0, sh * initialRatio);
+        }
       }
+      applyScrollTarget();
+      window.addEventListener('load', function(){
+        applyScrollTarget();
+        measure();
+      }, { once: true });
+      measure();
       initialized = true;
     }
   }
@@ -789,6 +834,14 @@ p { margin:0 0 0.8em; }
 </body></html>"""
 }
 
+private class PdfHandle(
+    val pfd: ParcelFileDescriptor,
+    val renderer: PdfRenderer,
+    val pageCount: Int,
+) {
+    var closed: Boolean = false
+}
+
 @Composable
 private fun PdfBookPager(
     file: File,
@@ -796,34 +849,75 @@ private fun PdfBookPager(
     volumeSignal: Int,
     volumeDirection: Int,
     onTapCenter: () -> Unit,
-    onPageChanged: (Int, Int) -> Unit,
+    onClose: () -> Unit,
+    onPageChanged: (Int, Int, Boolean) -> Unit,
 ) {
-    var pageCount by remember { mutableIntStateOf(1) }
-    var rendererHolder by remember { mutableStateOf<Pair<ParcelFileDescriptor, PdfRenderer>?>(null) }
-    val mutex = remember { Mutex() }
-
-    DisposableEffect(file.absolutePath) {
-        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        val renderer = PdfRenderer(pfd)
-        pageCount = max(1, renderer.pageCount)
-        rendererHolder = pfd to renderer
-        onDispose {
-            runCatching { renderer.close() }
-            runCatching { pfd.close() }
+    val mutex = remember(file.absolutePath) { Mutex() }
+    val openOutcome = remember(file.absolutePath) {
+        runCatching {
+            val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer = try {
+                PdfRenderer(pfd)
+            } catch (t: Throwable) {
+                runCatching { pfd.close() }
+                throw t
+            }
+            PdfHandle(pfd, renderer, max(1, renderer.pageCount))
+        }.onFailure {
+            runCatching { file.delete() }
         }
     }
 
+    val handle = openOutcome.getOrNull()
+    if (handle == null) {
+        Box(
+            modifier = Modifier.fillMaxSize().clickable(onClick = onTapCenter).padding(28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("无法打开此 PDF 文件（可能已损坏）", color = Color.White, fontSize = 15.sp)
+                Button(onClick = onClose, shape = CircleShape) { Text("返回书库") }
+            }
+        }
+        return
+    }
+
+    DisposableEffect(handle) {
+        onDispose {
+            CoroutineScope(Dispatchers.IO + NonCancellable).launch {
+                mutex.withLock {
+                    handle.closed = true
+                    runCatching { handle.renderer.close() }
+                    runCatching { handle.pfd.close() }
+                }
+            }
+        }
+    }
+
+    val pageCount = handle.pageCount
     val safeInit = initialPage.coerceIn(0, max(0, pageCount - 1))
     val pagerState = rememberPagerState(initialPage = safeInit) { pageCount }
 
-    LaunchedEffect(pagerState.currentPage, pageCount) {
-        onPageChanged(pagerState.currentPage, pageCount)
+    LaunchedEffect(file.absolutePath, pageCount) {
+        onPageChanged(safeInit, pageCount, false)
     }
 
+    var lastReportedPage by remember(file.absolutePath) { mutableIntStateOf(safeInit) }
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != lastReportedPage) {
+            lastReportedPage = pagerState.currentPage
+            onPageChanged(pagerState.currentPage, pageCount, true)
+        }
+    }
+
+    var lastPdfVolSignal by remember { mutableIntStateOf(volumeSignal) }
     LaunchedEffect(volumeSignal) {
-        if (volumeSignal > 0 && volumeDirection != 0) {
-            val next = (pagerState.currentPage + volumeDirection).coerceIn(0, max(0, pageCount - 1))
-            if (next != pagerState.currentPage) pagerState.animateScrollToPage(next)
+        if (volumeSignal != lastPdfVolSignal) {
+            lastPdfVolSignal = volumeSignal
+            if (volumeDirection != 0) {
+                val next = (pagerState.currentPage + volumeDirection).coerceIn(0, max(0, pageCount - 1))
+                if (next != pagerState.currentPage) pagerState.animateScrollToPage(next)
+            }
         }
     }
 
@@ -831,13 +925,13 @@ private fun PdfBookPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
     ) { pageIdx ->
-        var bmp by remember(pageIdx, rendererHolder) { mutableStateOf<Bitmap?>(null) }
-        LaunchedEffect(pageIdx, rendererHolder) {
-            val rPair = rendererHolder ?: return@LaunchedEffect
+        var bmp by remember(pageIdx, handle) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(pageIdx, handle) {
             bmp = withContext(Dispatchers.IO) {
                 mutex.withLock {
+                    if (handle.closed) return@withLock null
                     runCatching {
-                        rPair.second.openPage(pageIdx).use { page ->
+                        handle.renderer.openPage(pageIdx).use { page ->
                             val scale = 2.2f
                             val w = max(200, (page.width * scale).roundToInt()).coerceAtMost(1800)
                             val h = max(200, (page.height * scale).roundToInt()).coerceAtMost(2600)

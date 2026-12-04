@@ -1,10 +1,12 @@
 package com.ebookstack.books
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ebookstack.books.data.*
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +67,7 @@ data class ReaderUiState(
     val currentChapterIdx: Int = 0,
     val currentChapter: ChapterResp? = null,
     val scrollRatio: Double = 0.0,
+    val navNonce: Int = 0,
     val totalPagesInChapter: Int = 1,
     val currentPageInChapter: Int = 0,
     val pdfFile: File? = null,
@@ -107,7 +110,6 @@ data class AppUiState(
     val downloadingProgress: Map<String, Float> = emptyMap(),
     val reader: ReaderUiState = ReaderUiState(),
     val showAccountSheet: Boolean = false,
-    val showLoginDialog: Boolean = false,
     val loginError: String = "",
     val loginBusy: Boolean = false,
     val showPasswordDialog: Boolean = false,
@@ -133,19 +135,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var jobPollJob: Job? = null
     private var goalSyncJob: Job? = null
     private var progressSaveJob: Job? = null
+    private val downloadJobs = mutableMapOf<String, Job>()
     private var pendingProgressToFlush: LocalProgressRecord? = null
+    private var currentBookBaseServerTs: Double = 0.0
     private var restoredScrollTarget: Pair<Int, Double>? = null
     private var lastResumeSyncAt = 0L
     private var lastProfileSyncAt = 0L
     private var searchDebounceJob: Job? = null
-    private var pendingPostLoginAction: (() -> Unit)? = null
     private var lastToastTime = 0L
 
     private val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
     init {
         viewModelScope.launch {
-            val serverUrl = sessionStore.getServerUrl()
+            val serverUrl = apiClient.restoreFromStore()
             val dark = sessionStore.getDarkTheme()
             val rPrefs = sessionStore.getReaderPrefs()
             _state.update {
@@ -203,22 +206,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(showAccountSheet = false) }
     }
 
-    fun openLoginDialog(reason: String? = null, onAfterLogin: (() -> Unit)? = null) {
-        pendingPostLoginAction = onAfterLogin
-        if (!reason.isNullOrBlank()) showToast(reason)
-        _state.update { it.copy(showLoginDialog = true, loginError = "", loginBusy = false) }
-    }
-
-    fun dismissLoginDialog() {
-        pendingPostLoginAction = null
-        _state.update { it.copy(showLoginDialog = false, loginError = "", loginBusy = false) }
-    }
-
     fun openGoalDialog() {
-        if (!_state.value.isLoggedIn) {
-            openLoginDialog("登录后即可设置并同步每日阅读目标") { openGoalDialog() }
-            return
-        }
+        if (!_state.value.isLoggedIn) return
         _state.update { it.copy(showGoalDialog = true) }
     }
 
@@ -236,14 +225,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchServerUrl(newUrl: String) {
         viewModelScope.launch {
-            val clean = apiClient.switchServer(newUrl)
+            if (_state.value.isLoggedIn && pendingProgressToFlush != null) {
+                runCatching { flushPendingProgressNow(sessionEpoch) }
+            }
             sessionEpoch += 1
-            pendingPostLoginAction = null
             progressSaveJob?.cancel()
-            pendingProgressToFlush = null
-            searchDebounceJob?.cancel()
-            lastProfileSyncAt = 0L
+            progressSaveJob = null
+            goalSyncJob?.cancel()
+            goalSyncJob = null
             jobPollJob?.cancel()
+            jobPollJob = null
+            searchDebounceJob?.cancel()
+            searchDebounceJob = null
+            downloadJobs.values.forEach { it.cancel() }
+            downloadJobs.clear()
+            pendingProgressToFlush = null
+            currentBookBaseServerTs = 0.0
+            lastProfileSyncAt = 0L
+            val clean = apiClient.switchServer(newUrl)
             _state.update {
                 it.copy(
                     serverUrl = clean,
@@ -272,6 +271,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     downloadedBookIds = emptySet(),
                     downloadingProgress = emptyMap(),
                     reader = ReaderUiState(),
+                    showAccountSheet = false,
+                    showGoalDialog = false,
+                    showPasswordDialog = false,
                 )
             }
             bootstrapAuthAndData()
@@ -291,29 +293,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (me.authenticated && me.user != null) {
                         bootAuthenticatedUser(myEpoch, me.user.id)
                     } else {
-                        enterGuestState(myEpoch)
+                        clearSessionState(myEpoch)
                     }
                 }
                 is ApiResult.Error -> {
                     if (myEpoch != sessionEpoch) return@launch
                     _state.update { it.copy(authLoading = false, serverError = meRes.message) }
-                    enterGuestState(myEpoch)
+                    clearSessionState(myEpoch)
                 }
                 ApiResult.Unauthorized -> {
                     if (myEpoch != sessionEpoch) return@launch
                     _state.update { it.copy(authLoading = false) }
-                    enterGuestState(myEpoch)
+                    clearSessionState(myEpoch)
                 }
             }
         }
     }
 
-    private suspend fun enterGuestState(myEpoch: Int) {
+    private fun cancelActiveSessionJobs() {
         jobPollJob?.cancel()
+        jobPollJob = null
+        goalSyncJob?.cancel()
+        goalSyncJob = null
         searchDebounceJob?.cancel()
+        searchDebounceJob = null
         progressSaveJob?.cancel()
+        progressSaveJob = null
+        downloadJobs.values.forEach { it.cancel() }
+        downloadJobs.clear()
         pendingProgressToFlush = null
+        currentBookBaseServerTs = 0.0
         lastProfileSyncAt = 0L
+    }
+
+    private fun clearSessionState(myEpoch: Int) {
+        if (myEpoch != sessionEpoch) return
+        cancelActiveSessionJobs()
         _state.update { st ->
             st.copy(
                 activeTab = BooksTab.HOME,
@@ -339,6 +354,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 downloadedBookIds = emptySet(),
                 downloadingProgress = emptyMap(),
                 reader = ReaderUiState(),
+                showAccountSheet = false,
+                showGoalDialog = false,
+                showPasswordDialog = false,
+                toastMessage = null,
             )
         }
     }
@@ -362,6 +381,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val srvHist = profRes.data.searchHistory
                 sessionStore.setSearchHistory(srvUrl, uid, srvHist)
+                if (myEpoch != sessionEpoch) return
                 _state.update {
                     it.copy(
                         searchHistory = srvHist,
@@ -370,7 +390,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            ApiResult.Unauthorized -> handleUnauthorized()
+            ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             else -> {
                 if (fallbackLocalOnOffline && myEpoch == sessionEpoch) {
                     _state.update {
@@ -388,9 +408,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun bootAuthenticatedUser(myEpoch: Int, userId: String) {
         val srvUrl = _state.value.serverUrl
         val dlIds = offlineManager.listDownloadedBookIds(srvUrl, userId)
+        if (myEpoch != sessionEpoch) return
         _state.update { it.copy(downloadedBookIds = dlIds) }
 
         syncProfileFromServer(myEpoch, fallbackLocalOnOffline = true)
+        if (myEpoch != sessionEpoch) return
 
         loadSources()
         refreshAllLibrary()
@@ -398,9 +420,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.searchQuery.isNotBlank()) {
             runSourceSearch(page = 1, append = false)
         }
-        val act = pendingPostLoginAction
-        pendingPostLoginAction = null
-        act?.invoke()
     }
 
     fun submitLogin(username: String, password: String) {
@@ -412,7 +431,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(loginBusy = true, loginError = "") }
             when (val res = apiClient.login(username, password)) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(loginBusy = false, showLoginDialog = false, showAccountSheet = false) }
+                    _state.update { it.copy(loginBusy = false, showAccountSheet = false) }
                     showToast("欢迎回来，${username.trim()}")
                     bootstrapAuthAndData()
                 }
@@ -428,10 +447,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         viewModelScope.launch {
-            pendingPostLoginAction = null
-            jobPollJob?.cancel()
+            if (_state.value.isLoggedIn && pendingProgressToFlush != null) {
+                runCatching { flushPendingProgressNow(sessionEpoch) }
+            }
+            val nextEpoch = ++sessionEpoch
+            cancelActiveSessionJobs()
             apiClient.logout()
-            sessionEpoch += 1
             val prevMe = _state.value.authMe
             _state.update {
                 it.copy(
@@ -439,49 +460,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     showAccountSheet = false,
                 )
             }
-            enterGuestState(sessionEpoch)
+            clearSessionState(nextEpoch)
             showToast("已退出登录")
         }
     }
 
     fun changePassword(oldPwd: String, newPwd: String) {
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             when (val res = apiClient.changePassword(oldPwd, newPwd)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     closePasswordDialog()
                     showToast("登录密码已更新")
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
-    private fun handleUnauthorized() {
+    private fun handleUnauthorized(epoch: Int) {
+        if (epoch != sessionEpoch) return
         val wasLogged = _state.value.isLoggedIn
-        sessionEpoch += 1
-        jobPollJob?.cancel()
+        val nextEpoch = ++sessionEpoch
+        cancelActiveSessionJobs()
         viewModelScope.launch {
             apiClient.clearSessionAndCaches()
+            if (nextEpoch != sessionEpoch) return@launch
             _state.update {
                 it.copy(authMe = it.authMe?.copy(authenticated = false, user = null))
             }
-            enterGuestState(sessionEpoch)
+            clearSessionState(nextEpoch)
             if (wasLogged) showToast("登录已过期，请重新登录")
         }
     }
 
     // ==================== Sources & Search ====================
     fun loadSources() {
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             when (val res = apiClient.getSources()) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     _state.update { st ->
                         val online = res.data.sources.filter { it.kind == "online" }
                         val nextSrc = if (online.size < 2) "auto" else st.activeSource
                         st.copy(sources = res.data.sources, activeSource = nextSrc)
                     }
                 }
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
                 else -> {}
             }
         }
@@ -543,11 +571,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun runSourceSearch(page: Int = 1, append: Boolean = false) {
         val q = _state.value.searchQuery.trim()
         if (q.isBlank()) return
+        val myEpoch = sessionEpoch
         searchDebounceJob?.cancel()
         searchDebounceJob = viewModelScope.launch {
             _state.update { it.copy(searchLoading = true, searchError = "") }
             when (val res = apiClient.searchSources(q, _state.value.activeSource, _state.value.searchExt, page, 20)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     _state.update { st ->
                         val nextList = if (append) st.searchItems + res.data.items else res.data.items
                         st.copy(
@@ -560,24 +590,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     _state.update { it.copy(searchLoading = false, searchError = res.message) }
                 }
                 ApiResult.Unauthorized -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     _state.update { it.copy(searchLoading = false) }
+                    handleUnauthorized(myEpoch)
                 }
             }
         }
     }
 
     fun fetchSearchItemToLibrary(item: SearchResultItem) {
-        if (!_state.value.isLoggedIn) {
-            openLoginDialog("登录后即可将图书入库到个人书架") { fetchSearchItemToLibrary(item) }
-            return
-        }
+        if (!_state.value.isLoggedIn) return
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             showToast("正在请求获取《${item.title.ifBlank { "图书" }}》…")
             when (val res = apiClient.fetchBook(item.id, item.source, item.title, item.author, item.ext)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     val readyBook = res.data.book
                     if (res.data.ready && readyBook != null && readyBook.id.isNotBlank()) {
                         _state.update { st ->
@@ -590,33 +622,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         pollUserJobsOnce(kickRetries = 5)
                     }
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
     // ==================== Library & Collections ====================
-    private suspend fun syncPendingProgress(serverBooks: List<BookItem>): Map<String, LocalProgressRecord> {
+    private suspend fun syncPendingProgress(myEpoch: Int, serverBooks: List<BookItem>): Map<String, LocalProgressRecord> {
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
-        if (uid.isBlank()) return emptyMap()
+        if (uid.isBlank() || myEpoch != sessionEpoch) return emptyMap()
         val localMap = sessionStore.getLocalProgressMap(srv, uid).toMutableMap()
         if (localMap.isEmpty()) return emptyMap()
         val srvMap = serverBooks.associateBy { it.id }
         for ((bid, rec) in localMap.toMap()) {
+            if (myEpoch != sessionEpoch) return localMap
             if (rec.synced) continue
             val srvBook = srvMap[bid]
             val srvUpdated = srvBook?.progress?.updatedAt ?: 0.0
-            if (srvUpdated >= rec.updatedAt && srvUpdated > 0.0) {
+            val serverAdvancedElsewhere = srvUpdated > 0.0 && (
+                srvUpdated >= rec.updatedAt ||
+                    (rec.baseServerUpdatedAt > 0.0 && srvUpdated > rec.baseServerUpdatedAt + 0.5)
+                )
+            if (serverAdvancedElsewhere) {
                 sessionStore.markProgressSynced(srv, uid, bid, srvUpdated)
                 localMap.remove(bid)
             } else {
                 when (val sRes = apiClient.saveProgress(bid, rec.chapterIdx, rec.chapterTitle, rec.scrollRatio, rec.percent)) {
                     is ApiResult.Success -> {
+                        if (myEpoch != sessionEpoch) return localMap
                         val nextTs = sRes.data.progress?.updatedAt ?: rec.updatedAt
                         sessionStore.markProgressSynced(srv, uid, bid, nextTs)
-                        localMap[bid] = rec.copy(synced = true, updatedAt = nextTs)
+                        localMap[bid] = rec.copy(synced = true, updatedAt = nextTs, baseServerUpdatedAt = nextTs)
+                    }
+                    ApiResult.Unauthorized -> {
+                        handleUnauthorized(myEpoch)
+                        return localMap
                     }
                     else -> Unit
                 }
@@ -650,6 +692,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshDownloadedIds() {
+        val myEpoch = sessionEpoch
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
         if (uid.isBlank()) {
@@ -658,15 +701,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val ids = offlineManager.listDownloadedBookIds(srv, uid)
+            if (myEpoch != sessionEpoch) return@launch
             _state.update { it.copy(downloadedBookIds = ids) }
         }
     }
 
     fun downloadBookOffline(book: BookItem) {
-        if (!_state.value.isLoggedIn) {
-            openLoginDialog("登录后即可下载图书到手机本地") { downloadBookOffline(book) }
-            return
-        }
+        if (!_state.value.isLoggedIn) return
+        val myEpoch = sessionEpoch
         val uid = _state.value.currentUserId
         val srv = _state.value.serverUrl
         if (uid.isBlank() || _state.value.downloadingProgress.containsKey(book.id)) return
@@ -674,26 +716,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showToast("《${book.title}》已下载到本地")
             return
         }
-        viewModelScope.launch {
-            _state.update { it.copy(downloadingProgress = it.downloadingProgress + (book.id to 0.03f)) }
-            val res = offlineManager.downloadBook(srv, uid, book.id, apiClient) { prog ->
+        val job = viewModelScope.launch {
+            try {
+                _state.update { it.copy(downloadingProgress = it.downloadingProgress + (book.id to 0.03f)) }
+                val res = offlineManager.downloadBook(srv, uid, book.id, apiClient) { prog ->
+                    if (myEpoch == sessionEpoch) {
+                        _state.update { st ->
+                            st.copy(downloadingProgress = st.downloadingProgress + (book.id to prog))
+                        }
+                    }
+                }
+                if (myEpoch != sessionEpoch) return@launch
+                val latestDl = offlineManager.listDownloadedBookIds(srv, uid)
+                if (myEpoch != sessionEpoch) return@launch
                 _state.update { st ->
-                    st.copy(downloadingProgress = st.downloadingProgress + (book.id to prog))
+                    st.copy(
+                        downloadedBookIds = latestDl,
+                        downloadingProgress = st.downloadingProgress - book.id,
+                    )
+                }
+                when (res) {
+                    is ApiResult.Success -> showToast("《${book.title}》已下载，离线可随时阅读")
+                    is ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
+                    is ApiResult.Error -> showToast(res.message)
+                }
+            } finally {
+                downloadJobs.remove(book.id)
+                if (myEpoch == sessionEpoch) {
+                    _state.update { st ->
+                        if (book.id in st.downloadingProgress) {
+                            st.copy(downloadingProgress = st.downloadingProgress - book.id)
+                        } else {
+                            st
+                        }
+                    }
                 }
             }
-            val latestDl = offlineManager.listDownloadedBookIds(srv, uid)
-            _state.update { st ->
-                st.copy(
-                    downloadedBookIds = latestDl,
-                    downloadingProgress = st.downloadingProgress - book.id,
-                )
-            }
-            when (res) {
-                is ApiResult.Success -> showToast("《${book.title}》已下载，离线可随时阅读")
-                is ApiResult.Unauthorized -> handleUnauthorized()
-                is ApiResult.Error -> showToast(res.message)
-            }
         }
+        downloadJobs[book.id] = job
     }
 
     fun removeOfflineDownload(bookId: String, title: String = "") {
@@ -743,7 +803,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppPause() {
         if (_state.value.reader.isOpen) {
-            viewModelScope.launch { flushPendingProgressNow() }
+            val myEpoch = sessionEpoch
+            viewModelScope.launch { flushPendingProgressNow(myEpoch) }
         }
     }
 
@@ -754,12 +815,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val srv = _state.value.serverUrl
             val uid = _state.value.currentUserId
             val dlIds = offlineManager.listDownloadedBookIds(srv, uid)
+            if (myEpoch != sessionEpoch) return@launch
             _state.update { it.copy(downloadedBookIds = dlIds) }
 
             when (val res = apiClient.getLibrary(sort = "recent")) {
                 is ApiResult.Success -> {
                     if (myEpoch != sessionEpoch) return@launch
-                    val localMap = syncPendingProgress(res.data.books)
+                    val localMap = syncPendingProgress(myEpoch, res.data.books)
+                    if (myEpoch != sessionEpoch) return@launch
                     val mergedBooks = applyProgressOverlay(res.data.books, localMap)
                     val mergedCont = applyProgressOverlay(res.data.continueReading, localMap)
                     _state.update { st ->
@@ -778,10 +841,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         loadFilteredLibrary()
                     }
                 }
-                ApiResult.Unauthorized -> handleUnauthorized()
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
                 is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     val localMap = sessionStore.getLocalProgressMap(srv, uid)
                     val offlineMetas = offlineManager.listOfflineMetas(srv, uid)
+                    if (myEpoch != sessionEpoch) return@launch
                     if (offlineMetas.isNotEmpty()) {
                         val offlineBooks = applyProgressOverlay(offlineMetas.map { it.book }, localMap)
                         _state.update { st ->
@@ -806,6 +871,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _state.update { it.copy(libraryLoading = true) }
             val dlIds = offlineManager.listDownloadedBookIds(srv, uid)
+            if (myEpoch != sessionEpoch) return@launch
             _state.update { it.copy(downloadedBookIds = dlIds) }
 
             val reqStatus = if (f.downloadedOnly) "" else f.status
@@ -814,7 +880,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (val res = apiClient.getLibrary(reqStatus, reqExt, f.query, reqCol, f.sort)) {
                 is ApiResult.Success -> {
                     if (myEpoch != sessionEpoch) return@launch
-                    val localMap = syncPendingProgress(res.data.books)
+                    val localMap = syncPendingProgress(myEpoch, res.data.books)
+                    if (myEpoch != sessionEpoch) return@launch
                     var list = applyProgressOverlay(res.data.books, localMap)
                     if (f.downloadedOnly) {
                         list = list.filter { it.id in dlIds }
@@ -828,10 +895,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
-                ApiResult.Unauthorized -> handleUnauthorized()
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
                 is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     val localMap = sessionStore.getLocalProgressMap(srv, uid)
                     val offlineMetas = offlineManager.listOfflineMetas(srv, uid)
+                    if (myEpoch != sessionEpoch) return@launch
                     if (offlineMetas.isNotEmpty()) {
                         val qLower = f.query.trim().lowercase()
                         var list = applyProgressOverlay(offlineMetas.map { it.book }, localMap)
@@ -874,20 +943,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun uploadBookBytes(filename: String, bytes: ByteArray) {
-        if (!_state.value.isLoggedIn) {
-            openLoginDialog("登录后即可上传图书") { uploadBookBytes(filename, bytes) }
-            return
-        }
+    fun uploadBookUri(filename: String, uri: Uri) {
+        if (!_state.value.isLoggedIn) return
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             showToast("正在上传《$filename》…")
-            when (val res = apiClient.uploadBook(filename, bytes)) {
+            when (val res = apiClient.uploadBookUri(filename, uri)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     showToast("上传成功，已入库")
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -900,19 +968,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         status: String? = null,
         toastMsg: String? = null,
     ) {
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             when (val res = apiClient.patchBook(bookId, title, wantToRead, hiddenFromContinue, status)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     if (toastMsg != null) showToast(toastMsg)
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
     fun deleteBook(bookId: String) {
+        val myEpoch = sessionEpoch
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
         viewModelScope.launch {
@@ -920,7 +991,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 is ApiResult.Success -> {
                     offlineManager.deleteDownload(srv, uid, bookId)
                     sessionStore.removeLocalProgress(srv, uid, bookId)
+                    if (myEpoch != sessionEpoch) return@launch
                     val dlIds = offlineManager.listDownloadedBookIds(srv, uid)
+                    if (myEpoch != sessionEpoch) return@launch
                     showToast("已从云书库移除")
                     _state.update { st ->
                         st.copy(
@@ -930,8 +1003,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -939,6 +1012,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun batchUpdateSelected(action: String, collectionId: String = "") {
         val ids = _state.value.libFilter.selectedBookIds.toList()
         if (ids.isEmpty()) return
+        val myEpoch = sessionEpoch
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
         viewModelScope.launch {
@@ -949,9 +1023,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             offlineManager.deleteDownload(srv, uid, bid)
                             sessionStore.removeLocalProgress(srv, uid, bid)
                         }
+                        if (myEpoch != sessionEpoch) return@launch
                         val dlIds = offlineManager.listDownloadedBookIds(srv, uid)
+                        if (myEpoch != sessionEpoch) return@launch
                         _state.update { it.copy(downloadedBookIds = dlIds) }
                     }
+                    if (myEpoch != sessionEpoch) return@launch
                     val label = when (action) {
                         "mark_finished" -> "已标记为已读完"
                         "delete" -> "已移除 ${ids.size} 本图书"
@@ -961,8 +1038,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     updateLibFilter({ it.copy(selectMode = false, selectedBookIds = emptySet()) }, reload = false)
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -970,24 +1047,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createCollection(name: String, addBookId: String? = null, batchIds: List<String> = emptyList()) {
         val clean = name.trim()
         if (clean.isBlank()) return
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             when (val res = apiClient.createCollection(clean)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     val col = res.data.collection
                     if (col != null && batchIds.isNotEmpty()) {
                         apiClient.batchBooks(batchIds, "add_collection", col.id)
+                        if (myEpoch != sessionEpoch) return@launch
                         updateLibFilter({ it.copy(selectMode = false, selectedBookIds = emptySet()) }, reload = false)
                         showToast("已创建藏书「$clean」并加入 ${batchIds.size} 本")
                     } else if (col != null && !addBookId.isNullOrBlank()) {
                         apiClient.addBookToCollection(col.id, addBookId)
+                        if (myEpoch != sessionEpoch) return@launch
                         showToast("已创建藏书「$clean」并加入")
                     } else {
                         showToast("藏书「$clean」已创建")
                     }
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -995,33 +1076,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun renameCollection(collectionId: String, newName: String) {
         val clean = newName.trim()
         if (clean.isBlank()) return
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             when (val res = apiClient.renameCollection(collectionId, clean)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     if (_state.value.libFilter.collectionId == collectionId) {
                         updateLibFilter({ it.copy(title = clean) }, reload = false)
                     }
                     showToast("藏书名称已更新")
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
     fun deleteCollection(collectionId: String) {
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             when (val res = apiClient.deleteCollection(collectionId)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     if (_state.value.libFilter.collectionId == collectionId) {
                         updateLibFilter({ it.copy(collectionId = "", title = "书库", inCollectionsView = true) }, reload = false)
                     }
                     showToast("藏书已删除（图书仍在书库中）")
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -1030,6 +1115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cols = _state.value.collections.toMutableList()
         val target = idx + delta
         if (idx !in cols.indices || target !in cols.indices) return
+        val myEpoch = sessionEpoch
         val tmp = cols[idx]
         cols[idx] = cols[target]
         cols[target] = tmp
@@ -1037,18 +1123,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             when (val res = apiClient.reorderCollections(cols.map { it.id })) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     res.data.collections?.let { next -> _state.update { it.copy(collections = next) } }
                 }
                 is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     showToast(res.message)
                     refreshAllLibrary()
                 }
-                ApiResult.Unauthorized -> handleUnauthorized()
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
     fun toggleBookInCollection(collectionId: String, bookId: String, currentlyIn: Boolean) {
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
             val res = if (currentlyIn) {
                 apiClient.removeBookFromCollection(collectionId, bookId)
@@ -1057,11 +1146,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             when (res) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch) return@launch
                     showToast(if (currentlyIn) "已从藏书移出" else "已添加到藏书")
                     refreshAllLibrary()
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -1075,6 +1165,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             while (myEpoch == sessionEpoch && _state.value.isLoggedIn) {
                 when (val res = apiClient.getUserJobs()) {
                     is ApiResult.Success -> {
+                        if (myEpoch != sessionEpoch) break
                         val prevActive = _state.value.userJobs.filter { it.status == "queued" || it.status == "running" }.map { it.id }.toSet()
                         val nextJobs = res.data.jobs
                         _state.update { it.copy(userJobs = nextJobs) }
@@ -1096,7 +1187,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (!hasActive) remaining -= 1
                     }
                     ApiResult.Unauthorized -> {
-                        handleUnauthorized()
+                        handleUnauthorized(myEpoch)
                         break
                     }
                     is ApiResult.Error -> {
@@ -1136,6 +1227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun persistGoalToStoreAndServer(goal: ReadingGoalData, immediate: Boolean) {
+        val myEpoch = sessionEpoch
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
         if (uid.isBlank()) return
@@ -1143,7 +1235,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         goalSyncJob = viewModelScope.launch {
             sessionStore.setReadingGoal(srv, uid, goal)
             if (!immediate) delay(1500)
-            if (_state.value.isLoggedIn) {
+            if (myEpoch == sessionEpoch && _state.value.isLoggedIn && _state.value.currentUserId == uid) {
                 apiClient.updateProfile(readingGoal = goal)
             }
         }
@@ -1207,12 +1299,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ==================== Reader ====================
     fun openBook(bookId: String) {
-        if (!_state.value.isLoggedIn) {
-            openLoginDialog("登录后即可阅读图书") { openBook(bookId) }
-            return
-        }
+        if (!_state.value.isLoggedIn) return
+        val myEpoch = sessionEpoch
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
+        if (uid.isBlank()) return
+        currentBookBaseServerTs = 0.0
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -1221,15 +1313,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val localRec = sessionStore.getLocalProgressMap(srv, uid)[bookId]
             val isOfflineReady = offlineManager.isDownloaded(srv, uid, bookId)
+            if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
 
             val meta: ReaderMetaResp
             val resolvedProg: BookProgress?
             when (val res = apiClient.getReaderMeta(bookId)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
                     val fetched = res.data
                     val srvProg = fetched.book.progress
                     val srvTs = srvProg?.updatedAt ?: 0.0
-                    if (localRec != null && !localRec.synced && localRec.updatedAt > srvTs) {
+                    currentBookBaseServerTs = srvTs
+                    val localWins = localRec != null && !localRec.synced && localRec.updatedAt > srvTs &&
+                        (localRec.baseServerUpdatedAt <= 0.0 || srvTs <= localRec.baseServerUpdatedAt + 0.5)
+                    if (localWins && localRec != null) {
                         resolvedProg = BookProgress(
                             chapterIdx = localRec.chapterIdx,
                             chapterTitle = localRec.chapterTitle,
@@ -1237,31 +1334,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             percent = localRec.percent,
                             updatedAt = localRec.updatedAt,
                         )
-                        apiClient.saveProgress(bookId, localRec.chapterIdx, localRec.chapterTitle, localRec.scrollRatio, localRec.percent)
-                        sessionStore.markProgressSynced(srv, uid, bookId, localRec.updatedAt)
+                        when (val sRes = apiClient.saveProgress(bookId, localRec.chapterIdx, localRec.chapterTitle, localRec.scrollRatio, localRec.percent)) {
+                            is ApiResult.Success -> {
+                                val nextTs = sRes.data.progress?.updatedAt ?: localRec.updatedAt
+                                currentBookBaseServerTs = nextTs
+                                sessionStore.markProgressSynced(srv, uid, bookId, nextTs)
+                            }
+                            ApiResult.Unauthorized -> {
+                                handleUnauthorized(myEpoch)
+                                return@launch
+                            }
+                            else -> Unit
+                        }
                     } else {
                         resolvedProg = srvProg
-                        if (localRec != null && srvProg != null && srvTs >= localRec.updatedAt) {
+                        if (localRec != null && srvProg != null && srvTs > 0.0) {
                             sessionStore.markProgressSynced(srv, uid, bookId, srvTs)
                         }
                     }
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
                     meta = if (resolvedProg != null) fetched.copy(book = fetched.book.copy(progress = resolvedProg)) else fetched
                     if (isOfflineReady) {
                         offlineManager.saveOfflineMeta(srv, uid, bookId, meta)
                     }
                 }
                 ApiResult.Unauthorized -> {
-                    handleUnauthorized()
+                    handleUnauthorized(myEpoch)
                     return@launch
                 }
                 is ApiResult.Error -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
                     if (isOfflineReady) {
                         val offMeta = offlineManager.getOfflineMeta(srv, uid, bookId)
+                        if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
                         if (offMeta == null) {
                             _state.update { it.copy(reader = it.reader.copy(loading = false, error = "本地离线副本不完整，请重新下载")) }
                             return@launch
                         }
                         val srvTs = offMeta.book.progress?.updatedAt ?: 0.0
+                        currentBookBaseServerTs = srvTs
                         resolvedProg = if (localRec != null && localRec.updatedAt > srvTs) {
                             BookProgress(
                                 chapterIdx = localRec.chapterIdx,
@@ -1293,10 +1404,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
             val ext = meta.book.ext.trim().lowercase()
             val prog = meta.book.progress
             if (meta.renderMode == "pdf" || ext == "pdf") {
                 val offPdf = offlineManager.getOfflinePdfFile(srv, uid, bookId)
+                if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
                 if (offPdf != null) {
                     val startPage = max(0, prog?.chapterIdx ?: 0)
                     _state.update {
@@ -1312,6 +1425,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     when (val pdfRes = apiClient.downloadBookFileToCache(bookId, "pdf", uid)) {
                         is ApiResult.Success -> {
+                            if (myEpoch != sessionEpoch || _state.value.reader.bookId != bookId) return@launch
                             val startPage = max(0, prog?.chapterIdx ?: 0)
                             _state.update {
                                 it.copy(
@@ -1324,8 +1438,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 )
                             }
                         }
-                        is ApiResult.Error -> _state.update { it.copy(reader = it.reader.copy(loading = false, error = pdfRes.message)) }
-                        ApiResult.Unauthorized -> handleUnauthorized()
+                        is ApiResult.Error -> {
+                            if (myEpoch == sessionEpoch && _state.value.reader.bookId == bookId) {
+                                _state.update { it.copy(reader = it.reader.copy(loading = false, error = pdfRes.message)) }
+                            }
+                        }
+                        ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
                     }
                 }
             } else if (meta.renderMode == "flow") {
@@ -1343,18 +1461,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeReader() {
+        val myEpoch = sessionEpoch
         viewModelScope.launch {
-            flushPendingProgressNow()
+            flushPendingProgressNow(myEpoch)
+            if (myEpoch != sessionEpoch) return@launch
+            currentBookBaseServerTs = 0.0
             _state.update { it.copy(reader = ReaderUiState()) }
             refreshAllLibrary()
         }
     }
 
     fun loadChapter(chapterIdx: Int, restoreScroll: Double = 0.0, persistProgress: Boolean = false) {
+        val myEpoch = sessionEpoch
         val bid = _state.value.reader.bookId
         if (bid.isBlank()) return
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
+        if (uid.isBlank()) return
         viewModelScope.launch {
             _state.update { it.copy(reader = it.reader.copy(loading = true, error = "")) }
             val offlineCh = offlineManager.getOfflineChapter(srv, uid, bid, chapterIdx)
@@ -1363,6 +1486,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 apiClient.getChapter(bid, chapterIdx, uid)
             }
+            if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
             when (res) {
                 is ApiResult.Success -> {
                     restoredScrollTarget = res.data.index to restoreScroll
@@ -1373,6 +1497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 currentChapterIdx = res.data.index,
                                 currentChapter = res.data,
                                 scrollRatio = restoreScroll,
+                                navNonce = it.reader.navNonce + 1,
                             ),
                         )
                     }
@@ -1388,7 +1513,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 is ApiResult.Error -> _state.update { it.copy(reader = it.reader.copy(loading = false, error = res.message)) }
-                ApiResult.Unauthorized -> handleUnauthorized()
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
@@ -1419,10 +1544,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveReaderProgress(ch.index, ch.title, scrollRatio, pct, immediate = false)
     }
 
-    fun updatePdfProgress(pageIdx: Int, pageCount: Int) {
+    fun updatePdfProgress(pageIdx: Int, pageCount: Int, persist: Boolean = true) {
         val total = max(1, pageCount)
-        val pct = min(100.0, max(0.0, ((pageIdx + 1).toDouble() / total.toDouble()) * 100.0))
         _state.update { it.copy(reader = it.reader.copy(pdfPageIdx = pageIdx, pdfPageCount = total)) }
+        if (!persist) return
+        val pct = min(100.0, max(0.0, ((pageIdx + 1).toDouble() / total.toDouble()) * 100.0))
         saveReaderProgress(pageIdx, "第 ${pageIdx + 1} 页", 0.0, pct, immediate = false)
     }
 
@@ -1435,8 +1561,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val bid = _state.value.reader.bookId
         if (bid.isBlank() || !_state.value.isLoggedIn) return
+        val myEpoch = sessionEpoch
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
+        if (uid.isBlank()) return
         val nowSec = System.currentTimeMillis() / 1000.0
         val record = LocalProgressRecord(
             bookId = bid,
@@ -1446,6 +1574,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             percent = percent,
             updatedAt = nowSec,
             synced = false,
+            baseServerUpdatedAt = currentBookBaseServerTs,
         )
         pendingProgressToFlush = record
 
@@ -1472,30 +1601,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         progressSaveJob = viewModelScope.launch {
             sessionStore.upsertLocalProgress(srv, uid, record)
             if (!immediate) delay(650L)
-            flushPendingProgressNow()
+            flushPendingProgressNow(myEpoch)
         }
     }
 
-    private suspend fun flushPendingProgressNow() {
+    private suspend fun flushPendingProgressNow(expectedEpoch: Int = sessionEpoch) {
         val rec = pendingProgressToFlush ?: return
+        if (expectedEpoch != sessionEpoch) return
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
         if (uid.isBlank() || !_state.value.isLoggedIn) return
-        progressSaveJob?.cancel()
-        progressSaveJob = null
-        when (val res = apiClient.saveProgress(rec.bookId, rec.chapterIdx, rec.chapterTitle, rec.scrollRatio, rec.percent)) {
-            is ApiResult.Success -> {
-                if (pendingProgressToFlush?.updatedAt == rec.updatedAt && pendingProgressToFlush?.bookId == rec.bookId) {
-                    pendingProgressToFlush = null
+        val self = currentCoroutineContext()[Job]
+        if (progressSaveJob !== self) {
+            progressSaveJob?.cancel()
+            progressSaveJob = null
+        }
+        try {
+            when (val res = apiClient.saveProgress(rec.bookId, rec.chapterIdx, rec.chapterTitle, rec.scrollRatio, rec.percent)) {
+                is ApiResult.Success -> {
+                    if (expectedEpoch != sessionEpoch) return
+                    if (pendingProgressToFlush?.updatedAt == rec.updatedAt && pendingProgressToFlush?.bookId == rec.bookId) {
+                        pendingProgressToFlush = null
+                    }
+                    val srvTs = res.data.progress?.updatedAt ?: rec.updatedAt
+                    currentBookBaseServerTs = max(currentBookBaseServerTs, srvTs)
+                    sessionStore.markProgressSynced(srv, uid, rec.bookId, srvTs)
                 }
-                val srvTs = res.data.progress?.updatedAt ?: rec.updatedAt
-                sessionStore.markProgressSynced(srv, uid, rec.bookId, srvTs)
+                ApiResult.Unauthorized -> handleUnauthorized(expectedEpoch)
+                else -> Unit
             }
-            else -> Unit
+        } finally {
+            if (progressSaveJob === self) {
+                progressSaveJob = null
+            }
         }
     }
 
     fun searchInBook(q: String) {
+        val myEpoch = sessionEpoch
         val bid = _state.value.reader.bookId
         val clean = q.trim()
         if (bid.isBlank() || clean.isBlank()) {
@@ -1505,23 +1648,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _state.update { it.copy(reader = it.reader.copy(searchLoading = true)) }
             when (val res = apiClient.searchInBook(bid, clean)) {
-                is ApiResult.Success -> _state.update {
-                    it.copy(reader = it.reader.copy(searchHits = res.data.hits, searchLoading = false))
+                is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
+                    _state.update {
+                        it.copy(reader = it.reader.copy(searchHits = res.data.hits, searchLoading = false))
+                    }
                 }
-                else -> _state.update { it.copy(reader = it.reader.copy(searchLoading = false)) }
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
+                else -> {
+                    if (myEpoch == sessionEpoch && _state.value.reader.bookId == bid) {
+                        _state.update { it.copy(reader = it.reader.copy(searchLoading = false)) }
+                    }
+                }
             }
         }
     }
 
     fun addCurrentBookmark(excerpt: String = "") {
+        val myEpoch = sessionEpoch
         val r = _state.value.reader
         val meta = r.meta ?: return
+        val bid = r.bookId
         val isPdf = meta.renderMode == "pdf" || meta.book.ext.equals("pdf", ignoreCase = true)
         val chIdx = if (isPdf) r.pdfPageIdx else r.currentChapterIdx
         val chTitle = if (isPdf) "第 ${r.pdfPageIdx + 1} 页" else (r.currentChapter?.title ?: "第 ${chIdx + 1} 章")
         viewModelScope.launch {
-            when (val res = apiClient.addBookmark(r.bookId, chIdx, chTitle, r.scrollRatio, excerpt)) {
+            when (val res = apiClient.addBookmark(bid, chIdx, chTitle, r.scrollRatio, excerpt)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
                     val bm = res.data.bookmark ?: return@launch
                     _state.update { st ->
                         val curMeta = st.reader.meta ?: return@update st
@@ -1529,31 +1683,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     showToast("已添加书签")
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
     fun deleteBookmark(bookmarkId: String) {
+        val myEpoch = sessionEpoch
         val bid = _state.value.reader.bookId
         if (bid.isBlank()) return
         viewModelScope.launch {
-            if (apiClient.deleteBookmark(bid, bookmarkId) is ApiResult.Success) {
-                _state.update { st ->
-                    val curMeta = st.reader.meta ?: return@update st
-                    st.copy(reader = st.reader.copy(meta = curMeta.copy(bookmarks = curMeta.bookmarks.filter { it.id != bookmarkId })))
+            when (apiClient.deleteBookmark(bid, bookmarkId)) {
+                is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
+                    _state.update { st ->
+                        val curMeta = st.reader.meta ?: return@update st
+                        st.copy(reader = st.reader.copy(meta = curMeta.copy(bookmarks = curMeta.bookmarks.filter { it.id != bookmarkId })))
+                    }
                 }
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
+                else -> Unit
             }
         }
     }
 
     fun addAnnotation(quote: String, color: String = "sky", note: String = "") {
+        val myEpoch = sessionEpoch
         val r = _state.value.reader
+        val bid = r.bookId
         val chTitle = r.currentChapter?.title ?: "第 ${r.currentChapterIdx + 1} 章"
         viewModelScope.launch {
-            when (val res = apiClient.addAnnotation(r.bookId, r.currentChapterIdx, chTitle, quote, color, note)) {
+            when (val res = apiClient.addAnnotation(bid, r.currentChapterIdx, chTitle, quote, color, note)) {
                 is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
                     val ann = res.data.annotation ?: return@launch
                     _state.update { st ->
                         val curMeta = st.reader.meta ?: return@update st
@@ -1561,21 +1724,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     showToast("已保存笔记批注")
                 }
-                is ApiResult.Error -> showToast(res.message)
-                ApiResult.Unauthorized -> handleUnauthorized()
+                is ApiResult.Error -> if (myEpoch == sessionEpoch) showToast(res.message)
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
             }
         }
     }
 
     fun deleteAnnotation(annId: String) {
+        val myEpoch = sessionEpoch
         val bid = _state.value.reader.bookId
         if (bid.isBlank()) return
         viewModelScope.launch {
-            if (apiClient.deleteAnnotation(bid, annId) is ApiResult.Success) {
-                _state.update { st ->
-                    val curMeta = st.reader.meta ?: return@update st
-                    st.copy(reader = st.reader.copy(meta = curMeta.copy(annotations = curMeta.annotations.filter { it.id != annId })))
+            when (apiClient.deleteAnnotation(bid, annId)) {
+                is ApiResult.Success -> {
+                    if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
+                    _state.update { st ->
+                        val curMeta = st.reader.meta ?: return@update st
+                        st.copy(reader = st.reader.copy(meta = curMeta.copy(annotations = curMeta.annotations.filter { it.id != annId })))
+                    }
                 }
+                ApiResult.Unauthorized -> handleUnauthorized(myEpoch)
+                else -> Unit
             }
         }
     }
