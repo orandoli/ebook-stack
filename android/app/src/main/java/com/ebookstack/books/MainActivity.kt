@@ -149,12 +149,10 @@ class MainActivity : ComponentActivity() {
                             }
                         } else {
                             FullScreenLoginGate(
-                                serverUrl = state.serverUrl,
                                 serverError = state.serverError,
                                 error = state.loginError,
                                 busy = state.loginBusy,
                                 onLogin = { u, p -> vm.submitLogin(u, p) },
-                                onSaveServerUrl = { url -> vm.switchServerUrl(url) },
                             )
                         }
                     } else if (state.reader.isOpen) {
@@ -383,7 +381,6 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { vm.closeAccountSheet() },
                             onOpenPassword = { vm.openPasswordDialog() },
                             onLogout = { vm.logout() },
-                            onSaveServerUrl = { url -> vm.switchServerUrl(url) },
                         )
                     }
 

@@ -190,8 +190,8 @@ class ZwebApiClient(
                 val parsed = json.decodeFromString<T>(text)
                 ApiResult.Success(parsed)
             }
-        } catch (e: Exception) {
-            ApiResult.Error(e.message ?: "无法连接到服务器 $activeServerUrl")
+        } catch (_: Exception) {
+            ApiResult.Error("网络连接失败，请检查网络后重试")
         }
     }
 
@@ -298,8 +298,8 @@ class ZwebApiClient(
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (e: Exception) {
-            ApiResult.Error(e.message ?: "上传异常")
+        } catch (_: Exception) {
+            ApiResult.Error("上传失败，请检查网络后重试")
         }
     }
 
@@ -485,8 +485,8 @@ class ZwebApiClient(
                 }
                 ApiResult.Success(outFile)
             }
-        } catch (e: Exception) {
-            ApiResult.Error(e.message ?: "读取文件失败")
+        } catch (_: Exception) {
+            ApiResult.Error("文件下载失败，请检查网络后重试")
         }
     }
 
@@ -531,9 +531,9 @@ class ZwebApiClient(
         } catch (ce: CancellationException) {
             tmp.delete()
             throw ce
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             tmp.delete()
-            ApiResult.Error(e.message ?: "读取文件失败")
+            ApiResult.Error("文件下载失败，请检查网络后重试")
         }
     }
 

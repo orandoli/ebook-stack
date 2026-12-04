@@ -33,12 +33,10 @@ fun AccountSheetModal(
     onDismiss: () -> Unit,
     onOpenPassword: () -> Unit,
     onLogout: () -> Unit,
-    onSaveServerUrl: (String) -> Unit,
 ) {
     val c = LocalAppleColors.current
     val user = state.authMe?.user ?: return
     val username = user.username
-    var srvInput by remember(state.serverUrl) { mutableStateOf(state.serverUrl) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -112,28 +110,6 @@ fun AccountSheetModal(
                             color = c.muted,
                             fontSize = 12.5.sp,
                         )
-                    }
-                }
-
-                // Server Address Input
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("云书房服务器地址", color = c.muted, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = srvInput,
-                            onValueChange = { srvInput = it },
-                            singleLine = true,
-                            placeholder = { Text("https://152-32-234-200.sslip.io:8445", fontSize = 13.sp) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = { onSaveServerUrl(srvInput) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.surface2, contentColor = c.text),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        ) {
-                            Text("连接", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
                     }
                 }
 
@@ -236,18 +212,14 @@ fun ChangePasswordDialog(
 
 @Composable
 fun FullScreenLoginGate(
-    serverUrl: String,
     serverError: String,
     error: String,
     busy: Boolean,
     onLogin: (String, String) -> Unit,
-    onSaveServerUrl: (String) -> Unit,
 ) {
     val c = LocalAppleColors.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var srvInput by remember(serverUrl) { mutableStateOf(serverUrl) }
-    var showServerEditor by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -326,52 +298,6 @@ fun FullScreenLoginGate(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
                     Text(if (busy) "登录中…" else "登录", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-
-                HorizontalDivider(color = c.line, modifier = Modifier.padding(top = 4.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showServerEditor = !showServerEditor }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "服务器：$serverUrl",
-                        color = c.dim,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (showServerEditor) "收起" else "切换地址", color = c.blue, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                }
-
-                if (showServerEditor) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = srvInput,
-                            onValueChange = { srvInput = it },
-                            singleLine = true,
-                            placeholder = { Text("https://152-32-234-200.sslip.io:8445", fontSize = 13.sp) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = { onSaveServerUrl(srvInput) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.surface2, contentColor = c.text),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        ) {
-                            Text("连接", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
                 }
             }
         }

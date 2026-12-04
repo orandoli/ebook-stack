@@ -32,10 +32,7 @@ class SessionStore(context: Context) {
         return s.trimEnd('/')
     }
 
-    suspend fun getServerUrl(): String {
-        val prefs = appContext.dataStore.data.first()
-        return normalizeServerUrl(prefs[KEY_SERVER_URL] ?: DEFAULT_SERVER_URL)
-    }
+    suspend fun getServerUrl(): String = DEFAULT_SERVER_URL
 
     suspend fun setServerUrl(url: String): String {
         val clean = normalizeServerUrl(url)
