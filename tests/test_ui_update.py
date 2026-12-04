@@ -334,3 +334,14 @@ def test_ui_update_stays_inside_settings_panel_without_login_auto_popup():
     assert "openUpdateModal(" not in ui_update_js
     assert "appState.currentUser" in ui_update_js
 
+
+def test_mobile_double_tap_fullscreen_removed_to_prevent_landscape_rotation():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    main_js = (repo_root / "zweb" / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    books_main_js = (repo_root / "zweb" / "static" / "js" / "books-main.js").read_text(encoding="utf-8")
+
+    assert "requestFullscreen" not in main_js
+    assert "requestFullscreen" not in books_main_js
+

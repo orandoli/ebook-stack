@@ -2406,11 +2406,6 @@ export function initReader(callbacks) {
   };
   document.addEventListener("fullscreenchange", onFullscreenChange);
   document.addEventListener("webkitfullscreenchange", onFullscreenChange);
-  window.addEventListener("zweb:mobile-fs-toggle", () => {
-    if (isReaderOpen() && currentBook && currentBook.ext !== "pdf" && !isAnySheetOpen()) {
-      setReaderState("pure");
-    }
-  });
 
   // Flush progress & stats when tab hides or closes
   document.addEventListener("visibilitychange", () => {

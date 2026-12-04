@@ -135,7 +135,6 @@ const CATEGORY_RECOMMENDATIONS = [
   },
 ];
 
-let mobileFullscreenInitialized = false;
 let activeTab = "home"; // home | library | search
 let inCollectionsView = false;
 
@@ -216,135 +215,13 @@ function triggerFileDownload(url) {
   setTimeout(() => a.remove(), 400);
 }
 
-/* ==================== Mobile Double-Tap Fullscreen (v2.1.1 Spec) ==================== */
+/* ==================== Mobile Browser Helper ==================== */
 function isMobileBrowser() {
   const ua = navigator.userAgent || "";
   if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua)) return true;
   const coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   const noHover = !!(window.matchMedia && window.matchMedia("(hover: none)").matches);
   return coarse && noHover && Math.min(window.innerWidth, window.innerHeight) <= 960;
-}
-
-function isFullscreenActive() {
-  return !!(document.fullscreenElement || document.webkitFullscreenElement);
-}
-
-function enterMobileFullscreen() {
-  if (!isMobileBrowser() || isFullscreenActive()) return;
-  const root = document.documentElement;
-  const req = root && (root.requestFullscreen || root.webkitRequestFullscreen);
-  if (typeof req !== "function") return;
-  try {
-    const res = req.call(root, { navigationUI: "hide" });
-    if (res && typeof res.catch === "function") {
-      res.catch(() => {
-        try {
-          const fallback = req.call(root);
-          if (fallback && typeof fallback.catch === "function") fallback.catch(() => {});
-        } catch (_) { }
-      });
-    }
-  } catch (_) {
-    try {
-      const fallback = req.call(root);
-      if (fallback && typeof fallback.catch === "function") fallback.catch(() => {});
-    } catch (_2) { }
-  }
-}
-
-function exitMobileFullscreen() {
-  if (!isFullscreenActive()) return;
-  const ex = document.exitFullscreen || document.webkitExitFullscreen;
-  if (typeof ex !== "function") return;
-  try {
-    const res = ex.call(document);
-    if (res && typeof res.catch === "function") res.catch(() => {});
-  } catch (_) { }
-}
-
-function toggleMobileFullscreen() {
-  if (!isMobileBrowser()) return false;
-  if (isFullscreenActive()) {
-    exitMobileFullscreen();
-    return false;
-  }
-  enterMobileFullscreen();
-  return true;
-}
-
-function initMobileDoubleTapFullscreen() {
-  if (mobileFullscreenInitialized) return;
-  mobileFullscreenInitialized = true;
-
-  let lastTap = null;
-  let touchMoveOrigin = null;
-
-  document.addEventListener("touchstart", (e) => {
-    if (!e.touches || !e.touches.length) return;
-    touchMoveOrigin = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-  }, { passive: true });
-
-  document.addEventListener("touchmove", (e) => {
-    if (!touchMoveOrigin || !e.touches || !e.touches.length) return;
-    const dx = e.touches[0].clientX - touchMoveOrigin.x;
-    const dy = e.touches[0].clientY - touchMoveOrigin.y;
-    if (Math.hypot(dx, dy) > 10) {
-      lastTap = null;
-      touchMoveOrigin = null;
-    }
-  }, { passive: true });
-
-  const clearTouchOrigin = () => { touchMoveOrigin = null; };
-  document.addEventListener("touchend", clearTouchOrigin, { passive: true });
-  document.addEventListener("touchcancel", clearTouchOrigin, { passive: true });
-
-  const isExcludedTarget = (target) => {
-    if (!target || !target.closest) return false;
-    return !!target.closest(
-      "button, a, input, textarea, select, label, [contenteditable='true'], [role='button'], [data-open-book], " +
-      ".bk-tabbar, .bk-topnav, .bk-popover, .bk-ctx-backdrop, .bk-ctx-menu, .bk-select-bar, .bk-sel-top, .bk-col-flat-list, .user-popover, #bkAccountBackdrop, " +
-      ".reader-sheet-backdrop, .reader-toc-backdrop, .reader-search-backdrop, " +
-      ".reader-stack-menu, .reader-sel-bar, .modal-backdrop, .auth-overlay"
-    );
-  };
-
-  const isPaginatedEdgeTap = (e) => {
-    const ov = $("#readerOverlay");
-    if (!ov || ov.classList.contains("hide")) return false;
-    if (ov.getAttribute("data-rlayout") !== "paginated") return false;
-    const vw = window.innerWidth || 1000;
-    const edge = vw <= 780 ? 0.28 : 0.25;
-    const rx = e.clientX / vw;
-    return rx < edge || rx > 1 - edge;
-  };
-
-  document.addEventListener("click", (e) => {
-    if (!isMobileBrowser()) return;
-    const sel = window.getSelection ? window.getSelection() : null;
-    if (sel && !sel.isCollapsed) {
-      lastTap = null;
-      return;
-    }
-    if (isExcludedTarget(e.target) || isPaginatedEdgeTap(e)) {
-      lastTap = null;
-      return;
-    }
-
-    const now = performance.now();
-    if (
-      lastTap &&
-      now - lastTap.t <= 340 &&
-      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= 52
-    ) {
-      lastTap = null;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const entering = toggleMobileFullscreen();
-      window.dispatchEvent(new CustomEvent("zweb:mobile-fs-toggle", { detail: { entering } }));
-    } else {
-      lastTap = { t: now, x: e.clientX, y: e.clientY };
-    }
-  }, true);
 }
 
 /* ==================== Theme & Reading Goal ==================== */
@@ -3011,8 +2888,7 @@ async function initBooksUi() {
     },
   });
 
-  // Init mobile double-tap fullscreen toggle & cross-tab sync
-  initMobileDoubleTapFullscreen();
+  // Init cross-tab sync
   initBroadcastSync();
 
   let lastVisibilitySyncAt = 0;

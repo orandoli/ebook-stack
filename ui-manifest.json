@@ -1,16 +1,16 @@
 {
-  "version": "2.4.8",
-  "publishedAt": "2026-12-04T06:18:19Z",
-  "notes": "Move UI updates inline into Settings -> Update panel and disable login auto-popup",
+  "version": "2.4.9",
+  "publishedAt": "2026-12-04T06:35:14Z",
+  "notes": "Remove mobile double-tap browser fullscreen to prevent forced landscape rotation",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "9386a3a1c7371beb083dc91fb3a27658053bb53ef1c905942f2bea06519a465e",
+      "sha256": "dec53ea71ec3cb535506ec851f24d1ed7ce028e2d20d2e88bfd7703cbecb00b4",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "f7f490fdb1a2523af8d6970cc69cdefb24cc7653b7c6c5303f7c7eb1873cea69"
+          "sha256": "a74451d885d839572236331c538556ac68955da6ff034555d0ba655df0923a77"
         },
         {
           "path": "css/tokens.css",
@@ -50,17 +50,17 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "07d16dfd887d7c97ce41ae81b215b389f3ff062d346181dfaaf9416803f65708"
+          "sha256": "3e9864c00f67bd5a4ef258e46c2a6a74b78eaec28c9fa2fec50e916dc7836164"
         },
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "88c0dd9072bea2744dd75711856659fa76d334578485731d9cf35891a613856e"
+          "sha256": "cf51ff4b6cf4fb5d1c518dfba4e77d4db36468e5c8a784d80ca82bb29d14a4b3"
         },
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "baa987f370a4ca536e39407cd7459685848f7682b2fc8204a7fd00fa0abb69b2"
+          "sha256": "3f906f0fa04f530b2e4572422aa25e80b885e9cc6a921ca6dd6e7c1cb2a1fd72"
         },
         {
           "path": "js/search-dl.js",
