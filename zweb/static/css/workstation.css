@@ -926,6 +926,11 @@ tbody tr:focus-within .row-actions button.ghost {
   background: var(--inset);
   border: 1px solid var(--line);
 }
+.upd-avail-row {
+  margin-top: 10px;
+  border-color: var(--ok-bd);
+  background: var(--ok-soft);
+}
 .upd-row-title { font-size: 13px; font-weight: 600; color: var(--txt); }
 .upd-row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .upd-card-foot {

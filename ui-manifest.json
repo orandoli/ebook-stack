@@ -1,16 +1,16 @@
 {
-  "version": "2.4.7",
-  "publishedAt": "2026-12-04T06:10:25Z",
-  "notes": "Fix UI updater HTML marker check and stale version cache after Docker upgrades",
+  "version": "2.4.8",
+  "publishedAt": "2026-12-04T06:18:19Z",
+  "notes": "Move UI updates inline into Settings -> Update panel and disable login auto-popup",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "da42954b38074c1424cfb8dfd400d8f69da1cb47afb3a2aa6bbba4f6e2863968",
+      "sha256": "9386a3a1c7371beb083dc91fb3a27658053bb53ef1c905942f2bea06519a465e",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "4ee4eab15f922884c04c0ba9e5d2632a75dd3be2a1e49cf61351ac6be7d0b380"
+          "sha256": "f7f490fdb1a2523af8d6970cc69cdefb24cc7653b7c6c5303f7c7eb1873cea69"
         },
         {
           "path": "css/tokens.css",
@@ -20,7 +20,7 @@
         {
           "path": "css/workstation.css",
           "url": "zweb/static/css/workstation.css",
-          "sha256": "4550c95f4706071f1bb2bca4500f0344a22d7100963cf0761bf2bf0f03ee0b3c"
+          "sha256": "7d15e2a3591a5d13ee211855e0525230ec8edabb5813956908bab0810ca9105a"
         },
         {
           "path": "css/reader.css",
@@ -55,7 +55,7 @@
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "1d6adddf2005739c606bb1a8bfc5f49ee73b13fe8d9f933d3445c0ae4b0d06c2"
+          "sha256": "88c0dd9072bea2744dd75711856659fa76d334578485731d9cf35891a613856e"
         },
         {
           "path": "js/books-main.js",
@@ -80,7 +80,7 @@
         {
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
-          "sha256": "0dc73a4cd80d5fe3c834fb40d1f51c8995326f6419e0ef7851c3941b64c38737"
+          "sha256": "4104e870035bbc0555527452d1ec473e678f7a367a7e9ce6fade721e1d23808e"
         },
         {
           "path": "covers/rec-biz-1.jpg",

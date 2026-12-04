@@ -3,7 +3,7 @@ import { initAuth, loadAdminUsers, refreshAuthState } from "./auth.js";
 import { initSearchDl, pollJobs, syncRecentQueriesFromAccount, clearRecentQueriesUi } from "./search-dl.js";
 import { initPool, loadPool, loadPoolPolicy, pollPoolLogs, updateQuotaSummary } from "./pool.js";
 import { initNetwork, loadProxies } from "./network.js";
-import { initUiUpdate } from "./ui-update.js";
+import { initUiUpdate, refreshUiUpdateStatus } from "./ui-update.js";
 
 const DRAWER_TABS = ["pool", "policy", "update", "users"];
 const CHANNEL_NAME = "ebook_stack_library";
@@ -253,6 +253,8 @@ export function switchDrawerTab(tabName) {
   });
   if (next === "policy") {
     loadAdminSources();
+  } else if (next === "update") {
+    refreshUiUpdateStatus();
   } else if (next === "users") {
     loadAdminUsers();
   }
@@ -467,7 +469,7 @@ function bootAuthenticatedApp() {
     document.title = "Z-Library 工作台";
     if ($("#brandTitle")) $("#brandTitle").textContent = "Z-Library 工作台";
     if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "Z-Library 工作台，返回搜索首页");
-    initUiUpdate();
+    refreshUiUpdateStatus();
   }
 
   loadPool().then(() => {

@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.7">
+<meta name="zweb-ui-version" content="2.4.8">
 <title>云书房</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.7-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.7-4550c9">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.7-66f717">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.8-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.8-7d15e2">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.8-66f717">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -398,7 +398,7 @@
             <div class="upd-setting-row">
               <div>
                 <div class="upd-row-title">自动检查更新</div>
-                <div class="upd-row-desc">打开工作台时自动检测新版本并弹窗提醒</div>
+                <div class="upd-row-desc">后台定时检测新版本，仅在「更新与诊断」页显示并手动更新</div>
               </div>
               <label class="switch" aria-label="自动检查更新">
                 <input type="checkbox" id="updEnabled">
@@ -413,6 +413,18 @@
               </div>
               <input type="number" id="updIntervalHours" aria-label="自动检查间隔（小时）" min="1" max="168" value="24" style="width:82px;text-align:right">
             </div>
+          </div>
+
+          <div class="upd-setting-row upd-avail-row hide" id="updAvailRow" aria-live="polite">
+            <div style="min-width:0;flex:1">
+              <div class="upd-row-title">
+                <span id="updAvailTitle">发现新版本</span>
+                <code class="mono" id="updAvailVer" style="margin-left:6px">—</code>
+                <span class="upd-ver-tag" id="updAvailTag" style="margin-left:6px">NEW</span>
+              </div>
+              <div class="upd-row-desc" id="updAvailDesc">检测到新版本可用，点击右侧按钮即可在当前页下载并更新。</div>
+            </div>
+            <button type="button" class="btn-sm" id="btnApplyUpdInline" style="flex:0 0 auto">立即下载并更新</button>
           </div>
 
           <div class="upd-card-foot">

@@ -1,4 +1,4 @@
-import { $, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
+import { $, appState, showToast, openDialogFocus, closeDialogFocus } from "./api.js";
 
 const DEFAULT_GITHUB_REPO = "orandoli/ebook-stack";
 const DEFAULT_GITHUB_BRANCH = "main";
@@ -6,9 +6,8 @@ const DEFAULT_GITHUB_BRANCH = "main";
 let bootSha = "";
 let bootReady = false;
 let formLoaded = false;
-let dismissedKey = "";
-let modalMode = ""; // "apply" | "reload"
-let modalKey = "";
+let initialized = false;
+let inlineMode = "apply"; // "apply" | "reload"
 let applying = false;
 let activeRepo = DEFAULT_GITHUB_REPO;
 let activeBranch = DEFAULT_GITHUB_BRANCH;
@@ -48,40 +47,16 @@ function updReq(path, body, silent) {
   });
 }
 
-function openUpdateModal({ mode, key, currentVer, latestVer, sourceText, title, desc, applyLabel }) {
-  const bd = $("#updateModalBackdrop");
-  const modal = $("#updateModal");
-  if (!bd || !modal) return;
-  modalMode = mode;
-  modalKey = key;
-  if ($("#updModalTitle")) $("#updModalTitle").textContent = title || "发现新版本可用";
-  if ($("#updModalDesc")) {
-    $("#updModalDesc").textContent = desc || "检测到 GitHub 仓库有新版本发布，是否立即下载更新？完成后将自动刷新页面生效。";
-  }
-  if ($("#updModalCur")) $("#updModalCur").textContent = currentVer || "—";
-  if ($("#updModalNew")) $("#updModalNew").textContent = latestVer || "new";
-  if ($("#updModalSrc")) $("#updModalSrc").textContent = sourceText || "via GitHub";
-  if ($("#btnUpdModalApply")) {
-    $("#btnUpdModalApply").disabled = false;
-    $("#btnUpdModalApply").textContent = applyLabel || "立即下载并更新";
-  }
-  bd.classList.remove("hide");
-  openDialogFocus(modal, $("#btnUpdModalApply"));
-}
-
-export function closeUpdateModal(rememberDismiss) {
+export function closeUpdateModal() {
   const bd = $("#updateModalBackdrop");
   const modal = $("#updateModal");
   if (bd && !bd.classList.contains("hide")) {
     bd.classList.add("hide");
     closeDialogFocus(modal);
   }
-  if (rememberDismiss && modalKey) {
-    dismissedKey = modalKey;
-  }
 }
 
-function renderUpdState(d, syncForm, forceOpenModal) {
+function renderUpdState(d, syncForm) {
   if (!d) return;
   const cfg = d.config || {};
   const local = (d.local && d.local.zweb) || {};
@@ -137,39 +112,38 @@ function renderUpdState(d, syncForm, forceOpenModal) {
     $("#updTopDot").classList.toggle("hide", !(hasRemoteUpdate || localChanged));
   }
 
-  if (localChanged) {
-    const key = "local:" + local.shortSha;
-    if (forceOpenModal || dismissedKey !== key) {
-      openUpdateModal({
-        mode: "reload",
-        key,
-        currentVer: bootSha,
-        latestVer: local.shortSha,
-        sourceText: "本地静态文件已更新",
-        title: "界面已有新版本",
-        desc: "检测到工作台前端资源已更新，立即刷新即可启用最新界面。",
-        applyLabel: "立即刷新应用",
-      });
-    }
-    return;
-  }
-
-  if (hasRemoteUpdate) {
-    const ver = cached.remoteVersion || "new";
-    const key = "remote:" + ver;
-    if (forceOpenModal || dismissedKey !== key) {
+  const availRow = $("#updAvailRow");
+  if (availRow) {
+    if (localChanged) {
+      inlineMode = "reload";
+      if ($("#updAvailTitle")) $("#updAvailTitle").textContent = "界面已有新版本";
+      if ($("#updAvailVer")) $("#updAvailVer").textContent = local.shortSha;
+      if ($("#updAvailTag")) $("#updAvailTag").classList.remove("hide");
+      if ($("#updAvailDesc")) {
+        $("#updAvailDesc").textContent = "检测到工作台前端资源已更新，点击右侧刷新即可启用最新界面。";
+      }
+      if ($("#btnApplyUpdInline")) {
+        $("#btnApplyUpdInline").disabled = applying;
+        if (!applying) $("#btnApplyUpdInline").textContent = "立即刷新应用";
+      }
+      availRow.classList.remove("hide");
+    } else if (hasRemoteUpdate) {
+      const ver = cached.remoteVersion || "new";
       const noteLine = cached.notes ? (cached.notes + " · ") : "";
       const repoLine = cfg.githubRepo ? ("via GitHub (" + cfg.githubRepo + ")") : "via Remote";
-      openUpdateModal({
-        mode: "apply",
-        key,
-        currentVer: rawCurVer ? fmtVer(rawCurVer) : (local.shortSha || "本地版本"),
-        latestVer: fmtVer(ver) || ver,
-        sourceText: noteLine + repoLine,
-        title: "发现新版本可用",
-        desc: "检测到有新版本发布，是否立即下载更新？完成后页面将自动刷新应用更新。",
-        applyLabel: "立即下载并更新",
-      });
+      inlineMode = "apply";
+      if ($("#updAvailTitle")) $("#updAvailTitle").textContent = "发现新版本可用";
+      if ($("#updAvailVer")) $("#updAvailVer").textContent = fmtVer(ver) || ver;
+      if ($("#updAvailTag")) $("#updAvailTag").classList.remove("hide");
+      if ($("#updAvailDesc")) $("#updAvailDesc").textContent = noteLine + repoLine;
+      if ($("#btnApplyUpdInline")) {
+        $("#btnApplyUpdInline").disabled = applying;
+        if (!applying) $("#btnApplyUpdInline").textContent = "立即下载并更新";
+      }
+      availRow.classList.remove("hide");
+    } else {
+      inlineMode = "apply";
+      availRow.classList.add("hide");
     }
   }
 }
@@ -195,7 +169,7 @@ function saveConfig(silentToast) {
       showToast("保存更新设置失败：" + ((d && d.detail) || "未知错误"), "bad");
       return null;
     }
-    renderUpdState(d, true, false);
+    renderUpdState(d, true);
     if (!silentToast) showToast("前端更新设置已保存", "ok");
     return d;
   });
@@ -221,36 +195,43 @@ function checkNow() {
       }
       const err = (d.cached && d.cached.error) || d.detail;
       if (err) {
-        renderUpdState(d, false, false);
+        renderUpdState(d, false);
         showToast("检查失败：" + err, "warn");
         return;
       }
-      renderUpdState(d, false, true);
-      if (!(d.cached && d.cached.hasUpdate)) {
+      renderUpdState(d, false);
+      if (d.cached && d.cached.hasUpdate) {
+        showToast("发现新版本 " + (fmtVer(d.cached.remoteVersion) || "new") + "，请点击上方「立即下载并更新」", "ok");
+      } else {
         showToast("当前已是最新版本", "ok");
       }
     });
 }
 
 function applyNow() {
-  if (modalMode === "reload") {
+  if (inlineMode === "reload") {
     hardReloadUi();
     return;
   }
   if (applying) return;
   applying = true;
-  const btn = $("#btnUpdModalApply");
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "正在下载并更新…";
-  }
+  const inlineBtn = $("#btnApplyUpdInline");
+  const modalBtn = $("#btnUpdModalApply");
+  [inlineBtn, modalBtn].forEach((b) => {
+    if (b) {
+      b.disabled = true;
+      b.textContent = "正在下载并更新…";
+    }
+  });
   updReq("/api/ui-update/apply", { targets: ["zweb"] }, false).then((d) => {
     applying = false;
     if (!d || d.ok === false) {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "重试更新";
-      }
+      [inlineBtn, modalBtn].forEach((b) => {
+        if (b) {
+          b.disabled = false;
+          b.textContent = "重试更新";
+        }
+      });
       showToast("更新失败：" + ((d && d.detail) || "请稍后重试"), "bad");
       return;
     }
@@ -274,33 +255,48 @@ function rollbackNow() {
 }
 
 function pollStatus(syncForm) {
+  if (!appState.currentUser || appState.currentUser.role !== "admin") {
+    return Promise.resolve(null);
+  }
   return updReq("/api/ui-update/status", undefined, true).then((d) => {
-    if (d) renderUpdState(d, !!syncForm, false);
+    if (d) renderUpdState(d, !!syncForm);
+    return d;
   });
 }
 
+export function refreshUiUpdateStatus() {
+  return pollStatus(false);
+}
+
 export function initUiUpdate() {
+  if (initialized) {
+    pollStatus(true);
+    return;
+  }
+  initialized = true;
+
   if ($("#btnSaveUpd")) $("#btnSaveUpd").onclick = () => saveConfig(false);
   if ($("#btnCheckUpd")) $("#btnCheckUpd").onclick = checkNow;
   if ($("#btnRollbackUpd")) $("#btnRollbackUpd").onclick = rollbackNow;
+  if ($("#btnApplyUpdInline")) $("#btnApplyUpdInline").onclick = applyNow;
   if ($("#updEnabled")) {
     $("#updEnabled").onchange = () => saveConfig(true);
   }
 
   if ($("#btnUpdModalCancel")) {
-    $("#btnUpdModalCancel").onclick = () => closeUpdateModal(true);
+    $("#btnUpdModalCancel").onclick = () => closeUpdateModal();
   }
   if ($("#btnUpdModalApply")) {
     $("#btnUpdModalApply").onclick = applyNow;
   }
   if ($("#updateModalBackdrop")) {
     $("#updateModalBackdrop").onclick = (e) => {
-      if (e.target === $("#updateModalBackdrop")) closeUpdateModal(true);
+      if (e.target === $("#updateModalBackdrop")) closeUpdateModal();
     };
   }
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("#updateModalBackdrop") && !$("#updateModalBackdrop").classList.contains("hide")) {
-      closeUpdateModal(true);
+      closeUpdateModal();
     }
   });
 

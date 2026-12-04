@@ -321,3 +321,16 @@ def test_ui_update_status_reconciles_stale_cache_after_out_of_band_upgrade(setti
         assert st["cached"]["changedTargets"] == []
         assert st["cached"]["lastAppliedVersion"] == APP_VERSION
 
+
+def test_ui_update_stays_inside_settings_panel_without_login_auto_popup():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    index_html = (repo_root / "zweb" / "static" / "index.html").read_text(encoding="utf-8")
+    ui_update_js = (repo_root / "zweb" / "static" / "js" / "ui-update.js").read_text(encoding="utf-8")
+
+    assert 'id="updAvailRow"' in index_html
+    assert 'id="btnApplyUpdInline"' in index_html
+    assert "openUpdateModal(" not in ui_update_js
+    assert "appState.currentUser" in ui_update_js
+
