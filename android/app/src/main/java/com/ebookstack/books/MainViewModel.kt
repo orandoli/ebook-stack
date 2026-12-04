@@ -1490,14 +1490,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (res) {
                 is ApiResult.Success -> {
                     restoredScrollTarget = res.data.index to restoreScroll
-                    _state.update {
-                        it.copy(
-                            reader = it.reader.copy(
+                    _state.update { st ->
+                        val curMeta = st.reader.meta
+                        val patchedMeta = if (curMeta != null && curMeta.book.id == bid && res.data.title.isNotBlank()) {
+                            var changed = false
+                            val nextToc = curMeta.toc.map { item ->
+                                if (item.index == res.data.index && (item.title.isBlank() || Regex("^第 \\d+ 节$").matches(item.title)) && item.title != res.data.title) {
+                                    changed = true
+                                    item.copy(title = res.data.title)
+                                } else {
+                                    item
+                                }
+                            }
+                            if (changed) curMeta.copy(toc = nextToc) else curMeta
+                        } else {
+                            curMeta
+                        }
+                        st.copy(
+                            reader = st.reader.copy(
                                 loading = false,
+                                meta = patchedMeta,
                                 currentChapterIdx = res.data.index,
                                 currentChapter = res.data,
                                 scrollRatio = restoreScroll,
-                                navNonce = it.reader.navNonce + 1,
+                                navNonce = st.reader.navNonce + 1,
                             ),
                         )
                     }
@@ -1594,6 +1610,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 homeBooks = patchList(st.homeBooks),
                 continueReading = patchList(st.continueReading),
                 libraryBooks = patchList(st.libraryBooks),
+                reader = st.reader.copy(
+                    meta = st.reader.meta?.let { m ->
+                        if (m.book.id == bid) m.copy(book = m.book.copy(progress = progObj)) else m
+                    },
+                ),
             )
         }
 

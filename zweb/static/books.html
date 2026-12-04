@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.9">
+<meta name="zweb-ui-version" content="2.4.10">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,9 +22,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.9-08d931">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.9-66f717">
-<link rel="stylesheet" href="/static/css/books.css?v=2.4.9-d56839">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.10-08d931">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.10-0dffd1">
+<link rel="stylesheet" href="/static/css/books.css?v=2.4.10-d56839">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -855,7 +855,10 @@
           <button type="button" class="reader-toc-tab" id="tabReaderBm" role="tab" aria-selected="false">书签</button>
           <button type="button" class="reader-toc-tab" id="tabReaderAnn" role="tab" aria-selected="false">批注</button>
         </div>
-        <input type="search" id="readerTocSearch" class="reader-toc-search" aria-label="搜索章节标题" placeholder="快速检索章节…">
+        <div class="r-toc-search-row" id="readerTocSearchRow">
+          <input type="search" id="readerTocSearch" class="reader-toc-search" aria-label="搜索章节标题或章号" placeholder="搜索章节名或章号…">
+          <button type="button" class="r-toc-locate-btn" id="btnTocLocateCurrent" title="定位到当前阅读章节">定位当前</button>
+        </div>
       </div>
       <div class="reader-toc-list" id="readerTocList"></div>
       <div class="reader-toc-list hide" id="readerBmList"></div>

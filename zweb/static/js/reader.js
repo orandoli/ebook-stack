@@ -987,9 +987,10 @@ function updateProgressIndicators() {
   if ($("#menuTocPct")) $("#menuTocPct").textContent = pctInt + "%";
   if ($("#menuTocProgFill")) $("#menuTocProgFill").style.width = Math.max(4, pctInt) + "%";
   if ($("#readerTocSub")) {
+    const chLabel = currentChapterTitle ? (currentChapterTitle + " · ") : "";
     $("#readerTocSub").textContent = isPaginatedMode()
-      ? ("本章第 " + (currentPageIdx + 1) + " / " + totalPages + " 页 · 共 " + totalCh + " 章 · " + pctInt + "%")
-      : ("第 " + (currentChapterIdx + 1) + " / " + totalCh + " 章 · 总进度 " + pctInt + "%");
+      ? (chLabel + "本章第 " + (currentPageIdx + 1) + " / " + totalPages + " 页 · 共 " + totalCh + " 章 · " + pctInt + "%")
+      : (chLabel + "第 " + (currentChapterIdx + 1) + " / " + totalCh + " 章 · 总进度 " + pctInt + "%");
   }
   syncTopStatusText();
 }
@@ -1233,6 +1234,10 @@ async function loadChapter(idx, targetScrollRatio, postOpts) {
 
   currentChapterIdx = ch.index;
   currentChapterTitle = ch.title || ("第 " + (ch.index + 1) + " 章");
+  const tocEntry = currentToc.find((item) => Number(item.index) === Number(ch.index));
+  if (tocEntry && ch.title && (!tocEntry.title || /^第 \d+ 节$/.test(tocEntry.title))) {
+    tocEntry.title = ch.title;
+  }
   const hasPrev = ch.index > 0;
   const hasNext = ch.index < (ch.total || total) - 1;
 
@@ -1450,12 +1455,29 @@ function deleteEditingAnnotation() {
 
 // ---- Apple Books Rounded TOC / Bookmarks / Annotations Sheet ----
 
+function scrollTocToActive(smooth) {
+  const listEl = $("#readerTocList");
+  if (!listEl) return;
+  const act = listEl.querySelector(".toc-item.active");
+  if (!act) return;
+  const targetTop = Math.max(0, act.offsetTop - Math.max(0, (listEl.clientHeight - act.offsetHeight) / 2));
+  if (typeof listEl.scrollTo === "function") {
+    listEl.scrollTo({ top: targetTop, behavior: smooth ? "smooth" : "auto" });
+  } else {
+    listEl.scrollTop = targetTop;
+  }
+}
+
 function renderTocList() {
   const listEl = $("#readerTocList");
   if (!listEl) return;
   const q = tocFilterQuery.toLowerCase();
   const items = q
-    ? currentToc.filter((c) => String(c.title || "").toLowerCase().includes(q))
+    ? currentToc.filter((c) => {
+        const title = String(c.title || "").toLowerCase();
+        const chNum = String(Number(c.index) + 1);
+        return title.includes(q) || chNum === q;
+      })
     : currentToc;
   if (!items.length) {
     listEl.innerHTML = '<div class="reader-loading" style="padding:28px 10px">未找到匹配章节</div>';
@@ -1467,7 +1489,10 @@ function renderTocList() {
     const chPct = Math.round((Number(c.index) / totalCh) * 100);
     return '<button type="button" class="toc-item' + (isActive ? " active" : "") + '" data-toc-idx="' + c.index + '">' +
       "<span>" + esc(c.title || ("第 " + (c.index + 1) + " 章")) + "</span>" +
-      '<span class="toc-item-num">' + (Number(c.index) + 1) + (totalCh > 4 ? (" · " + chPct + "%") : "") + "</span>" +
+      '<span class="toc-item-meta">' +
+        (isActive ? '<span class="toc-cur-tag">当前</span>' : "") +
+        '<span class="toc-item-num">' + (Number(c.index) + 1) + (totalCh > 4 ? (" · " + chPct + "%") : "") + "</span>" +
+      "</span>" +
     "</button>";
   }).join("");
 
@@ -1634,17 +1659,15 @@ function setTocTab(which) {
     $("#tabReaderAnn").classList.toggle("active", isAnn);
     $("#tabReaderAnn").setAttribute("aria-selected", String(isAnn));
   }
-  if ($("#readerTocSearch")) $("#readerTocSearch").classList.toggle("hide", !isToc);
+  if ($("#readerTocSearchRow")) $("#readerTocSearchRow").classList.toggle("hide", !isToc);
+  else if ($("#readerTocSearch")) $("#readerTocSearch").classList.toggle("hide", !isToc);
   if ($("#readerTocList")) $("#readerTocList").classList.toggle("hide", !isToc);
   if ($("#readerBmList")) $("#readerBmList").classList.toggle("hide", !isBm);
   if ($("#readerAnnList")) $("#readerAnnList").classList.toggle("hide", !isAnn);
 
   if (isToc) {
     renderTocList();
-    requestAnimationFrame(() => {
-      const act = $("#readerTocList .toc-item.active");
-      if (act && act.scrollIntoView) act.scrollIntoView({ block: "center" });
-    });
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollTocToActive(false)));
   } else if (isBm) {
     renderBookmarksList();
   } else {
@@ -1658,6 +1681,8 @@ function openTocDrawer(tab) {
   setReaderState("pure");
   const bd = $("#readerTocBackdrop");
   if (!bd) return;
+  tocFilterQuery = "";
+  if ($("#readerTocSearch")) $("#readerTocSearch").value = "";
   bd.classList.remove("hide");
   updateProgressIndicators();
   setTocTab(tab || "toc");
@@ -2214,6 +2239,14 @@ export function initReader(callbacks) {
       tocFilterQuery = $("#readerTocSearch").value.trim();
       renderTocList();
     });
+  }
+  if ($("#btnTocLocateCurrent")) {
+    $("#btnTocLocateCurrent").onclick = () => {
+      tocFilterQuery = "";
+      if ($("#readerTocSearch")) $("#readerTocSearch").value = "";
+      renderTocList();
+      requestAnimationFrame(() => scrollTocToActive(true));
+    };
   }
 
   // Search Sheet Events

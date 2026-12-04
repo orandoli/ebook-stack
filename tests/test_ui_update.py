@@ -345,3 +345,21 @@ def test_mobile_double_tap_fullscreen_removed_to_prevent_landscape_rotation():
     assert "requestFullscreen" not in main_js
     assert "requestFullscreen" not in books_main_js
 
+
+def test_reader_toc_sync_and_locate_current_wiring():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    books_html = (repo_root / "zweb" / "static" / "books.html").read_text(encoding="utf-8")
+    reader_js = (repo_root / "zweb" / "static" / "js" / "reader.js").read_text(encoding="utf-8")
+    reader_kt = (
+        repo_root / "android" / "app" / "src" / "main" / "java" / "com" / "ebookstack" / "books" / "ui" / "reader" / "ReaderScreen.kt"
+    ).read_text(encoding="utf-8")
+
+    assert 'id="btnTocLocateCurrent"' in books_html
+    assert "scrollTocToActive" in reader_js
+    assert 'tocFilterQuery = ""' in reader_js
+    assert "toc-cur-tag" in reader_js
+    assert "rememberLazyListState" in reader_kt
+    assert "定位当前" in reader_kt
+

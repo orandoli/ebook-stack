@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -210,6 +211,7 @@ fun ReaderScreen(
                     },
                     onPageStats = onFlowPageStats,
                     onBoundaryNav = { delta ->
+                        if (r.loading) return@FlowChapterWebView
                         val nextIdx = r.currentChapterIdx + delta
                         if (nextIdx in 0 until max(1, r.currentChapter.totalChapters)) {
                             onLoadChapter(nextIdx, if (delta < 0) 0.99 else 0.0)
@@ -240,16 +242,31 @@ fun ReaderScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Spacer(Modifier.size(34.dp))
-                Text(
-                    text = meta?.book?.title.orEmpty(),
-                    color = canvasFgColor.copy(alpha = 0.72f),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = meta?.book?.title.orEmpty(),
+                        color = canvasFgColor.copy(alpha = 0.72f),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    val topChapter = if (isPdf) "" else r.currentChapter?.title.orEmpty().trim()
+                    if (topChapter.isNotBlank()) {
+                        Text(
+                            text = topChapter,
+                            color = canvasFgColor.copy(alpha = 0.48f),
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -312,7 +329,15 @@ fun ReaderScreen(
                     .background(Color(0xEB252528))
                     .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
             ) {
-                StackMenuItem("目录与书签", Icons.AutoMirrored.Outlined.List) {
+                val menuTocLabel = if (isPdf) {
+                    "目录与书签"
+                } else {
+                    val totMenu = maxOf(r.currentChapter?.totalChapters ?: 1, meta?.toc?.size ?: 1, meta?.book?.chapterCount ?: 1)
+                    val curMenu = r.currentChapter?.index ?: r.currentChapterIdx
+                    val pctMenu = kotlin.math.round(((curMenu + r.scrollRatio.coerceIn(0.0, 1.0)) / totMenu.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                    "目录与书签 · ${pctMenu}%"
+                }
+                StackMenuItem(menuTocLabel, Icons.AutoMirrored.Outlined.List) {
                     stackExpanded = false; activeSheet = ReaderSheet.TOC
                 }
                 HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
@@ -369,7 +394,10 @@ fun ReaderScreen(
             coverUrl = meta?.book?.coverUrl?.let { apiClient.resolveAssetUrl(it) }.orEmpty(),
             isPdf = isPdf,
             onDismiss = { activeSheet = ReaderSheet.NONE },
-            onSelectChapter = { idx -> activeSheet = ReaderSheet.NONE; onLoadChapter(idx, 0.0) },
+            onSelectChapter = { idx ->
+                activeSheet = ReaderSheet.NONE
+                if (!isPdf) onLoadChapter(idx, 0.0)
+            },
             onSelectBookmark = { bm ->
                 activeSheet = ReaderSheet.NONE
                 if (!isPdf) onLoadChapter(bm.chapterIdx, bm.scrollRatio)
@@ -990,6 +1018,32 @@ private fun TocAndNotesSheet(
     val meta = state.reader.meta ?: return
     val r = state.reader
     var activeTab by remember { mutableIntStateOf(0) } // 0 TOC, 1 Bookmarks, 2 Annotations
+    var tocQuery by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val filteredToc = remember(meta.toc, tocQuery) {
+        val q = tocQuery.trim()
+        if (q.isBlank()) {
+            meta.toc
+        } else {
+            meta.toc.filter { item ->
+                item.title.contains(q, ignoreCase = true) || (item.index + 1).toString() == q
+            }
+        }
+    }
+    val activeIdxInFiltered = remember(filteredToc, r.currentChapterIdx) {
+        filteredToc.indexOfFirst { it.index == r.currentChapterIdx }
+    }
+    val initialTocPos = remember(meta.book.id, r.currentChapterIdx) {
+        val pos = meta.toc.indexOfFirst { it.index == r.currentChapterIdx }
+        if (pos >= 0) (pos - 2).coerceAtLeast(0) else 0
+    }
+    val tocListState = rememberLazyListState(initialFirstVisibleItemIndex = initialTocPos)
+
+    LaunchedEffect(activeTab, r.currentChapterIdx, tocQuery, isPdf) {
+        if (activeTab == 0 && tocQuery.isBlank() && !isPdf && activeIdxInFiltered >= 0) {
+            tocListState.scrollToItem((activeIdxInFiltered - 2).coerceAtLeast(0))
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1015,8 +1069,17 @@ private fun TocAndNotesSheet(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(meta.book.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = if (isPdf) "第 ${r.pdfPageIdx + 1} 页，共 ${r.pdfPageCount} 页" else "第 ${r.currentChapterIdx + 1} 章，共 ${r.currentChapter?.totalChapters ?: meta.toc.size} 章"
-                    Text(sub, color = Color(0xFF98989F), fontSize = 12.5.sp)
+                    val totCh = maxOf(r.currentChapter?.totalChapters ?: 1, meta.toc.size, meta.book.chapterCount, 1)
+                    val curCh = r.currentChapter?.index ?: r.currentChapterIdx
+                    val pct = kotlin.math.round(((curCh + r.scrollRatio.coerceIn(0.0, 1.0)) / totCh.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                    val curTitle = r.currentChapter?.title.orEmpty().trim()
+                    val sub = if (isPdf) {
+                        "第 ${r.pdfPageIdx + 1} 页，共 ${r.pdfPageCount} 页"
+                    } else {
+                        val prefix = if (curTitle.isNotBlank()) "$curTitle · " else ""
+                        "${prefix}第 ${curCh + 1}/$totCh 章 · $pct%"
+                    }
+                    Text(sub, color = Color(0xFF98989F), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(
                     modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF2C2C2E)).clickable(onClick = onDismiss),
@@ -1043,32 +1106,95 @@ private fun TocAndNotesSheet(
                 }
             }
 
+            if (activeTab == 0 && !isPdf && meta.toc.size > 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = tocQuery,
+                        onValueChange = { tocQuery = it },
+                        singleLine = true,
+                        placeholder = { Text("搜索章节名或章号…", fontSize = 13.sp, color = Color(0xFF8E8E93)) },
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFF0A84FF),
+                            unfocusedBorderColor = Color(0xFF3A3A3C),
+                        ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .clickable {
+                                tocQuery = ""
+                                val pos = meta.toc.indexOfFirst { it.index == r.currentChapterIdx }
+                                if (pos >= 0) {
+                                    scope.launch { tocListState.scrollToItem((pos - 2).coerceAtLeast(0)) }
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    ) {
+                        Text("定位当前", color = Color(0xFF0A84FF), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
             HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
 
-            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(state = tocListState, contentPadding = PaddingValues(vertical = 8.dp)) {
                 when (activeTab) {
-                    0 -> items(meta.toc) { item ->
-                        val active = item.index == r.currentChapterIdx
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) Color(0xFF3A3A3C) else Color.Transparent)
-                                .clickable { onSelectChapter(item.index) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                item.title.ifBlank { "第 ${item.index + 1} 章" },
-                                color = if (active) Color.White else Color(0xFFD1D5DB),
-                                fontSize = 14.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text("${item.index + 1}", color = Color(0xFF98989F), fontSize = 13.sp)
+                    0 -> {
+                        if (filteredToc.isEmpty()) {
+                            item { Text("未找到匹配章节", color = Color(0xFF98989F), modifier = Modifier.padding(20.dp)) }
+                        } else {
+                            val totalCh = maxOf(1, meta.toc.size)
+                            items(filteredToc, key = { it.index }) { item ->
+                                val active = item.index == r.currentChapterIdx
+                                val chPct = ((item.index.toFloat() / totalCh.toFloat()) * 100f).toInt()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) Color(0x260A84FF) else Color.Transparent)
+                                        .clickable { onSelectChapter(item.index) }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        item.title.ifBlank { "第 ${item.index + 1} 章" },
+                                        color = if (active) Color(0xFF0A84FF) else Color(0xFFD1D5DB),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (active) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(Color(0x330A84FF))
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                            ) {
+                                                Text("当前", color = Color(0xFF0A84FF), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        val rightText = if (totalCh > 4) "${item.index + 1} · $chPct%" else "${item.index + 1}"
+                                        Text(
+                                            rightText,
+                                            color = if (active) Color(0xFF0A84FF) else Color(0xFF98989F),
+                                            fontSize = 12.5.sp,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     1 -> {
