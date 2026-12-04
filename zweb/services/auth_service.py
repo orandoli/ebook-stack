@@ -25,7 +25,7 @@ else:
     from ..db.connection import Database
     from ..db.repositories import KvRepo
 
-_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{2,32}$")
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@+-]{2,64}$")
 _DATE_KEY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _PBKDF2_ITERS = 260_000
 _LOGIN_FAIL_WINDOW_SEC = 300.0
@@ -82,7 +82,7 @@ def _hash_token(token: str) -> str:
 def _clean_username(raw: str) -> str:
     name = (raw or "").strip()
     if not _USERNAME_RE.fullmatch(name):
-        raise HTTPException(400, "用户名需为 2–32 位字母、数字、点、下划线或短横线")
+        raise HTTPException(400, "用户名需为 2–64 位字母、数字、邮箱符号（@/+/.）或下划线/短横线")
     return name
 
 
@@ -218,8 +218,8 @@ class AuthService:
         try:
             created = self.setup_first_admin(self._settings.admin_username, self._settings.admin_password)
             print(f"[zweb] seeded initial admin account: {created['username']}", flush=True)
-        except HTTPException:
-            pass
+        except HTTPException as exc:
+            print(f"[zweb] warn: failed to seed env admin: {exc.detail}", flush=True)
 
     def count_users(self) -> int:
         with closing(self._db.connect()) as conn:

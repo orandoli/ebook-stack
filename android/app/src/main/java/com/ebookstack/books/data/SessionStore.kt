@@ -17,7 +17,7 @@ class SessionStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     companion object {
-        const val DEFAULT_SERVER_URL = "http://127.0.0.1:8097"
+        const val DEFAULT_SERVER_URL = "https://152-32-234-200.sslip.io:8445"
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")
         private val KEY_DARK_THEME = booleanPreferencesKey("dark_theme")
         private val KEY_READER_PREFS = stringPreferencesKey("reader_prefs_v1")

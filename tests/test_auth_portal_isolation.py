@@ -498,3 +498,59 @@ def test_security_isolation_and_lifecycle_regressions(tmp_path: Path):
         })
         assert dl_svc.user_owns_local_file(bob_uid, "shared_dl.epub") is True
         assert dl_svc.user_owns_local_file(admin_uid, "shared_dl.epub") is False
+
+
+def test_email_format_admin_and_reader_usernames(tmp_path: Path):
+    cfg = replace(
+        Settings.from_env({
+            "HOME": str(tmp_path / "home"),
+            "ZLIB_DOWNLOAD_DIR": str(tmp_path / "downloads"),
+            "ZLIB_LIBRARY_DIR": str(tmp_path / "library"),
+            "ZWEB_DOMAINS_FILE": str(tmp_path / "harvest" / "domains.json"),
+            "ZWEB_ACCOUNTS_FILE": str(tmp_path / "harvest" / "accounts.json"),
+            "LANDING_DIR": str(tmp_path / "landing"),
+            "ZWEB_POOL_AUTO_REPLENISH": "0",
+            "ZWEB_AUTH_MODE": "session",
+            "ZWEB_ADMIN_USER": "owner+admin@example.com",
+            "ZWEB_ADMIN_PASS": "Pass1234@",
+        }),
+        static_dir=Path(__file__).resolve().parent.parent / "zweb" / "static",
+    )
+    with TestClient(create_app(cfg, cli=_MockCatalogCli())) as client:
+        me = client.get("/api/auth/me").json()
+        assert me["hasAccounts"] is True
+        assert me["needsSetup"] is False
+
+        # Login with exact case and mixed/upper case
+        lg_exact = client.post(
+            "/api/auth/login",
+            json={"username": "owner+admin@example.com", "password": "Pass1234@", "portal": "unified"},
+        )
+        assert lg_exact.status_code == 200
+        assert lg_exact.json()["user"]["role"] == "admin"
+
+        assert client.post("/api/auth/logout").status_code == 200
+        lg_upper = client.post(
+            "/api/auth/login",
+            json={"username": "OWNER+ADMIN@EXAMPLE.COM", "password": "Pass1234@", "portal": "unified"},
+        )
+        assert lg_upper.status_code == 200
+        assert lg_upper.json()["user"]["role"] == "admin"
+
+        # Create regular email reader account
+        cr = client.post(
+            "/api/auth/users",
+            json={"username": "reader.one@example.com", "password": "Read5678@", "role": "user"},
+        )
+        assert cr.status_code == 200
+        assert cr.json()["user"]["username"] == "reader.one@example.com"
+
+        # Invalid usernames containing spaces or HTML are rejected with 400
+        assert client.post(
+            "/api/auth/users",
+            json={"username": "bad user@example.com", "password": "Read5678@", "role": "user"},
+        ).status_code == 400
+        assert client.post(
+            "/api/auth/users",
+            json={"username": "<script>@x.com", "password": "Read5678@", "role": "user"},
+        ).status_code == 400

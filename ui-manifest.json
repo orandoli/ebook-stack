@@ -1,16 +1,16 @@
 {
-  "version": "2.4.5",
-  "publishedAt": "2026-12-04T02:03:29Z",
-  "notes": "Full codebase security, isolation, sync & guest-cleanup release",
+  "version": "2.4.6",
+  "publishedAt": "2026-12-04T02:59:44Z",
+  "notes": "Support email usernames and set production server default for Android APK",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "802e2649111ad7cc43ba8c5efe68297235c455dfec6f0e9aaf20f9c5a8c36c19",
+      "sha256": "c2f3c54dfac54ab032178c7df7d35bc8ac0c21645d203f2c72adad01f740f4c0",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "2570013388e4cc18c7a9b0e39c6f1e242d4d2873737223a5424954fd007702a3"
+          "sha256": "954e506b00242ef23be3ce9e23e7590ac3d1c0fad5a585ed907c4910a4d6b9dd"
         },
         {
           "path": "css/tokens.css",

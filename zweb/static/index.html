@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.4.5">
+<meta name="zweb-ui-version" content="2.4.6">
 <title>云书房</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.5-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.5-4550c9">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.4.5-66f717">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.4.6-08d931">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.4.6-4550c9">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.4.6-66f717">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -475,7 +475,7 @@
             <h3 class="card-title">新增账号 <span class="small">仅管理员可创建，不开放公开注册</span></h3>
           </div>
           <div class="bar">
-            <input type="text" id="newUserName" aria-label="新账号用户名" placeholder="用户名（2–32 位字母/数字）" style="flex:1 1 160px">
+            <input type="text" id="newUserName" aria-label="新账号用户名" placeholder="用户名或邮箱（2–64 位）" style="flex:1 1 160px">
             <input type="password" id="newUserPass" aria-label="新账号初始密码" placeholder="初始密码（至少 4 位）" style="flex:1 1 150px">
             <select id="newUserRole" aria-label="账号角色">
               <option value="user" selected>普通成员（搜书/阅读/私人书库）</option>
@@ -585,7 +585,7 @@
     <form class="auth-form" id="authForm" autocomplete="on">
       <label class="field-col">
         <span class="small">用户名</span>
-        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入用户名" required>
+        <input type="text" id="authUser" name="username" autocomplete="username" placeholder="请输入用户名或邮箱" required>
       </label>
       <label class="field-col">
         <span class="small">密码</span>

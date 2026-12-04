@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -91,8 +92,11 @@ fun AccountSheetModal(
                             Text(
                                 text = username,
                                 color = c.text,
-                                fontSize = 17.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                             Box(
                                 modifier = Modifier
@@ -119,7 +123,7 @@ fun AccountSheetModal(
                             value = srvInput,
                             onValueChange = { srvInput = it },
                             singleLine = true,
-                            placeholder = { Text("http://127.0.0.1:8097", fontSize = 13.sp) },
+                            placeholder = { Text("https://152-32-234-200.sslip.io:8445", fontSize = 13.sp) },
                             modifier = Modifier.weight(1f),
                         )
                         Button(
@@ -292,7 +296,7 @@ fun FullScreenLoginGate(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("用户名") },
+                    label = { Text("用户名或邮箱") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -334,7 +338,15 @@ fun FullScreenLoginGate(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("服务器：$serverUrl", color = c.dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "服务器：$serverUrl",
+                        color = c.dim,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(if (showServerEditor) "收起" else "切换地址", color = c.blue, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                 }
 
@@ -348,7 +360,7 @@ fun FullScreenLoginGate(
                             value = srvInput,
                             onValueChange = { srvInput = it },
                             singleLine = true,
-                            placeholder = { Text("http://127.0.0.1:8097", fontSize = 13.sp) },
+                            placeholder = { Text("https://152-32-234-200.sslip.io:8445", fontSize = 13.sp) },
                             modifier = Modifier.weight(1f),
                         )
                         Button(
