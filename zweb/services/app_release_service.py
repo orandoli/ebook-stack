@@ -221,7 +221,19 @@ class AppReleaseService:
                 with suppress(OSError):
                     existing.unlink()
 
-        os.replace(str(tmp_path), str(dest_path))
+        for attempt in range(5):
+            try:
+                os.replace(str(tmp_path), str(dest_path))
+                break
+            except PermissionError:
+                if attempt == 4:
+                    if os.name != "nt":
+                        raise
+                    alt_dest = rel_dir / f"cloud-books-v{safe_ver}-{int(final_code)}-{int(time.time() * 1000)}.apk"
+                    os.replace(str(tmp_path), str(alt_dest))
+                    target_name = alt_dest.name
+                else:
+                    time.sleep(0.05)
 
         meta = {
             "versionCode": int(final_code),

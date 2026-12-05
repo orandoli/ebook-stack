@@ -1,21 +1,21 @@
 {
   "version": "2.6.0",
-  "publishedAt": "2026-12-05T08:43:30Z",
+  "publishedAt": "2026-12-05T08:53:10Z",
   "notes": "Open workbench to all users with admin-only settings and Apple Studio redesign",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "40c3e30c297d9ee1671d34ec996c397b6346d631f3bda0641c8c407b4740028b",
+      "sha256": "4f11d90db4678282d9745f0f4ee33e9c9ec1983761c5bbb4d773617f3427c45f",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "f082667da30f7fb98d3e826853beb7d7ce4fecb4a286d01e9f4a31c009462853"
+          "sha256": "9f6da7abc69841877fffd99667e57e7129fa1dbcec780c272ddee261565c97e2"
         },
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
-          "sha256": "106d0f9a92c9a3a952c779e170bcb685e9b13fc68d66b551b2b8d8f28f51dd5a"
+          "sha256": "02fe9debd0c616978fc32fa87db5bd46b360f3478281460da1fd64c64f9b77c0"
         },
         {
           "path": "css/workstation.css",

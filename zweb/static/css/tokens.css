@@ -16,7 +16,7 @@
   --line-strong: rgba(255,255,255,.18);
   --txt: #f5f5f7;
   --muted: #a1a1a6;
-  --dim: #8e8e93;
+  --dim: #9a9aa4;
   --acc: #0071e3;
   --acc-hover: #005bb8;
   --acc-text: #4da3ff;
@@ -234,7 +234,7 @@ button {
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease, opacity .15s ease;
 }
 
-:where(button:not(.chip):not(.ghost):not(.rail-tab):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.drawer-tab):not(.tb-btn):not(.btn-success):not(.btn-done):not(.btn-confirm-del):not(.q-clear-btn):hover:not(:disabled)) {
+:where(button:not(.chip):not(.ghost):not(.rail-tab):not(.console-btn):not(.console-toggle):not(.hist-chip):not(.drawer-tab):not(.tb-btn):not(.btn-success):not(.btn-done):not(.btn-confirm-del):not(.q-clear-btn):not(.user-pop-item):not(.glass-status-pill):hover:not(:disabled)) {
   background: var(--acc-hover);
 }
 button:active:not(:disabled) { transform: translateY(1px); }
@@ -249,6 +249,12 @@ button.ghost {
 button.ghost:hover:not(:disabled) {
   background: var(--surface-2);
   border-color: var(--line-strong);
+}
+button.ghost.danger { color: var(--bad); }
+button.ghost.danger:hover:not(:disabled) {
+  background: var(--bad-soft);
+  color: var(--bad);
+  border-color: var(--bad-bd);
 }
 
 button.btn-success {
