@@ -406,7 +406,9 @@ function renderAccountSheet() {
     if (subEl) {
       subEl.textContent = bookCount + " 本藏书 · " + doneCount + " 本已读完";
     }
-    const items = [];
+    const items = [
+      '<a class="bk-acc-action-btn is-primary" href="/" id="bkAccWorkbenchLink"><span>前往搜书下载工作台</span><span>↗</span></a>',
+    ];
     if (latestAppRelease && latestAppRelease.available) {
       const verTag = latestAppRelease.versionName ? ("v" + latestAppRelease.versionName) : "最新版";
       items.push(
@@ -417,7 +419,7 @@ function renderAccountSheet() {
     }
     if (isAdmin) {
       items.push(
-        '<a class="bk-acc-action-btn is-primary" href="/admin" id="bkAccAdminLink">' +
+        '<a class="bk-acc-action-btn" href="/admin" id="bkAccAdminLink">' +
           "<span>书源与账号管理后台</span><span>↗</span>" +
         "</a>"
       );

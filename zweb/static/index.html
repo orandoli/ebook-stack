@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" id="metaThemeColor" content="#0b0d12">
+<meta name="theme-color" id="metaThemeColor" content="#111214">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.5.0">
+<meta name="zweb-ui-version" content="2.6.0">
 <title>云书房</title>
 <script>
 (function () {
@@ -19,9 +19,9 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.5.0-08d931">
-<link rel="stylesheet" href="/static/css/workstation.css?v=2.5.0-7d15e2">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.5.0-0dffd1">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.6.0-106d0f">
+<link rel="stylesheet" href="/static/css/workstation.css?v=2.6.0-4f09f3">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.6.0-0dffd1">
 <link rel="modulepreload" href="/static/js/main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -55,7 +55,7 @@
       </a>
 
       <!-- 合并后的统一「状态 + 账号池与设置」按钮 -->
-      <button type="button" class="tb-btn" id="btnOpenAdmin" aria-controls="adminDrawer" aria-expanded="false" title="打开账号池与系统设置">
+      <button type="button" class="tb-btn hide" id="btnOpenAdmin" aria-controls="adminDrawer" aria-expanded="false" title="打开账号池与系统设置">
         <span class="tb-status-inner" id="state"><span class="dot"></span><span>检查中…</span></span>
         <span class="tb-inner-sep" aria-hidden="true"></span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -110,6 +110,25 @@
         </section>
       </div>
 
+      <div class="acct-pop-anchor hide" id="acctPopWrap">
+        <button type="button" class="tb-btn" id="btnUserMenu" aria-controls="userPopover" aria-expanded="false" title="账户">
+          <span class="user-avatar-dot" id="topUserAvatarDot" aria-hidden="true">U</span>
+          <span class="hide-sm" id="topUserName">账户</span>
+        </button>
+        <section class="user-popover hide" id="userPopover" aria-label="当前账户">
+          <div class="user-pop-head">
+            <strong class="user-pop-name" id="topUserPopName">用户</strong>
+            <span class="pill ok" id="topUserPopRole">成员</span>
+          </div>
+          <div class="user-pop-menu">
+            <a class="user-pop-item" href="/books" style="text-decoration:none">打开私人云书房 ↗</a>
+            <a class="user-pop-item hide" id="topApkDownloadLink" href="/api/app/download" download style="text-decoration:none">下载 Android 客户端</a>
+            <button type="button" class="user-pop-item" id="btnTopOpenPwd">修改登录密码</button>
+            <button type="button" class="user-pop-item danger" id="btnTopLogout">退出登录</button>
+          </div>
+        </section>
+      </div>
+
       <span class="tb-divider hide-sm" aria-hidden="true"></span>
       <button type="button" class="tb-btn tb-btn-ghost" id="btnTheme" aria-pressed="false" title="切换到浅色主题">浅色</button>
     </div>
@@ -118,20 +137,32 @@
   <main class="content">
     <!-- 主视图：未搜书居中聚焦舞台 / 搜书后全宽双列书架网格 -->
     <section id="view-search" class="is-idle" aria-label="搜书下载">
+      <div class="edge-linework" aria-hidden="true">
+        <svg class="edge-svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+          <path class="edge-stroke" d="M -22 140 C 34 128, 62 154, 62 198 C 62 242, 26 266, -24 252" fill="none"/>
+          <path class="edge-stroke" d="M 18 164 L 18 228" fill="none"/>
+          <path class="edge-stroke" d="M -14 548 C 28 526, 74 542, 82 586 C 88 618, 56 648, 12 642 C -12 639, -24 622, -26 604" fill="none"/>
+          <path class="edge-stroke" d="M 1304 118 C 1246 112, 1212 148, 1222 194 C 1230 232, 1268 252, 1308 240" fill="none"/>
+          <path class="edge-stroke" d="M 1248 532 C 1212 522, 1188 548, 1194 584 C 1200 618, 1240 628, 1296 608" fill="none"/>
+          <circle class="edge-stroke" cx="1226" cy="494" r="6" fill="none"/>
+        </svg>
+      </div>
       <div class="search-stage">
         <div class="stage-heading">
           <h1>检索你的下一本书</h1>
-          <p class="stage-sub">书名、作者或 ISBN 即刻直达 · <span class="num" id="quotaTotalPill">今日余量 —</span></p>
+          <p class="stage-sub">书名、作者或 ISBN，即刻直达<span class="hide" id="quotaStageWrap"> · <span class="num" id="quotaTotalPill">今日余量 —</span></span></p>
         </div>
 
         <div class="search-composer" aria-label="图书检索">
-          <div class="search-bar-unified">
+          <div class="morph-track" id="morphTrack">
+          <div class="hero-line" id="heroLine" aria-hidden="true"></div>
+          <div class="search-bar-unified spotlight-capsule" id="spotlightCapsule">
             <span class="search-input-ico" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
               </svg>
             </span>
-            <input type="text" id="q" aria-label="搜索书名、作者或 ISBN" placeholder="搜索书名、作者或 ISBN…" autocomplete="off">
+            <input type="text" id="q" aria-label="搜索书名、作者或 ISBN" placeholder="输入书名、作者或 ISBN" autocomplete="off">
             <button type="button" class="q-clear-btn hide" id="btnClearQuery" aria-label="清空搜索词" title="清空搜索词">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -139,6 +170,7 @@
             </button>
             <kbd class="search-kbd" aria-hidden="true">/</kbd>
             <button type="button" id="btnSearch">搜索</button>
+          </div>
           </div>
 
           <div class="search-sub-row">
@@ -154,6 +186,8 @@
           <div class="recent-row hide" id="recentRow" aria-label="最近搜索"></div>
         </div>
       </div>
+
+      <button type="button" class="glass-status-pill hide" id="glassStatusPill" title="查看账号池状态"><span class="status-pulse-dot" aria-hidden="true"></span><span id="glassStatusText">账号池在线</span></button>
 
       <!-- 结果区（空闲态自动隐藏，避免空盒子堆叠） -->
       <div class="results-section" id="resultsSection">
@@ -628,7 +662,7 @@
       <span class="brand-title">云书房</span>
     </div>
     <h2 class="auth-title" id="authOverlayTitle">登录云书房</h2>
-    <p class="auth-sub" id="authOverlaySub">管理员登录进入完整控制台；普通用户登录将自动进入私人云书房。</p>
+    <p class="auth-sub" id="authOverlaySub">登录进入搜书工作台与私人云书房，系统设置仅管理员可见。</p>
     <form class="auth-form" id="authForm" autocomplete="on">
       <label class="field-col">
         <span class="small">用户名</span>

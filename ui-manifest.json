@@ -1,26 +1,26 @@
 {
-  "version": "2.5.0",
-  "publishedAt": "2026-12-04T14:55:47Z",
-  "notes": "Add self-hosted Android APK OTA updates and fast single-bundle offline book download",
+  "version": "2.6.0",
+  "publishedAt": "2026-12-05T08:43:30Z",
+  "notes": "Open workbench to all users with admin-only settings and Apple Studio redesign",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "04ca2dc3934031b8ab8df1db0b1df64691d963ea6b0889c1422ad2f7b86c8858",
+      "sha256": "40c3e30c297d9ee1671d34ec996c397b6346d631f3bda0641c8c407b4740028b",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "a4c314f3b3c9114c576b8f0dbfcfd7e8b0317070b09d5ca8004ac420eb3c7018"
+          "sha256": "f082667da30f7fb98d3e826853beb7d7ce4fecb4a286d01e9f4a31c009462853"
         },
         {
           "path": "css/tokens.css",
           "url": "zweb/static/css/tokens.css",
-          "sha256": "08d93151cb0121d2bbc9a5b3473f2b7f137a94205518dfef5a2abd55bc0eba13"
+          "sha256": "106d0f9a92c9a3a952c779e170bcb685e9b13fc68d66b551b2b8d8f28f51dd5a"
         },
         {
           "path": "css/workstation.css",
           "url": "zweb/static/css/workstation.css",
-          "sha256": "7d15e2a3591a5d13ee211855e0525230ec8edabb5813956908bab0810ca9105a"
+          "sha256": "4f09f3a18bd22cadecb735a8d2911dbc18b3da07fc2052ece535a980ba5abb7a"
         },
         {
           "path": "css/reader.css",
@@ -40,7 +40,7 @@
         {
           "path": "js/auth.js",
           "url": "zweb/static/js/auth.js",
-          "sha256": "90b4c5bcebafc39c6856771b0c1568249e4b66e577c919ef6c8d3f9fc4425760"
+          "sha256": "586a100203694f6d8316d5d1d5355720d1101519f72befa3427b15f97a4cd0e5"
         },
         {
           "path": "js/library.js",
@@ -55,22 +55,22 @@
         {
           "path": "js/main.js",
           "url": "zweb/static/js/main.js",
-          "sha256": "cf51ff4b6cf4fb5d1c518dfba4e77d4db36468e5c8a784d80ca82bb29d14a4b3"
+          "sha256": "de8730a5911ed8b6a0c20c03b4026e029561a745f688a9e08e3ad4e5b546d599"
         },
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "bac6b09ee3a031e2209037857031a333ecfd2fdaef8b4122fe20c6e3f39a20de"
+          "sha256": "84016f824859e040d953f63a0523495750cd7cfd4d9cf2b69830b800ce2ddfdf"
         },
         {
           "path": "js/search-dl.js",
           "url": "zweb/static/js/search-dl.js",
-          "sha256": "bfc07e122d88c0efad8c671de3af7028fb8cc7f1478672fb0d076264ac3f24ec"
+          "sha256": "25798724af5d96ee8552b2af98ffbf14495ef0aadae942a89d2366a1d3d30182"
         },
         {
           "path": "js/pool.js",
           "url": "zweb/static/js/pool.js",
-          "sha256": "e6a1eb87b264ca22a9e199e90ccd5820a17891af1172c6892bbb390fde5e39f2"
+          "sha256": "d7e56f4f4ddc20eda44e903e2b6479b4b608ac3f8e44e3d1496b57abff67f658"
         },
         {
           "path": "js/network.js",

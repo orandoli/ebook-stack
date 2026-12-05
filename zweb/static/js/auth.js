@@ -82,7 +82,7 @@ export function openAuthOverlay(mode, dismissible) {
     } else if (isAdminPortal) {
       $("#authOverlaySub").textContent = "仅限管理员账号登录书源、号池与成员管理控制台。";
     } else if (isUnifiedPortal) {
-      $("#authOverlaySub").textContent = "管理员登录进入完整控制台；普通用户登录将自动进入私人云书房。";
+      $("#authOverlaySub").textContent = "登录进入搜书工作台与私人云书房，系统设置仅管理员可见。";
     } else {
       $("#authOverlaySub").textContent = "输入管理员为您分配的账号与密码，同步书架、藏书、阅读目标与搜索历史。";
     }
@@ -139,10 +139,14 @@ function applyUserToUi(info) {
 
   const isAdmin = !!(user && user.role === "admin");
   const isImplicit = !!(user && user.implicit);
-  const hasAccounts = !!(info && info.hasAccounts);
+
+  const accountWrap = $("#acctPopWrap");
+  if (accountWrap) accountWrap.classList.toggle("hide", !user || isImplicit);
 
   const adminBtn = $("#btnOpenAdmin");
   if (adminBtn) adminBtn.classList.toggle("hide", !isAdmin);
+  if ($("#quotaStageWrap")) $("#quotaStageWrap").classList.toggle("hide", !isAdmin);
+  if ($("#glassStatusPill")) $("#glassStatusPill").classList.toggle("hide", !isAdmin);
 
   const usersTab = $("#drawerTabUsers");
   if (usersTab) usersTab.classList.toggle("hide", !isAdmin);
@@ -152,21 +156,18 @@ function applyUserToUi(info) {
 
   const label = (user && user.username) || (info && !info.authenticated ? "未登录" : "管理员");
   const initial = label.slice(0, 1).toUpperCase();
+  const roleLabel = isAdmin ? "管理员" : user ? "成员" : "未登录";
+  if ($("#topUserAvatarDot")) $("#topUserAvatarDot").textContent = initial;
+  if ($("#topUserName")) $("#topUserName").textContent = label;
+  if ($("#topUserPopName")) $("#topUserPopName").textContent = label;
+  if ($("#topUserPopRole")) $("#topUserPopRole").textContent = roleLabel;
   if ($("#userAvatarDot")) $("#userAvatarDot").textContent = initial;
   if ($("#userPopName")) $("#userPopName").textContent = label;
 
   const roleEl = $("#userPopRole");
   if (roleEl) {
-    if (isAdmin) {
-      roleEl.textContent = "管理员";
-      roleEl.className = "pill acc";
-    } else if (user) {
-      roleEl.textContent = "成员";
-      roleEl.className = "pill ok";
-    } else {
-      roleEl.textContent = "未登录";
-      roleEl.className = "pill";
-    }
+    roleEl.textContent = roleLabel;
+    roleEl.className = isAdmin ? "pill acc" : user ? "pill ok" : "pill";
   }
 
   if ($("#btnOpenPwdModal")) $("#btnOpenPwdModal").classList.toggle("hide", isImplicit || !user);
@@ -424,18 +425,6 @@ function bindAuthEvents() {
         }
         if ($("#authPass")) $("#authPass").value = "";
         if ($("#authPassConfirm")) $("#authPassConfirm").value = "";
-        if (authCallbacks.portal === "unified" && data.user && data.user.role !== "admin") {
-          if (btn) {
-            btn.disabled = true;
-            btn.textContent = "正在进入云书房…";
-          }
-          broadcastAuthChanged();
-          const safeTarget = (data.redirectTo && data.redirectTo.startsWith("/") && !data.redirectTo.startsWith("//"))
-            ? data.redirectTo
-            : "/books";
-          window.location.replace(safeTarget);
-          return;
-        }
         closeAuthOverlay();
         showToast(authOverlayMode === "setup" ? "管理员账号已创建并登录" : "欢迎回来，" + username, "ok");
         const me = await fetch("/api/auth/me").then((x) => x.json()).catch(() => null);
@@ -480,12 +469,28 @@ function bindAuthEvents() {
   const userBtn = $("#btnUserMenu");
   const userPop = $("#userPopover");
   if (userBtn && userPop) {
-    userBtn.onclick = (e) => {
+    userBtn.setAttribute("aria-expanded", "false");
+    userBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const willOpen = userPop.classList.contains("hide");
       userPop.classList.toggle("hide", !willOpen);
       userBtn.setAttribute("aria-expanded", String(willOpen));
-    };
+      if (willOpen) {
+        const first = userPop.querySelector("a, button");
+        if (first) requestAnimationFrame(() => first.focus());
+      }
+    });
+    userBtn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (userPop.classList.contains("hide")) {
+          userPop.classList.remove("hide");
+          userBtn.setAttribute("aria-expanded", "true");
+          const first = userPop.querySelector("a, button");
+          if (first) requestAnimationFrame(() => first.focus());
+        }
+      }
+    });
     document.addEventListener("click", (e) => {
       if (userPop.classList.contains("hide")) return;
       const path = typeof e.composedPath === "function" ? e.composedPath() : [];
@@ -510,6 +515,7 @@ function bindAuthEvents() {
   if ($("#btnOpenPwdModal")) {
     $("#btnOpenPwdModal").onclick = openPwdModal;
   }
+  if ($("#btnTopOpenPwd")) $("#btnTopOpenPwd").onclick = openPwdModal;
   if ($("#btnClosePwdModal")) $("#btnClosePwdModal").onclick = closePwdModal;
   if ($("#btnCancelPwd")) $("#btnCancelPwd").onclick = closePwdModal;
   if ($("#pwdModalBackdrop")) {
@@ -559,6 +565,7 @@ function bindAuthEvents() {
       doLogout();
     };
   }
+  if ($("#btnTopLogout")) $("#btnTopLogout").onclick = doLogout;
 
   if ($("#btnCreateUser")) {
     $("#btnCreateUser").onclick = () => {

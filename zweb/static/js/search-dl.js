@@ -17,6 +17,7 @@ let jobsPollTimer = null;
 const ICON_DL = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 const ICON_READ = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
 const ICON_OK = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+const ICON_RING = '<svg class="dl-ring-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="3"></circle><circle cx="14" cy="14" r="10.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="66" stroke-dashoffset="22"></circle></svg>';
 const ICON_X = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
 function isMobileBrowser() {
@@ -28,7 +29,9 @@ function markCardDone(btn, downloadUrl, fileName) {
   btn.disabled = false;
   btn.classList.remove("btn-success");
   btn.classList.add("btn-done");
-  btn.innerHTML = ICON_OK + "<span>已下载</span>";
+  btn.innerHTML = ICON_OK + "<span>已保存本机</span>";
+  const card = btn.closest(".book-card");
+  if (card) card.classList.add("is-sheen");
   btn.title = "已保存到本机，点击可重新保存（使用服务器缓存，不消耗配额）";
   btn.onclick = () => {
     triggerBrowserSave(downloadUrl, fileName || "");
@@ -209,12 +212,14 @@ function dl(bookOrIdx, btnEl) {
   const b = (typeof bookOrIdx === "object" && bookOrIdx) ? bookOrIdx : lastResults[bookOrIdx];
   const id = b && (b.id || b.Id);
   if (!id) return;
+  const title = String(b.title || b.name || "").trim();
+  const author = String(b.author || (b.authors || []).join(", ") || "").trim();
   if (btnEl) {
     btnEl.disabled = true;
     btnEl.classList.remove("btn-success");
-    btnEl.innerHTML = '<span class="btn-spin" aria-hidden="true"></span><span>排队中…</span>';
+    btnEl.innerHTML = ICON_RING + "<span>排队中…</span>";
   }
-  api("/api/download", { id, mode: "local" }).then((r) => {
+  api("/api/download", { id, mode: "local", title, author }).then((r) => {
     if (!r || !r.job) {
       resetCardButton({ btn: btnEl, book: b });
       showToast((r && (r.detail || r.error)) || "提交下载失败", "bad");
@@ -223,7 +228,7 @@ function dl(bookOrIdx, btnEl) {
     let cancelBtn = null;
     if (btnEl) {
       btnEl.disabled = true;
-      btnEl.innerHTML = '<span class="btn-spin" aria-hidden="true"></span><span>服务器拉取中…</span>';
+      btnEl.innerHTML = ICON_RING + "<span>服务器拉取中…</span>";
       if (btnEl.parentElement) {
         cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
@@ -404,13 +409,17 @@ export function doSearch(pageArg) {
       if (lang) metaSpans.push("<span>" + esc(lang) + "</span>");
       if (isbn) metaSpans.push("<span>ISBN " + esc(isbn) + "</span>");
       const coverUrl = String(b.cover || b.coverUrl || "").trim();
+      const tone = ["coral", "blue", "neutral"][i % 3];
+      const hardcoverInner =
+        '<div class="cover-motif"><span class="cover-motif-dot"></span></div>' +
+        '<div><div class="cover-art-title">' + esc(title) + '</div>' +
+        '<div class="cover-art-sub">' + esc(authorText || ext2 || "云书房") + '</div></div>';
       const thumbHtml = (coverUrl && /^https?:\/\//i.test(coverUrl))
-        ? '<div class="book-cover-wrap">' +
+        ? '<div class="book-cover-stage">' +
             '<img class="book-cover" src="/api/cover?url=' + encodeURIComponent(coverUrl) + '" alt="" loading="lazy" decoding="async">' +
-            '<div class="fmt-badge ' + fmtCls + ' book-cover-fb hide">' + esc(ext2 || "FILE") + '</div>' +
-            '<span class="cover-ext ' + fmtCls + '">' + esc(ext2 || "FILE") + '</span>' +
+            '<div class="hardcover-art cover-' + tone + ' book-cover-fb hide">' + hardcoverInner + '</div>' +
           '</div>'
-        : '<div class="fmt-badge ' + fmtCls + '">' + esc(ext2 || "FILE") + '</div>';
+        : '<div class="book-cover-stage"><div class="hardcover-art cover-' + tone + '">' + hardcoverInner + '</div></div>';
       const canIngestLib = /^(epub|pdf|txt|mobi|azw3|kf8|prc|fb2|md|markdown|html|htm|xhtml|docx|doc|rtf|djvu|cbz|cbr|chm)?$/i.test(fmtKey);
       const inLibId = String(b.inLibraryBookId || "").trim();
       let readBtnHtml = "";
@@ -422,15 +431,17 @@ export function doSearch(pageArg) {
           ICON_READ + "<span>一键入库</span></button>";
       }
       return '<article class="book-card">' +
+        '<div class="card-sheen" aria-hidden="true"></div>' +
         thumbHtml +
         '<div class="book-body">' +
           '<div class="book-info">' +
             '<div class="book-title">' + esc(title) + '</div>' +
-            (authorText ? '<div class="book-author">' + esc(authorText) + '</div>' : '') +
+            '<div class="card-meta-row"><span class="book-author">' + esc(authorText) + '</span>' +
+              '<span class="format-pill">' + esc(ext2 || "FILE") + '</span></div>' +
             (metaSpans.length ? '<div class="book-meta">' + metaSpans.join("") + '</div>' : '') +
           '</div>' +
           '<div class="book-actions">' +
-            '<button type="button" class="btn-sm" data-dl-local="' + i + '">' + ICON_DL + '<span>下载到本机</span></button>' +
+            '<button type="button" class="btn-sm" data-dl-local="' + i + '">' + ICON_DL + '<span>下载本机</span></button>' +
             readBtnHtml +
           '</div>' +
         '</div>' +
@@ -603,9 +614,10 @@ export function pollJobs(opts) {
 }
 
 function loadTransferFiles() {
+  const isAdmin = !!(appState.currentUser && appState.currentUser.role === "admin");
   Promise.all([
     api("/api/local-files").catch(() => null),
-    api("/api/files").catch(() => null),
+    isAdmin ? api("/api/files").catch(() => null) : Promise.resolve(null),
   ]).then((pair) => {
     const lf = (pair[0] && pair[0].files)
       ? pair[0].files.map((x) => ({ name: x.name, size: x.size, url: x.url, kind: "local" }))
@@ -651,6 +663,57 @@ function loadTransferFiles() {
       };
     });
   });
+}
+
+function playIntroMorph() {
+  const view = $("#view-search");
+  const track = $("#morphTrack");
+  const hero = $("#heroLine");
+  const capsule = $("#spotlightCapsule");
+  if (!view || !track || !hero || !capsule) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  track.classList.add("is-pre");
+  view.classList.add("intro-reveal");
+  hero.classList.add("is-visible");
+  const timers = [];
+  const t = (ms, fn) => timers.push(setTimeout(fn, ms));
+  let running = true;
+  const onPointerDown = () => finish(true);
+  const onQFocus = () => finish(false);
+  const onKey = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/" || (typeof e.key === "string" && e.key.length === 1)) finish(true);
+  };
+  const cleanup = () => {
+    track.removeEventListener("pointerdown", onPointerDown);
+    if ($("#q")) $("#q").removeEventListener("focus", onQFocus);
+    document.removeEventListener("keydown", onKey);
+  };
+  const finish = (focusInput) => {
+    if (!running) return;
+    running = false;
+    timers.forEach((id) => clearTimeout(id));
+    timers.length = 0;
+    track.classList.remove("is-pre");
+    view.classList.remove("intro-reveal");
+    hero.classList.remove("is-visible", "is-collapsed");
+    capsule.classList.remove("is-squircle");
+    cleanup();
+    if (focusInput && $("#q")) $("#q").focus();
+  };
+  track.addEventListener("pointerdown", onPointerDown);
+  if ($("#q")) $("#q").addEventListener("focus", onQFocus);
+  document.addEventListener("keydown", onKey);
+  t(360, () => {
+    hero.classList.add("is-collapsed");
+    capsule.classList.add("is-squircle");
+    track.classList.remove("is-pre");
+  });
+  t(820, () => {
+    capsule.classList.remove("is-squircle");
+    view.classList.remove("intro-reveal");
+  });
+  t(1380, () => finish(false));
 }
 
 export function initSearchDl(opts) {
@@ -734,5 +797,6 @@ export function initSearchDl(opts) {
     doSearch(p0);
   } else {
     syncClearBtn();
+    playIntroMorph();
   }
 }

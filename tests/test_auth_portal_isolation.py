@@ -289,7 +289,7 @@ def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_
         assert lg.json()["user"]["role"] == "admin"
         assert lg.json()["redirectTo"] == "/"
 
-        # Create a regular reader account and verify unified portal login routes them ONLY to /books
+        # Create a regular reader account and verify unified login keeps them on the workbench.
         assert client.post(
             "/api/auth/users",
             json={"username": "reader_uni", "password": "readerpass", "role": "user"},
@@ -300,8 +300,11 @@ def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_
         admin_html = client.get("/admin").text
         assert "userMenuAnchor" not in admin_html
         assert "本地书房" not in admin_html
+        assert "spotlightCapsule" in admin_html
+        assert "heroLine" in admin_html
+        assert "btnUserMenu" in admin_html
         assert "adminSelfCard" in admin_html
-        assert "普通用户登录将自动进入私人云书房" in admin_html
+        assert "系统设置仅管理员可见" in admin_html
         assert "先逛逛云书房搜索" not in admin_html
         assert "<title>云书房</title>" in admin_html
         assert ">云书房<" in admin_html

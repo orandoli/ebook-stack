@@ -7,7 +7,8 @@ import { initUiUpdate, refreshUiUpdateStatus } from "./ui-update.js";
 
 const DRAWER_TABS = ["pool", "policy", "update", "users"];
 const CHANNEL_NAME = "ebook_stack_library";
-let appBooted = false;
+let commonBooted = false;
+let adminBooted = false;
 let libBroadcastCh = null;
 
 function applyTheme(t, suppressTransition) {
@@ -18,7 +19,7 @@ function applyTheme(t, suppressTransition) {
   }
   root.setAttribute("data-theme", next);
   const metaTc = $("#metaThemeColor");
-  if (metaTc) metaTc.setAttribute("content", next === "light" ? "#f5f7fb" : "#0b0d12");
+  if (metaTc) metaTc.setAttribute("content", next === "light" ? "#f2f2f5" : "#111214");
   try { localStorage.setItem("ebook_stack_theme", next); } catch (_) { }
   const btn = $("#btnTheme");
   if (btn) {
@@ -112,6 +113,7 @@ export function setMainView(viewName) {
 }
 
 export function switchDrawerTab(tabName) {
+  if (!appState.currentUser || appState.currentUser.role !== "admin") return;
   const next = DRAWER_TABS.includes(tabName) ? tabName : "pool";
   document.querySelectorAll(".drawer-tab[data-drawer-tab]").forEach((btn) => {
     const active = btn.getAttribute("data-drawer-tab") === next;
@@ -288,25 +290,29 @@ function initDrawerTabs() {
 }
 
 function bootAuthenticatedApp() {
-  const isAdmin = !!(appState.currentUser && appState.currentUser.role === "admin");
-  // Non-admin users logging in on / are routed straight to the pure Apple Books /books app
-  if (!isAdmin) {
-    window.location.replace("/books");
-    return;
-  }
+  const user = appState.currentUser;
+  if (!user) return;
+  const isAdmin = user.role === "admin";
 
-  // Legacy deep-link compatibility (#read/<bookId> or #library -> /books)
+  // Preserve legacy admin deep links; members stay on the workbench.
   const h = location.hash || "";
-  if (h.startsWith("#read/") || h === "#library") {
+  if (isAdmin && (h.startsWith("#read/") || h === "#library")) {
     window.location.replace("/books" + h);
     return;
   }
 
-  if (!appBooted) {
-    appBooted = true;
-    document.title = "Z-Library 工作台";
-    if ($("#brandTitle")) $("#brandTitle").textContent = "Z-Library 工作台";
-    if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "Z-Library 工作台，返回搜索首页");
+  document.title = "Z-Library 工作台";
+  if ($("#brandTitle")) $("#brandTitle").textContent = "Z-Library 工作台";
+  if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "Z-Library 工作台，返回搜索首页");
+
+  const adminBtn = $("#btnOpenAdmin");
+  const statusPill = $("#glassStatusPill");
+  if (adminBtn) adminBtn.classList.toggle("hide", !isAdmin);
+  if ($("#quotaStageWrap")) $("#quotaStageWrap").classList.toggle("hide", !isAdmin);
+  if (statusPill) statusPill.classList.toggle("hide", !isAdmin);
+
+  if (!commonBooted) {
+    commonBooted = true;
     initTransferPopover();
     initTransferTabs();
     initSearchDl({
@@ -315,25 +321,21 @@ function bootAuthenticatedApp() {
         broadcastLibraryUpdate();
       },
     });
-    initPool({ refreshStatus });
-    initNetwork({ loadPool, refreshStatus });
-    initUiUpdate();
+    if (statusPill) statusPill.onclick = () => openAdminDrawer("pool");
     if (typeof BroadcastChannel !== "undefined") {
       try {
         libBroadcastCh = new BroadcastChannel(CHANNEL_NAME);
         libBroadcastCh.onmessage = (ev) => {
           const data = ev && ev.data;
           if (!data) return;
-          if (data.type === "library-updated") {
+          if (data.type === "library-updated" && appState.currentUser) {
             refreshLibraryBadge();
           } else if (data.type === "auth-changed") {
-            const prevUid = appState.currentUser ? appState.currentUser.id : "";
+            const prevUser = appState.currentUser;
             refreshAuthState().then((me) => {
               if (!me || !me.authenticated || !me.user) {
                 window.location.replace("/");
-              } else if (me.user.role !== "admin") {
-                window.location.replace("/books");
-              } else if (me.user.id !== prevUid) {
+              } else if (!prevUser || me.user.id !== prevUser.id || me.user.role !== prevUser.role) {
                 window.location.reload();
               }
             });
@@ -341,20 +343,34 @@ function bootAuthenticatedApp() {
         };
       } catch (_) { }
     }
-  } else {
-    document.title = "Z-Library 工作台";
-    if ($("#brandTitle")) $("#brandTitle").textContent = "Z-Library 工作台";
-    if ($("#brandHome")) $("#brandHome").setAttribute("aria-label", "Z-Library 工作台，返回搜索首页");
-    refreshUiUpdateStatus();
   }
 
-  loadPool().then(() => {
-    const accs = (appState.lastPool && appState.lastPool.accounts) || [];
-    if (!accs.length) refreshStatus();
-  });
+  if (isAdmin && !adminBooted) {
+    adminBooted = true;
+    initPool({ refreshStatus });
+    initNetwork({ loadPool, refreshStatus });
+    initUiUpdate();
+  }
+
+  if (isAdmin) {
+    loadPool().then(() => {
+      const accs = (appState.lastPool && appState.lastPool.accounts) || [];
+      if (!accs.length) refreshStatus();
+    });
+    refreshUiUpdateStatus();
+  } else {
+    refreshStatus();
+  }
   pollJobs({ includeFiles: false });
   refreshLibraryBadge();
   syncRecentQueriesFromAccount();
+  api("/api/app/latest").then((release) => {
+    const link = $("#topApkDownloadLink");
+    if (!link || !appState.currentUser || appState.currentUser.id !== user.id) return;
+    const available = !!(release && release.available);
+    if (available) link.setAttribute("href", "/api/app/download");
+    link.classList.toggle("hide", !available);
+  });
 }
 
 async function bootstrap() {
@@ -389,14 +405,10 @@ async function bootstrap() {
 
   const me = await initAuth({
     portal: "unified",
-    onAuthenticated: (nextMe) => {
-      if (nextMe && nextMe.user && nextMe.user.role !== "admin") {
-        window.location.replace("/books");
-        return;
-      }
-      bootAuthenticatedApp();
-    },
+    onAuthenticated: bootAuthenticatedApp,
     onLoggedOut: () => {
+      closeAdminDrawer();
+      if ($("#topApkDownloadLink")) $("#topApkDownloadLink").classList.add("hide");
       appState.lastPool = null;
       appState.lastDomains = null;
       appState.lastProxies = null;
@@ -408,13 +420,7 @@ async function bootstrap() {
     },
     onOpenUsersTab: () => openAdminDrawer("users"),
   });
-  if (me && me.authenticated) {
-    if (me.user && me.user.role !== "admin") {
-      window.location.replace("/books");
-      return;
-    }
-    bootAuthenticatedApp();
-  }
+  if (me && me.authenticated) bootAuthenticatedApp();
 }
 
 bootstrap();

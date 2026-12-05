@@ -33,6 +33,15 @@ function setReplenishState(disabled, label) {
 }
 
 export function updateQuotaSummary() {
+  const quotaStage = $("#quotaStageWrap");
+  const statusPill = $("#glassStatusPill");
+  if (!(appState.currentUser && appState.currentUser.role === "admin")) {
+    if (quotaStage) quotaStage.classList.add("hide");
+    if (statusPill) statusPill.classList.add("hide");
+    return;
+  }
+  if (quotaStage) quotaStage.classList.remove("hide");
+
   let totalLeft = 0;
   let totalCap = 0;
   let hasData = false;
@@ -77,6 +86,13 @@ export function updateQuotaSummary() {
   }
   if ($("#kpiOkAcc")) $("#kpiOkAcc").textContent = okAcc + " / " + accs.length;
   if ($("#kpiTotalQuota")) $("#kpiTotalQuota").textContent = hasData ? String(totalLeft) : "—";
+
+  if (statusPill) statusPill.classList.toggle("hide", accs.length === 0);
+  const statusText = $("#glassStatusText");
+  if (statusText && accs.length > 0) {
+    statusText.textContent = okAcc + " / " + accs.length + " 账号池在线" +
+      (hasData ? (" · 余量 " + totalLeft + (totalCap ? " / " + totalCap : "")) : "");
+  }
 
   const stEl = $("#state");
   if (stEl && accs.length > 0) {
