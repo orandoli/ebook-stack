@@ -172,7 +172,8 @@ def test_session_auth_setup_rbac_password_and_prefs(tmp_path: Path):
         assert client.get("/api/sources").status_code == 200
         assert client.get("/api/pool").status_code == 403
         assert client.get("/api/pool?refresh=1").status_code == 403
-        assert client.get("/api/jobs").status_code == 403
+        # Regular users now see only their own (empty) download job list on /api/jobs
+        assert client.get("/api/jobs").json() == {"jobs": []}
         assert client.get("/api/admin/sources").status_code == 403
         assert client.post("/api/pool/check").status_code == 403
         assert client.get("/api/auth/users").status_code == 403

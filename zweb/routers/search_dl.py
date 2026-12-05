@@ -248,6 +248,8 @@ class DownloadReq(BaseModel):
     id: str
     account: str = ""
     mode: str = "ingest"
+    title: str = ""
+    author: str = ""
 
 
 class LocalFileRemoveReq(BaseModel):
@@ -262,15 +264,28 @@ def make_router(
     auth = [Depends(auth_dep)]
     admin = [Depends(admin_dep or auth_dep)]
 
+    def _is_admin_user(user: Any) -> bool:
+        return not isinstance(user, dict) or user.get("role") == "admin"
+
     @router.post("/api/search")
-    async def search(req: SearchReq, request: Request, user: Any = Depends(admin_dep or auth_dep)):
+    async def search(req: SearchReq, request: Request, user: Any = Depends(auth_dep)):
+        is_admin = _is_admin_user(user)
         res = await request.app.state.search.search(
             req.query,
             page=req.page,
             count=req.count,
             ext=req.ext,
-            account=req.account,
+            account=(req.account if is_admin else ""),
         )
+        if not is_admin and isinstance(res, dict):
+            res = {k: v for k, v in res.items() if k not in ("account", "domain", "raw")}
+            if isinstance(res.get("results"), list):
+                res["results"] = [
+                    {k: v for k, v in b.items() if k not in ("domain", "account")}
+                    if isinstance(b, dict)
+                    else b
+                    for b in res["results"]
+                ]
         lib = getattr(request.app.state, "library", None)
         uid = user.get("id") if isinstance(user, dict) else "__local__"
         if lib is not None and isinstance(res, dict) and isinstance(res.get("results"), list):
@@ -330,22 +345,31 @@ def make_router(
         )
 
     @router.post("/api/download")
-    async def download(req: DownloadReq, request: Request, user: Any = Depends(admin_dep or auth_dep)):
+    async def download(req: DownloadReq, request: Request, user: Any = Depends(auth_dep)):
+        is_admin = _is_admin_user(user)
         uid = str(user.get("id") or "") if isinstance(user, dict) else ""
+        if not is_admin and req.mode not in ("local", "library"):
+            raise HTTPException(403, "仅管理员可执行服务端目录入库下载")
         return request.app.state.downloads.submit(
             req.id,
-            account=req.account,
+            account=(req.account if is_admin else ""),
             mode=req.mode,
             user_id=uid,
+            book_title=req.title,
+            book_author=req.author,
         )
 
-    @router.get("/api/jobs", dependencies=admin)
-    async def jobs(request: Request):
-        return {"jobs": request.app.state.downloads.list_jobs(limit=40)}
+    @router.get("/api/jobs")
+    async def jobs(request: Request, user: Any = Depends(auth_dep)):
+        if _is_admin_user(user):
+            return {"jobs": request.app.state.downloads.list_jobs(limit=40)}
+        return {"jobs": request.app.state.downloads.list_user_jobs(str(user.get("id") or ""), limit=40)}
 
-    @router.post("/api/jobs/{job_id}/cancel", dependencies=admin)
-    async def cancel_job(job_id: str, request: Request):
-        return request.app.state.downloads.cancel_job(job_id)
+    @router.post("/api/jobs/{job_id}/cancel")
+    async def cancel_job(job_id: str, request: Request, user: Any = Depends(auth_dep)):
+        is_admin = _is_admin_user(user)
+        uid = str(user.get("id") or "") if isinstance(user, dict) else None
+        return request.app.state.downloads.cancel_job(job_id, user_id=uid, is_admin=is_admin)
 
     @router.get("/api/files", dependencies=admin)
     async def files(request: Request):
@@ -355,9 +379,11 @@ def make_router(
     async def download_ingest_file(name: str, request: Request):
         return request.app.state.downloads.download_ingest_file(name)
 
-    @router.get("/api/local-files", dependencies=admin)
-    async def local_files(request: Request):
-        return {"files": request.app.state.downloads.list_local_files()}
+    @router.get("/api/local-files")
+    async def local_files(request: Request, user: Any = Depends(auth_dep)):
+        if _is_admin_user(user):
+            return {"files": request.app.state.downloads.list_local_files()}
+        return {"files": request.app.state.downloads.list_user_local_files(str(user.get("id") or ""))}
 
     @router.get("/api/local-files/{name}")
     async def download_local_file(name: str, request: Request, user: Any = Depends(auth_dep)):
@@ -366,12 +392,20 @@ def make_router(
                 raise HTTPException(403, "无权访问该下载文件")
         return request.app.state.downloads.download_local_file(name)
 
-    @router.post("/api/local-files/remove", dependencies=admin)
-    async def remove_local_file(req: LocalFileRemoveReq, request: Request):
-        return request.app.state.downloads.remove_local_file(req.name)
+    @router.post("/api/local-files/remove")
+    async def remove_local_file(req: LocalFileRemoveReq, request: Request, user: Any = Depends(auth_dep)):
+        is_admin = _is_admin_user(user)
+        uid = str(user.get("id") or "") if isinstance(user, dict) else None
+        return request.app.state.downloads.remove_local_file(
+            req.name, user_id=uid, is_admin=is_admin,
+        )
 
-    @router.delete("/api/local-files/{name}", dependencies=admin)
-    async def delete_local_file(name: str, request: Request):
-        return request.app.state.downloads.remove_local_file(name)
+    @router.delete("/api/local-files/{name}")
+    async def delete_local_file(name: str, request: Request, user: Any = Depends(auth_dep)):
+        is_admin = _is_admin_user(user)
+        uid = str(user.get("id") or "") if isinstance(user, dict) else None
+        return request.app.state.downloads.remove_local_file(
+            name, user_id=uid, is_admin=is_admin,
+        )
 
     return router

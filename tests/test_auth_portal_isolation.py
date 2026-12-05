@@ -312,10 +312,12 @@ def test_default_session_auth_mode_startup_env_admin_and_clean_admin_topbar(tmp_
         )
         assert lg_reader.status_code == 200
         assert lg_reader.json()["user"]["role"] == "user"
-        assert lg_reader.json()["redirectTo"] == "/books"
-        # Visiting / or /admin while logged in as regular reader redirects 302 -> /books and blocks admin APIs
+        assert lg_reader.json()["redirectTo"] == "/"
+        # Visiting / as regular reader serves the workbench (200), /admin redirects 302 -> /
         r_root = client.get("/", follow_redirects=False)
-        assert r_root.status_code == 302 and r_root.headers["location"] == "/books"
+        assert r_root.status_code == 200
+        r_admin_page = client.get("/admin", follow_redirects=False)
+        assert r_admin_page.status_code == 302 and r_admin_page.headers["location"] == "/"
         assert client.get("/api/pool").status_code == 403
         assert client.get("/api/admin/sources").status_code == 403
 
@@ -498,6 +500,123 @@ def test_security_isolation_and_lifecycle_regressions(tmp_path: Path):
         })
         assert dl_svc.user_owns_local_file(bob_uid, "shared_dl.epub") is True
         assert dl_svc.user_owns_local_file(admin_uid, "shared_dl.epub") is False
+
+
+def test_regular_user_workbench_and_download_isolation(tmp_path: Path):
+    settings = _make_settings(tmp_path / "workbench", auth_mode="session")
+    with (
+        TestClient(create_app(settings, cli=_MockCatalogCli())) as admin_cli,
+        TestClient(create_app(settings, cli=_MockCatalogCli())) as alice_cli,
+        TestClient(create_app(settings, cli=_MockCatalogCli())) as bob_cli,
+    ):
+        r_setup = admin_cli.post("/api/auth/setup", json={"username": "admin", "password": "adminpass"})
+        assert r_setup.status_code == 200
+        assert r_setup.json()["redirectTo"] == "/"
+        assert admin_cli.post("/api/auth/users", json={"username": "alice", "password": "alicepass", "role": "user"}).status_code == 200
+        assert admin_cli.post("/api/auth/users", json={"username": "bob", "password": "bobpass", "role": "user"}).status_code == 200
+
+        # Unified portal login for regular user redirects to '/', reader portal to '/books'
+        lg_a = alice_cli.post("/api/auth/login", json={"username": "alice", "password": "alicepass", "portal": "unified"})
+        assert lg_a.status_code == 200 and lg_a.json()["redirectTo"] == "/"
+        alice_uid = lg_a.json()["user"]["id"]
+        lg_b = bob_cli.post("/api/auth/login", json={"username": "bob", "password": "bobpass", "portal": "unified"})
+        assert lg_b.status_code == 200 and lg_b.json()["redirectTo"] == "/"
+        bob_uid = lg_b.json()["user"]["id"]
+        assert alice_cli.post("/api/auth/logout").status_code == 200
+        lg_reader = alice_cli.post("/api/auth/login", json={"username": "alice", "password": "alicepass", "portal": "reader"})
+        assert lg_reader.json()["redirectTo"] == "/books"
+
+        # Regular user: / serves workbench 200, /admin redirects 302 -> '/'
+        r_root = alice_cli.get("/", follow_redirects=False)
+        assert r_root.status_code == 200
+        assert r_root.headers.get("cache-control") == "no-store"
+        r_admin_page = alice_cli.get("/admin", follow_redirects=False)
+        assert r_admin_page.status_code == 302 and r_admin_page.headers["location"] == "/"
+
+        # /api/status exposes only version + loggedIn for non-admins
+        st = alice_cli.get("/api/status").json()
+        assert set(st) == {"version", "loggedIn"}
+
+        # Regular user can search, but mirror domain/account/raw are stripped
+        sr = alice_cli.post("/api/search", json={"query": "三体"})
+        assert sr.status_code == 200
+        body = sr.json()
+        assert "account" not in body and "domain" not in body and "raw" not in body
+        assert body["results"][0]["title"] == "三体"
+        assert "hidden-admin-domain" not in json.dumps(body)
+        assert all("domain" not in b and "account" not in b for b in body["results"])
+
+        # Regular user download: local/library allowed, ingest/both blocked
+        assert alice_cli.post("/api/download", json={"id": "501:aaa", "mode": "ingest"}).status_code == 403
+        assert alice_cli.post("/api/download", json={"id": "501:aaa", "mode": "both"}).status_code == 403
+        dl_local = alice_cli.post(
+            "/api/download",
+            json={"id": "501:aaa", "mode": "local", "title": "三体", "author": "刘慈欣"},
+        )
+        assert dl_local.status_code == 200 and dl_local.json()["mode"] == "local"
+
+        # Multi-user job isolation on /api/jobs and /api/jobs/{id}/cancel
+        dl_svc = admin_cli.app.state.downloads
+        dl_svc._jobs.upsert({
+            "id": "jalicejob1", "ref": "501:aaa", "mode": "local", "status": "queued",
+            "userId": alice_uid, "bookTitle": "Alice Book", "createdAt": 100.0,
+        })
+        dl_svc._jobs.upsert({
+            "id": "jbobjob1", "ref": "501:bbb", "mode": "library", "status": "queued",
+            "userId": bob_uid, "bookTitle": "Bob Book", "createdAt": 101.0,
+        })
+        a_jobs = alice_cli.get("/api/jobs").json()["jobs"]
+        assert [j["id"] for j in a_jobs if j["id"].startswith("j")] == [
+            j["id"] for j in a_jobs if j["id"].startswith("j")
+        ]
+        assert any(j["id"] == "jalicejob1" and j["title"] == "Alice Book" for j in a_jobs)
+        assert not any(j["id"] == "jbobjob1" for j in a_jobs)
+        assert all("path" not in j and "account" not in j for j in a_jobs)
+        b_jobs = bob_cli.get("/api/jobs").json()["jobs"]
+        assert any(j["id"] == "jbobjob1" for j in b_jobs)
+        assert not any(j["id"] == "jalicejob1" for j in b_jobs)
+
+        # Bob cannot cancel Alice's job (404), Alice can cancel her own
+        assert bob_cli.post("/api/jobs/jalicejob1/cancel").status_code == 404
+        assert alice_cli.post("/api/jobs/jbobjob1/cancel").status_code == 404
+        assert alice_cli.post("/api/jobs/jalicejob1/cancel").status_code == 200
+
+        # Multi-user local-file isolation on /api/local-files, download, and remove
+        settings.local_download_dir.mkdir(parents=True, exist_ok=True)
+        (settings.local_download_dir / "alice_file.epub").write_bytes(b"alice-bytes")
+        (settings.local_download_dir / "bob_file.epub").write_bytes(b"bob-bytes")
+        dl_svc._jobs.upsert({
+            "id": "jfa1", "ref": "501:aaa", "mode": "local", "status": "done",
+            "userId": alice_uid, "downloadUrl": "/api/local-files/alice_file.epub",
+            "fileName": "alice_file.epub", "size": 11, "createdAt": 10.0, "endedAt": 10.0,
+        })
+        dl_svc._jobs.upsert({
+            "id": "jfb1", "ref": "501:bbb", "mode": "local", "status": "done",
+            "userId": bob_uid, "downloadUrl": "/api/local-files/bob_file.epub",
+            "fileName": "bob_file.epub", "size": 9, "createdAt": 11.0, "endedAt": 11.0,
+        })
+        assert [f["name"] for f in alice_cli.get("/api/local-files").json()["files"]] == ["alice_file.epub"]
+        assert [f["name"] for f in bob_cli.get("/api/local-files").json()["files"]] == ["bob_file.epub"]
+
+        assert alice_cli.get("/api/local-files/alice_file.epub").content == b"alice-bytes"
+        assert bob_cli.get("/api/local-files/alice_file.epub").status_code == 403
+        assert bob_cli.post("/api/local-files/remove", json={"name": "alice_file.epub"}).status_code == 403
+        assert bob_cli.delete("/api/local-files/alice_file.epub").status_code == 403
+        assert (settings.local_download_dir / "alice_file.epub").is_file()
+
+        rem = alice_cli.post("/api/local-files/remove", json={"name": "alice_file.epub"})
+        assert rem.status_code == 200 and rem.json()["files"] == []
+        assert not (settings.local_download_dir / "alice_file.epub").exists()
+        assert (settings.local_download_dir / "bob_file.epub").is_file()
+
+        # Unsafe filename validation still comes first (400)
+        assert alice_cli.post("/api/local-files/remove", json={"name": "../etc/passwd"}).status_code == 400
+
+        # Admin-only surface stays 403 for regular users
+        for path in ("/api/pool", "/api/files", "/api/admin/sources", "/api/proxies"):
+            assert alice_cli.get(path).status_code == 403, path
+        assert alice_cli.post("/api/ui-update/check").status_code == 403
+        assert alice_cli.get("/api/auth/users").status_code == 403
 
 
 def test_email_format_admin_and_reader_usernames(tmp_path: Path):

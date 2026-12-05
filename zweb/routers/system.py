@@ -59,8 +59,6 @@ def make_router(
     @router.get("/")
     async def index(request: Request, user: Any = Depends(opt_dep)):
         _check_basic(request, user)
-        if isinstance(user, dict) and user.get("role") != "admin":
-            return RedirectResponse(url="/books", status_code=302)
         return FileResponse(
             str(request.app.state.settings.static_dir / "index.html"),
             headers={"Cache-Control": "no-store"},
@@ -70,7 +68,7 @@ def make_router(
     async def admin_page(request: Request, user: Any = Depends(opt_dep)):
         _check_basic(request, user)
         if isinstance(user, dict) and user.get("role") != "admin":
-            return RedirectResponse(url="/books", status_code=302)
+            return RedirectResponse(url="/", status_code=302)
         return FileResponse(
             str(request.app.state.settings.static_dir / "index.html"),
             headers={"Cache-Control": "no-store"},

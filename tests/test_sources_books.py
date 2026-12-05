@@ -93,18 +93,17 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
             json={"username": "reader1", "password": "readerpass", "role": "user"},
         ).status_code == 200
 
-        # Login as non-admin reader1 -> / and /admin redirect to /books
+        # Login as non-admin reader1 -> / serves the workbench, /admin redirects to /
         assert client.post("/api/auth/logout").status_code == 200
         assert client.get("/books", follow_redirects=False).status_code == 302
         assert client.post("/api/auth/login", json={"username": "reader1", "password": "readerpass"}).status_code == 200
 
         r_root = client.get("/", follow_redirects=False)
-        assert r_root.status_code == 302
-        assert r_root.headers["location"] == "/books"
+        assert r_root.status_code == 200
 
         r_admin = client.get("/admin", follow_redirects=False)
         assert r_admin.status_code == 302
-        assert r_admin.headers["location"] == "/books"
+        assert r_admin.headers["location"] == "/"
 
         # Authenticated /books itself loads 200 and preserves Apple Books UI & zero Z-Library leaks
         r_books = client.get("/books")
@@ -145,10 +144,19 @@ def test_books_route_and_non_admin_redirect(tmp_path: Path):
         assert client.get("/api/admin/sources").status_code == 403
         assert client.post("/api/admin/sources", json={"id": "zlib", "enabled": False}).status_code == 403
         assert client.get("/api/pool").status_code == 403
-        assert client.get("/api/jobs").status_code == 403
-        assert client.post("/api/search", json={"query": "test"}).status_code == 403
-        assert client.post("/api/download", json={"id": "101:abc"}).status_code == 403
         assert client.post("/api/library/import-cache", json={}).status_code == 403
+
+        # Regular users may list their own jobs and search, but ingest download stays admin-only
+        assert client.get("/api/jobs").status_code == 200
+        sr = client.post("/api/search", json={"query": "test"})
+        assert sr.status_code == 200
+        sr_body = sr.json()
+        assert "account" not in sr_body and "domain" not in sr_body and "raw" not in sr_body
+        assert "secret-mirror" not in json.dumps(sr_body)
+        assert "acc-secret-01" not in json.dumps(sr_body)
+        assert all("domain" not in b and "account" not in b for b in sr_body["results"])
+        assert client.post("/api/download", json={"id": "101:abc", "mode": "ingest"}).status_code == 403
+        assert client.post("/api/download", json={"id": "101:abc", "mode": "both"}).status_code == 403
         st_user = client.get("/api/status").json()
         assert "domain" not in st_user
         assert "pool" not in st_user

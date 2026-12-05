@@ -212,6 +212,9 @@ class DownloadWorkerPool:
             "status": status,
             "bookId": str(j.get("bookId") or ""),
             "title": str(j.get("bookTitle") or j.get("name") or ""),
+            "name": str(j.get("name") or j.get("bookTitle") or ""),
+            "fileName": str(j.get("fileName") or ""),
+            "size": j.get("size"),
             "author": str(j.get("bookAuthor") or ""),
             "downloadUrl": str(j.get("downloadUrl") or ""),
             "error": err_msg,
@@ -231,6 +234,23 @@ class DownloadWorkerPool:
                 (uid, max(1, int(limit))),
             ).fetchall()
         return [self.sanitize_user_job(json.loads(r[0])) for r in rows]
+
+    def list_user_jobs(self, user_id: str, limit: int = 40) -> list[dict[str, Any]]:
+        uid = (user_id or "").strip()
+        if not uid:
+            return []
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM download_jobs "
+                "WHERE json_extract(payload_json, '$.userId') = ? "
+                "ORDER BY created_at DESC, id LIMIT ?",
+                (uid, max(1, int(limit))),
+            ).fetchall()
+        return [self.sanitize_user_job(json.loads(r[0])) for r in rows]
+
+    def list_user_local_files(self, user_id: str) -> list[dict[str, Any]]:
+        uid = str(user_id or "")
+        return [it for it in self.list_local_files() if self.user_owns_local_file(uid, it["name"])]
 
     def user_owns_local_file(self, user_id: str, name: str) -> bool:
         uid = (user_id or "").strip()
@@ -295,9 +315,11 @@ class DownloadWorkerPool:
         self._queue.put_nowait(job_id)
         return {"job": job_id, "mode": cleaned_mode}
 
-    def cancel_job(self, job_id: str) -> dict[str, Any]:
+    def cancel_job(self, job_id: str, user_id: Optional[str] = None, is_admin: bool = True) -> dict[str, Any]:
         job = self._jobs.get(job_id)
         if job is None:
+            raise HTTPException(404, "job not found")
+        if not is_admin and str(job.get("userId") or "") != str(user_id or ""):
             raise HTTPException(404, "job not found")
         if job.get("status") in ("done", "error", "cancelled"):
             raise HTTPException(409, f"job already {job.get('status')}")
@@ -501,7 +523,12 @@ class DownloadWorkerPool:
     def download_local_file(self, name: str) -> FileResponse:
         return safe_download_response(self._settings.local_download_dir, name)
 
-    def remove_local_file(self, name: str) -> dict[str, Any]:
-        target = resolve_safe_file(self._settings.local_download_dir, (name or "").strip())
+    def remove_local_file(self, name: str, *, user_id: Optional[str] = None, is_admin: bool = True) -> dict[str, Any]:
+        cleaned = (name or "").strip()
+        target = resolve_safe_file(self._settings.local_download_dir, cleaned)
+        if not is_admin and not self.user_owns_local_file(str(user_id or ""), cleaned):
+            raise HTTPException(403, "无权删除该下载文件")
         target.unlink()
-        return {"ok": True, "files": self.list_local_files()}
+        if is_admin:
+            return {"ok": True, "files": self.list_local_files()}
+        return {"ok": True, "files": self.list_user_local_files(str(user_id or ""))}

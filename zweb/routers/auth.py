@@ -103,7 +103,7 @@ def make_router(
         user = auth_svc.setup_first_admin(req.username, req.password)
         token, max_age = auth_svc.create_session(user["id"], request.headers.get("user-agent", ""))
         _set_session_cookie(response, request, token, max_age)
-        redirect_to = "/books" if user.get("role") != "admin" else "/"
+        redirect_to = "/books" if req.portal == "reader" and user.get("role") != "admin" else "/"
         return {"ok": True, "user": user, "redirectTo": redirect_to}
 
     @router.post("/api/auth/login")
@@ -113,7 +113,7 @@ def make_router(
         user = auth_svc.login(req.username, req.password, portal=req.portal, client_ip=client_ip)
         token, max_age = auth_svc.create_session(user["id"], request.headers.get("user-agent", ""))
         _set_session_cookie(response, request, token, max_age)
-        redirect_to = "/books" if user.get("role") != "admin" else "/"
+        redirect_to = "/books" if req.portal == "reader" and user.get("role") != "admin" else "/"
         return {"ok": True, "user": user, "redirectTo": redirect_to}
 
     @router.post("/api/auth/logout")
