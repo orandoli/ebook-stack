@@ -23,12 +23,14 @@ import {
   initReader,
   openReader,
   closeReader,
+  pulseActiveReading,
   getTodayReadingStats,
   getReadingGoalSummary,
   setDailyReadingGoal,
   setReadingStatsUser,
   flushGoalSyncNow,
 } from "./reader.js";
+import { initMiniReader, openMiniReader, toggleMiniReader, isMiniReaderOpen } from "./mini-reader.js";
 
 const VIEW_MODE_KEY = "ebook_zweb_lib_view";
 const SEARCH_HIST_PREFIX = "ebook_books_search_hist_v2:";
@@ -700,8 +702,12 @@ function openBookContextMenu(bookId, anchorBtn, opts) {
   const removeContinueHtml = options.inContinue
     ? '<button type="button" class="bk-ctx-item" id="bkCtxHideCont" role="menuitem"><span>从“继续阅读”移除</span>' + ICON_EYE_OFF + "</button>"
     : "";
+  const miniReadHtml = window.innerWidth > 820 && book.ext !== "pdf"
+    ? '<button type="button" class="bk-ctx-item bk-desk-only" id="bkCtxMiniRead" role="menuitem"><span>在迷你窗阅读</span>' + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="10" width="7" height="8" rx="1.5"/></svg>' + "</button>"
+    : "";
 
   menu.innerHTML =
+    miniReadHtml +
     '<button type="button" class="bk-ctx-item" id="bkCtxShare" role="menuitem"><span>分享图书</span>' + ICON_IOS_SHARE + "</button>" +
     '<button type="button" class="bk-ctx-item" id="bkCtxWant" role="menuitem"><span>' + (isWant ? "移出欲读清单" : "添加到欲读清单") + "</span>" + (isWant ? ICON_IOS_CIRCLE_MINUS : ICON_IOS_CIRCLE_PLUS) + "</button>" +
     '<button type="button" class="bk-ctx-item" id="bkCtxCols" role="menuitem"><span>添加到藏书</span>' + ICON_IOS_COL_ADD + "</button>" +
@@ -714,6 +720,13 @@ function openBookContextMenu(bookId, anchorBtn, opts) {
   bd.setAttribute("aria-hidden", "false");
   positionFloatingMenu(menu, anchorBtn);
 
+  const btnMiniRead = $("#bkCtxMiniRead");
+  if (btnMiniRead) {
+    btnMiniRead.onclick = () => {
+      closeBookContextMenu();
+      openMiniReader({ bookId: book.id, view: "reader" });
+    };
+  }
   const btnShare = $("#bkCtxShare");
   if (btnShare) {
     btnShare.onclick = () => {
@@ -946,6 +959,16 @@ function bindBookActions(container) {
       openReader(bid);
     };
     el.onclick = activate;
+    if (window.innerWidth > 820) {
+      el.setAttribute("draggable", "true");
+      el.ondragstart = (ev) => {
+        const bid = el.getAttribute("data-open-book") || "";
+        if (!bid || !ev.dataTransfer) return;
+        ev.dataTransfer.effectAllowed = "copy";
+        ev.dataTransfer.setData("text/x-ebook-id", bid);
+        ev.dataTransfer.setData("text/plain", bid);
+      };
+    }
     const tag = (el.tagName || "").toLowerCase();
     if (tag !== "button" && tag !== "a") {
       el.setAttribute("tabindex", "0");
@@ -2522,6 +2545,7 @@ async function initBooksUi() {
     }
   };
   if ($("#bkDeskUploadBtn")) $("#bkDeskUploadBtn").onclick = triggerUpload;
+  if ($("#bkDeskMiniBtn")) $("#bkDeskMiniBtn").onclick = () => toggleMiniReader();
   if ($("#bkEmptyUpload")) $("#bkEmptyUpload").onclick = triggerUpload;
   if ($("#bkFileInput")) {
     $("#bkFileInput").onchange = (e) => handleUploadFiles(e.target.files);
@@ -2905,10 +2929,44 @@ async function initBooksUi() {
       renderGoalWidgets();
       if (isLoggedIn()) refreshAllLibraryData({ silent: true });
     },
+    onEnterMiniReader: (snap) => {
+      if (snap && snap.bookId) {
+        openMiniReader({
+          bookId: snap.bookId,
+          chapterIdx: snap.chapterIdx,
+          scrollRatio: snap.scrollRatio,
+          view: "reader",
+        });
+      }
+    },
     onClose: () => {
       applyBooksTheme(document.documentElement.getAttribute("data-theme") || "dark", false);
       renderGoalWidgets();
       if (isLoggedIn()) refreshAllLibraryData({ silent: true });
+    },
+  });
+
+  initMiniReader({
+    getBooksList: () => {
+      const all = (allBooksPayload && Array.isArray(allBooksPayload.books)) ? allBooksPayload.books : null;
+      if (all && all.length) return all;
+      return (libPayload && Array.isArray(libPayload.books)) ? libPayload.books : [];
+    },
+    onOpenFullReader: (snap) => {
+      if (snap && snap.bookId) {
+        openReader(snap.bookId, {
+          chapterIdx: snap.chapterIdx,
+          scrollRatio: snap.scrollRatio,
+        });
+      }
+    },
+    onProgressSaved: () => {
+      renderGoalWidgets();
+      if (isLoggedIn()) refreshAllLibraryData({ silent: true });
+    },
+    onReadingPulse: () => {
+      pulseActiveReading();
+      renderGoalWidgets();
     },
   });
 
@@ -2920,6 +2978,7 @@ async function initBooksUi() {
     if (document.hidden || !isLoggedIn()) return;
     const readerEl = $("#readerOverlay");
     if (readerEl && !readerEl.classList.contains("hide")) return;
+    if (isMiniReaderOpen()) return;
     const now = Date.now();
     if (now - lastVisibilitySyncAt < 3000) return;
     lastVisibilitySyncAt = now;

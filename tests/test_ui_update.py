@@ -363,3 +363,39 @@ def test_reader_toc_sync_and_locate_current_wiring():
     assert "rememberLazyListState" in reader_kt
     assert "定位当前" in reader_kt
 
+
+def test_desktop_qq_mini_window_reader_wiring():
+    import re
+    from pathlib import Path
+
+    static = Path(__file__).resolve().parent.parent / "zweb" / "static"
+    books_html = (static / "books.html").read_text(encoding="utf-8")
+    for marker in (
+        'id="bkDeskMiniBtn"',
+        'id="btnReaderMiniMode"',
+        'id="miniReaderRoot"',
+        "/static/css/mini-reader.css",
+        "/static/js/mini-reader.js",
+    ):
+        assert marker in books_html
+    assert "Z-Library" not in books_html
+
+    mini_path = static / "js" / "mini-reader.js"
+    assert mini_path.is_file()
+    mini_js = mini_path.read_text(encoding="utf-8")
+    for marker in ("documentPictureInPicture", "拖拽图书到迷你窗", "Ctrl + Alt + E", "工作便签"):
+        assert marker in mini_js
+    assert "requestFullscreen" not in mini_js
+
+    books_main_js = (static / "js" / "books-main.js").read_text(encoding="utf-8")
+    for marker in ("initMiniReader", "toggleMiniReader", "text/x-ebook-id"):
+        assert marker in books_main_js
+
+    reader_js = (static / "js" / "reader.js").read_text(encoding="utf-8")
+    for name in ("getActiveReaderSnapshot", "pulseActiveReading"):
+        assert re.search(
+            rf"\bexport\s+(?:(?:async\s+)?function|const)\s+{name}\b"
+            rf"|\bexport\s*\{{[^}}]*\b{name}\b[^}}]*\}}",
+            reader_js,
+        ), f"Missing reader.js export: {name}"
+

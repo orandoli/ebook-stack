@@ -1,5 +1,14 @@
 /* ebook-stack v2.0 · Apple Books Inspired Library, Auth Overlay & Full-Screen Reader (WCAG AA, Zero Yellow/Amber) */
 
+.r-pill-mini.r-desk-mini-btn {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+@media (max-width: 820px) {
+  .r-desk-mini-btn { display: none !important; }
+}
+
 /* ================= Topbar Active & User Menu ================= */
 .tb-btn.active {
   background: var(--acc-soft);

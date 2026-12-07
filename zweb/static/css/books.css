@@ -76,6 +76,22 @@ body.books-body {
   flex-direction: column;
 }
 
+@media (min-width: 821px) {
+  [data-open-book][draggable="true"] {
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Drag the card rather than starting a separate native cover-image drag. */
+  [data-open-book][draggable="true"] img {
+    -webkit-user-drag: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .bk-desk-only { display: none !important; }
+}
+
 /* ==================== Desktop Top Navigation (> 820px) ==================== */
 .bk-topnav {
   position: sticky;

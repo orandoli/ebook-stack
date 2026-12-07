@@ -1,16 +1,16 @@
 {
-  "version": "2.6.0",
-  "publishedAt": "2026-12-05T08:53:10Z",
-  "notes": "Open workbench to all users with admin-only settings and Apple Studio redesign",
+  "version": "2.7.0",
+  "publishedAt": "2026-12-07T08:38:02Z",
+  "notes": "Add desktop QQ-style mini-window stealth novel reader",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "4f11d90db4678282d9745f0f4ee33e9c9ec1983761c5bbb4d773617f3427c45f",
+      "sha256": "ea9dd405edaa526095a85be349aa75dbec75212bec09f23b7791d6c974d9f29c",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "9f6da7abc69841877fffd99667e57e7129fa1dbcec780c272ddee261565c97e2"
+          "sha256": "edde50ca93894e381d26cfa8c4bf29fc5c52d119fc50820a25dfb955e2e27252"
         },
         {
           "path": "css/tokens.css",
@@ -25,12 +25,17 @@
         {
           "path": "css/reader.css",
           "url": "zweb/static/css/reader.css",
-          "sha256": "0dffd1b4bf7f1194f0eaedf6d2d9dc7489ef583cff8b0d17b01cbb680721f41f"
+          "sha256": "8ef36510919228e4a5d94b946b9cc23874c0160edae679645ec6312d0bf5d2ff"
         },
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "d5683928f6c48b8e1137fe56e53411affb241248ce80e28294308f18c69acd46"
+          "sha256": "e77a8ae1dd7d2f7128a80992addf802b7fea9533f3b216874010bcb8ccf601e2"
+        },
+        {
+          "path": "css/mini-reader.css",
+          "url": "zweb/static/css/mini-reader.css",
+          "sha256": "dd0034c22e24a280ac7c1efab698936064b3a365fb8ce88c9f04ee52d48e848e"
         },
         {
           "path": "js/api.js",
@@ -50,7 +55,12 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "05967a35bde009c942b1f6e12058364754c613b94836492935c1e1189dd3bb44"
+          "sha256": "806fabdad6de86be4f04ffb8748d66923b8278764bbbe7ddf1ca2cdc23828adb"
+        },
+        {
+          "path": "js/mini-reader.js",
+          "url": "zweb/static/js/mini-reader.js",
+          "sha256": "1702497b039581d319921b9420409c861b65d991c5f52e498dc3acabf15191e2"
         },
         {
           "path": "js/main.js",
@@ -60,7 +70,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "84016f824859e040d953f63a0523495750cd7cfd4d9cf2b69830b800ce2ddfdf"
+          "sha256": "0d03d0a68479782bd5f3c7e77fe1025f346f7fa477064c97a9c195773276e777"
         },
         {
           "path": "js/search-dl.js",

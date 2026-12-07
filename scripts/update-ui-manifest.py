@@ -27,10 +27,12 @@ ASSETS = (
     "css/workstation.css",
     "css/reader.css",
     "css/books.css",
+    "css/mini-reader.css",
     "js/api.js",
     "js/auth.js",
     "js/library.js",
     "js/reader.js",
+    "js/mini-reader.js",
     "js/main.js",
     "js/books-main.js",
     "js/search-dl.js",
@@ -75,7 +77,7 @@ def _stamp_html_versions(html_path: Path, version: str, css_names: tuple[str, ..
 
 def update_version_tags(version: str) -> None:
     _stamp_html_versions(INDEX_HTML, version, ("tokens.css", "workstation.css", "reader.css"))
-    _stamp_html_versions(BOOKS_HTML, version, ("tokens.css", "reader.css", "books.css"))
+    _stamp_html_versions(BOOKS_HTML, version, ("tokens.css", "reader.css", "books.css", "mini-reader.css"))
 
     if APP_PY.is_file():
         app_src = APP_PY.read_text(encoding="utf-8")

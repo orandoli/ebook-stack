@@ -1860,7 +1860,7 @@ function toggleOrientationLock() {
 
 // ---- Reader Lifecycle ----
 
-export async function openReader(bookId) {
+export async function openReader(bookId, initialPos) {
   const ov = $("#readerOverlay");
   if (!ov || !bookId) return;
   const myOpenSeq = ++openSeq;
@@ -1936,6 +1936,7 @@ export async function openReader(bookId) {
 
   const isPdf = currentBook.ext === "pdf" || meta.renderMode === "pdf";
   const isDownloadOnly = meta.renderMode === "download";
+  if ($("#btnReaderMiniMode")) $("#btnReaderMiniMode").classList.toggle("hide", isPdf || isDownloadOnly);
   if ($("#readerScroll")) $("#readerScroll").classList.toggle("hide", isPdf);
   if ($("#readerMinimalBot")) $("#readerMinimalBot").classList.toggle("hide", isPdf || isDownloadOnly);
   if ($("#btnReaderCornerMenu")) $("#btnReaderCornerMenu").classList.toggle("hide", isPdf || isDownloadOnly);
@@ -1981,7 +1982,24 @@ export async function openReader(bookId) {
 
   setReaderState("pure");
   const saved = currentBook.progress || {};
-  await loadChapter(saved.chapterIdx || 0, saved.scrollRatio || 0);
+  const startCh = (initialPos && typeof initialPos.chapterIdx === "number") ? initialPos.chapterIdx : (saved.chapterIdx || 0);
+  const startRatio = (initialPos && typeof initialPos.scrollRatio === "number") ? initialPos.scrollRatio : (saved.scrollRatio || 0);
+  await loadChapter(startCh, startRatio);
+}
+
+export function pulseActiveReading() { recordActiveReadingPulse(); }
+
+export function getActiveReaderSnapshot() {
+  if (!isReaderOpen() || !currentBook) return null;
+  flushProgress(false);
+  return {
+    bookId: currentBook.id,
+    ext: currentBook.ext,
+    title: currentBook.title,
+    chapterIdx: currentChapterIdx,
+    chapterTitle: currentChapterTitle,
+    scrollRatio: getCurrentRatio(),
+  };
 }
 
 export function closeReader() {
@@ -2020,6 +2038,16 @@ export function initReader(callbacks) {
 
   if ($("#btnReaderClose")) $("#btnReaderClose").onclick = (e) => { e.stopPropagation(); closeReader(); };
   if ($("#btnReaderJumpBack")) $("#btnReaderJumpBack").onclick = (e) => { e.stopPropagation(); triggerJumpBack(); };
+  if ($("#btnReaderMiniMode")) {
+    $("#btnReaderMiniMode").onclick = (e) => {
+      e.stopPropagation();
+      const snap = getActiveReaderSnapshot();
+      closeReader();
+      if (snap && typeof readerCallbacks.onEnterMiniReader === "function") {
+        readerCallbacks.onEnterMiniReader(snap);
+      }
+    };
+  }
 
   // Bottom-right ≡ corner button opens the 4-row stacked pill menu
   if ($("#btnReaderCornerMenu")) {

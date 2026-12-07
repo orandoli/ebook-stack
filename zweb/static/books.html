@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.6.0">
+<meta name="zweb-ui-version" content="2.7.0">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,13 +22,15 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.6.0-02fe9d">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.6.0-0dffd1">
-<link rel="stylesheet" href="/static/css/books.css?v=2.6.0-d56839">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.7.0-02fe9d">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.7.0-8ef365">
+<link rel="stylesheet" href="/static/css/books.css?v=2.7.0-e77a8a">
+<link rel="stylesheet" href="/static/css/mini-reader.css?v=2.7.0-dd0034">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
 <link rel="modulepreload" href="/static/js/reader.js">
+<link rel="modulepreload" href="/static/js/mini-reader.js">
 </head>
 <body class="books-body">
 
@@ -61,6 +63,13 @@
           <span class="num" id="bkDeskGoalText">0/30分</span>
         </button>
 
+        <button type="button" class="bk-pill-btn" id="bkDeskMiniBtn" title="迷你窗摸鱼阅读 (Ctrl+Alt+E)" aria-label="打开迷你窗阅读">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"/>
+            <rect x="11" y="10" width="7" height="8" rx="1.5"/>
+          </svg>
+          <span>迷你窗</span>
+        </button>
         <a class="bk-pill-btn" href="/" id="bkDeskWorkbenchLink" title="返回搜书下载工作台"><span>搜书台 ↗</span></a>
         <button type="button" class="bk-pill-btn" id="bkDeskUploadBtn" title="上传本地电子书（支持 EPUB / PDF / MOBI / AZW3 / TXT / FB2 / DOCX 等）">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -565,6 +574,7 @@
     <div class="reader-top-right">
       <a class="r-pill-mini hide" id="btnReaderOpenPdf" href="#" target="_blank" rel="noopener" title="在新标签页打开 PDF">新窗口</a>
       <a class="r-pill-mini hide" id="btnReaderDownload" href="#" download title="下载原电子书文件" aria-label="下载原文件">下载</a>
+      <button type="button" class="r-pill-mini r-desk-mini-btn" id="btnReaderMiniMode" title="切换到摸鱼迷你窗 (Ctrl+Alt+E)" aria-label="切换到迷你窗阅读">小窗</button>
       <button type="button" class="r-circle-close" id="btnReaderClose" title="返回书库 (Esc)" aria-label="关闭阅读器">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
@@ -890,6 +900,7 @@
 <!-- 轻提示容器 -->
 <div class="toast-wrap bk-toast-wrap" id="toastWrap" aria-live="polite"></div>
 
+<div id="miniReaderRoot"></div>
 <script type="module" src="/static/js/books-main.js"></script>
 </body>
 </html>
