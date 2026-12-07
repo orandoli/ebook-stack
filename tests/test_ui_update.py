@@ -386,6 +386,10 @@ def test_desktop_qq_mini_window_reader_wiring():
     for marker in ("documentPictureInPicture", "拖拽图书到迷你窗", "Ctrl + Alt + E", "工作便签"):
         assert marker in mini_js
     assert "requestFullscreen" not in mini_js
+    assert "popOutToDesktop" in mini_js
+    assert 'data-rz="nw"' in mini_js
+    assert "setPointerCapture" in mini_js
+    assert ".mini-rz-nw" in (static / "css" / "mini-reader.css").read_text(encoding="utf-8")
 
     books_main_js = (static / "js" / "books-main.js").read_text(encoding="utf-8")
     for marker in ("initMiniReader", "toggleMiniReader", "text/x-ebook-id"):

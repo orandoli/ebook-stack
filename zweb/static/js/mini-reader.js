@@ -42,7 +42,9 @@ const DEFAULT_SETTINGS = {
   pureFoot: false,
 };
 
-const MIN_W = 240, MAX_W = 560, MIN_H = 170, MAX_H = 760;
+const MIN_W = 200, MIN_H = 120;
+const maxWinW = () => Math.max(360, window.innerWidth - 16);
+const maxWinH = () => Math.max(260, window.innerHeight - 16);
 
 function loadJSON(key, fallback) {
   try {
@@ -73,6 +75,8 @@ const S = {
   tocOpen: false,
   pipWin: null,          // Document PiP window
   popupWin: null,        // fallback popup window
+  preferInPage: false,
+  unpinDocking: false,
   saveTimer: 0,
   lastSavedKey: "",
 };
@@ -228,7 +232,14 @@ function buildShellHTML() {
         </div>
       </div>
 
-      <div class="mini-resize-grip" id="miniResizeGrip" title="拖拽调整大小">
+      <div class="mini-rz mini-rz-n" data-rz="n"></div>
+      <div class="mini-rz mini-rz-s" data-rz="s"></div>
+      <div class="mini-rz mini-rz-w" data-rz="w"></div>
+      <div class="mini-rz mini-rz-e" data-rz="e"></div>
+      <div class="mini-rz mini-rz-nw" data-rz="nw"></div>
+      <div class="mini-rz mini-rz-ne" data-rz="ne"></div>
+      <div class="mini-rz mini-rz-sw" data-rz="sw"></div>
+      <div class="mini-resize-grip" id="miniResizeGrip" data-rz="se" title="拖拽调整大小">
         <svg width="10" height="10" ${SVG_ATTRS}><path d="M18 18 L10 10"/><path d="M18 12 L14 8"/></svg>
       </div>
     </div>`;
@@ -268,8 +279,9 @@ function persistSettings() { saveJSON(LS_SET, S.settings); }
 
 function applyGeometry() {
   const g = loadJSON(LS_GEOM, null);
-  const w = Math.min(MAX_W, Math.max(MIN_W, (g && g.w) || 340));
-  const h = Math.min(MAX_H, Math.max(MIN_H, (g && g.h) || 480));
+  const w = Math.min(maxWinW(), Math.max(MIN_W, (g && g.w) || 340));
+  const h = Math.min(maxWinH(), Math.max(MIN_H, (g && g.h) || 480));
+  S.win.classList.toggle("is-compact", h < 210 || w < 260);
   const x = Math.max(12, Math.min(Math.max(12, window.innerWidth - w - 12), (g && g.x != null) ? g.x : (window.innerWidth - w - 24)));
   const y = Math.max(12, Math.min(Math.max(12, window.innerHeight - h - 12), (g && g.y != null) ? g.y : (window.innerHeight - h - 24)));
   S.win.style.width = w + "px";
@@ -536,6 +548,9 @@ function renderBookPicker() {
 export async function openMiniReader(opts = {}) {
   initMiniReader(S.callbacks);
   showWin();
+  if (!opts.inPageOnly && !S.preferInPage && !hasExternalWin()) {
+    await popOutToDesktop({ silentFallback: !!opts.silentFallback });
+  }
   if (opts.bookId) {
     await openMiniBook(opts.bookId, opts);
   } else if (!S.book) {
@@ -811,6 +826,7 @@ function bindDragResize() {
   topbar.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     if (e.target.closest("button, input, .mini-popover")) return;
+    try { topbar.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     const win = host();
     const startX = e.clientX, startY = e.clientY;
     const origX = S.win.offsetLeft, origY = S.win.offsetTop;
@@ -835,26 +851,58 @@ function bindDragResize() {
     win.addEventListener("pointerup", onUp);
   });
 
-  const grip = S.win.querySelector("#miniResizeGrip");
-  grip.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const win = host();
-    const startX = e.clientX, startY = e.clientY;
-    const origW = S.win.offsetWidth, origH = S.win.offsetHeight;
-    const onMove = (ev) => {
-      const w = Math.max(MIN_W, Math.min(MAX_W, origW + (ev.clientX - startX)));
-      const h = Math.max(MIN_H, Math.min(MAX_H, origH + (ev.clientY - startY)));
-      S.win.style.width = w + "px";
-      S.win.style.height = h + "px";
-    };
-    const onUp = () => {
-      win.removeEventListener("pointermove", onMove);
-      win.removeEventListener("pointerup", onUp);
-      persistGeometry();
-    };
-    win.addEventListener("pointermove", onMove);
-    win.addEventListener("pointerup", onUp);
+  S.win.querySelectorAll("[data-rz]").forEach((el) => {
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      const win = host();
+      const rect = S.win.getBoundingClientRect();
+      const startX = e.clientX, startY = e.clientY;
+      const dir = el.getAttribute("data-rz") || "se";
+      S.win.style.transition = "none";
+      const onMove = (ev) => {
+        let newLeft = rect.left;
+        let newTop = rect.top;
+        let newW = rect.width;
+        let newH = rect.height;
+        if (dir.includes("e")) {
+          newW = Math.max(MIN_W, Math.min(window.innerWidth - rect.left - 4, rect.width + (ev.clientX - startX)));
+        }
+        if (dir.includes("w")) {
+          const rightEdge = rect.right;
+          newW = Math.max(MIN_W, Math.min(rightEdge - 4, rect.width - (ev.clientX - startX)));
+          newLeft = rightEdge - newW;
+        }
+        if (dir.includes("s")) {
+          newH = Math.max(MIN_H, Math.min(window.innerHeight - rect.top - 4, rect.height + (ev.clientY - startY)));
+        }
+        if (dir.includes("n")) {
+          const bottomEdge = rect.bottom;
+          newH = Math.max(MIN_H, Math.min(bottomEdge - 4, rect.height - (ev.clientY - startY)));
+          newTop = Math.max(0, bottomEdge - newH);
+          newH = bottomEdge - newTop;
+        }
+        S.win.style.left = newLeft + "px";
+        S.win.style.top = newTop + "px";
+        S.win.style.width = newW + "px";
+        S.win.style.height = newH + "px";
+        S.win.style.right = "auto";
+        S.win.style.bottom = "auto";
+        S.win.classList.toggle("is-compact", newH < 210 || newW < 260);
+      };
+      const onUp = () => {
+        S.win.style.transition = "";
+        win.removeEventListener("pointermove", onMove);
+        win.removeEventListener("pointerup", onUp);
+        win.removeEventListener("pointercancel", onUp);
+        persistGeometry();
+      };
+      win.addEventListener("pointermove", onMove);
+      win.addEventListener("pointerup", onUp);
+      win.addEventListener("pointercancel", onUp);
+    });
   });
 }
 
@@ -909,8 +957,10 @@ function minimizeWin() {
 
 export function toggleMiniReader() {
   initMiniReader(S.callbacks);
-  if (S.win.classList.contains("hide")) showWin();
-  else minimizeWin();
+  if (hasExternalWin()) { closeMiniReader(); return; }
+  if (!S.win.classList.contains("hide")) { minimizeWin(); return; }
+  showWin();
+  if (!S.preferInPage) popOutToDesktop({ silentFallback: false });
 }
 
 export function closeMiniReader() {
@@ -929,57 +979,115 @@ export function isMiniReaderOpen() {
 /* ------------------------------------------------------------------ */
 /* Always-on-Top pin (Document PiP / popup fallback)                    */
 /* ------------------------------------------------------------------ */
-async function togglePin() {
-  const btn = S.win.querySelector("#miniBtnPin");
-  if (S.pipWin && !S.pipWin.closed) { S.pipWin.close(); return; }
-  if (S.popupWin && !S.popupWin.closed) { S.popupWin.close(); return; }
+function hasExternalWin() {
+  return Boolean((S.pipWin && !S.pipWin.closed) || (S.popupWin && !S.popupWin.closed));
+}
 
-  const curW = Math.round(S.win.offsetWidth || 360);
-  const curH = Math.round(S.win.offsetHeight || 480);
-  const theme = document.documentElement.getAttribute("data-theme") || "dark";
-
-  if ("documentPictureInPicture" in window) {
-    try {
-      const pipWin = await window.documentPictureInPicture.requestWindow({
-        width: Math.max(240, curW), height: Math.max(170, curH),
-      });
-      S.pipWin = pipWin;
-      pipWin.document.title = "便签";
-      pipWin.document.documentElement.setAttribute("data-theme", theme);
-      copyStylesInto(pipWin.document);
-      pipWin.document.body.className = "mini-pip-body";
-      S.win.classList.add("is-pip-hosted");
-      pipWin.document.body.appendChild(S.win);
-      btn.setAttribute("aria-pressed", "true");
-      bindKeyboard(pipWin);
-      bindGlobalShortcut(pipWin);
-      pipWin.addEventListener("pagehide", dockBackToMainPage);
-      return;
-    } catch { /* fall through to popup path */ }
-  }
-
-  /* Fallback: discreet popup window */
-  const popup = window.open("", "ebook_mini_pip",
-    "popup=yes,width=" + curW + ",height=" + curH);
-  if (!popup) {
-    showToast("当前浏览器拦截了独立弹窗，已保持页内悬浮小窗", "warn");
+function handleExternalWinClosed() {
+  if (S.unpinDocking) {
+    S.unpinDocking = false;
+    dockBackToMainPage();
+    S.pill.textContent = "迷你窗 · Ctrl+Alt+E";
+    showWin();
     return;
   }
-  S.popupWin = popup;
-  popup.document.open();
-  popup.document.write(
-    "<!DOCTYPE html><html data-theme=\"" + esc(theme) + "\"><head><meta charset=\"utf-8\"><title>便签</title></head><body class=\"mini-pip-body\"></body></html>"
-  );
-  popup.document.close();
-  copyStylesInto(popup.document);
-  popup.document.title = "便签";
+  // User closed the OS desktop window with the native × button.
+  flushProgress();
+  dockBackToMainPage();
+  S.pill.textContent = "迷你窗 · Ctrl+Alt+E";
+  S.win.classList.add("hide");
+  S.pill.classList.add("hide");
+}
+
+async function popOutToDesktop(opts = {}) {
+  if (hasExternalWin()) {
+    try { (S.pipWin || S.popupWin).focus(); } catch { /* ignore */ }
+    return true;
+  }
+  const g = loadJSON(LS_GEOM, null);
+  const curW = Math.max(MIN_W, Math.round((g && g.w) || S.win.offsetWidth || 340));
+  const curH = Math.max(MIN_H, Math.round((g && g.h) || S.win.offsetHeight || 480));
+  const theme = document.documentElement.getAttribute("data-theme") || "dark";
+  const btn = S.win.querySelector("#miniBtnPin");
+  let extWin = null;
+  if ("documentPictureInPicture" in window) {
+    try {
+      extWin = await window.documentPictureInPicture.requestWindow({ width: curW, height: curH });
+      S.pipWin = extWin;
+    } catch { extWin = null; }
+  }
+  if (!extWin) {
+    extWin = window.open("", "ebook_mini_pip",
+      "popup=yes,resizable=yes,width=" + curW + ",height=" + curH +
+      ",left=" + Math.max(20, ((window.screen && window.screen.availWidth) || 1440) - curW - 40) +
+      ",top=" + Math.max(40, ((window.screen && window.screen.availHeight) || 900) - curH - 80));
+    S.popupWin = extWin;
+  }
+  if (!extWin) {
+    applyGeometry();
+    if (btn) {
+      btn.setAttribute("aria-pressed", "false");
+      btn.setAttribute("title", "弹出独立桌面悬浮窗（可拖到桌面任意位置）");
+    }
+    if (!opts.silentFallback) {
+      showToast("当前内置预览限制外部窗口，用系统 Chrome / Edge 打开即可脱离网页在桌面任意位置悬浮", "warn");
+    }
+    return false;
+  }
+  if (extWin === S.popupWin) {
+    extWin.document.open();
+    extWin.document.write(
+      "<!DOCTYPE html><html data-theme=\"" + esc(theme) + "\"><head><meta charset=\"utf-8\"><title>便签</title></head><body class=\"mini-pip-body\"></body></html>"
+    );
+    extWin.document.close();
+  } else {
+    extWin.document.documentElement.setAttribute("data-theme", theme);
+  }
+  copyStylesInto(extWin.document);
+  extWin.document.title = "便签";
+  extWin.document.body.className = "mini-pip-body";
   S.win.classList.add("is-pip-hosted");
-  popup.document.body.appendChild(S.win);
-  btn.setAttribute("aria-pressed", "true");
-  bindKeyboard(popup);
-  bindGlobalShortcut(popup);
-  popup.addEventListener("pagehide", dockBackToMainPage);
-  popup.addEventListener("beforeunload", dockBackToMainPage);
+  extWin.document.body.appendChild(S.win);
+  if (btn) {
+    btn.setAttribute("aria-pressed", "true");
+    btn.setAttribute("title", "收回网页内嵌小窗");
+  }
+  bindKeyboard(extWin);
+  bindGlobalShortcut(extWin);
+  S.pill.textContent = "迷你窗已在桌面独立悬浮 · 点击定位";
+  S.pill.classList.remove("hide");
+  let rzTimer = 0;
+  extWin.addEventListener("resize", () => {
+    clearTimeout(rzTimer);
+    rzTimer = setTimeout(() => {
+      saveJSON(LS_GEOM, {
+        ...(loadJSON(LS_GEOM, {}) || {}),
+        w: Math.max(MIN_W, extWin.innerWidth),
+        h: Math.max(MIN_H, extWin.innerHeight),
+      });
+      S.win.classList.toggle("is-compact", extWin.innerHeight < 210 || extWin.innerWidth < 260);
+    }, 120);
+  });
+  extWin.document.addEventListener("dragover", (e) => e.preventDefault());
+  extWin.document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const id = e.dataTransfer && (e.dataTransfer.getData("text/x-ebook-id") || e.dataTransfer.getData("text/plain"));
+    if (id) openMiniBook(String(id).trim());
+  });
+  extWin.addEventListener("pagehide", handleExternalWinClosed);
+  extWin.addEventListener("beforeunload", handleExternalWinClosed);
+  return true;
+}
+
+async function togglePin() {
+  if (hasExternalWin()) {
+    S.preferInPage = true;
+    S.unpinDocking = true;
+    try { (S.pipWin || S.popupWin).close(); } catch { /* ignore */ }
+    return;
+  }
+  S.preferInPage = false;
+  await popOutToDesktop({ silentFallback: false });
 }
 
 function copyStylesInto(doc) {
