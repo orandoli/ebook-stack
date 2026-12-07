@@ -40,9 +40,11 @@ const DEFAULT_SETTINGS = {
   lineHeight: 1.78,
   skin: "auto",
   pureFoot: false,
+  edgePopupMode: false,
 };
 
 const MIN_W = 200, MIN_H = 120;
+const SNAP_PX = 16;
 const maxWinW = () => Math.max(360, window.innerWidth - 16);
 const maxWinH = () => Math.max(260, window.innerHeight - 16);
 
@@ -77,6 +79,9 @@ const S = {
   popupWin: null,        // fallback popup window
   preferInPage: false,
   unpinDocking: false,
+  dockEdge: "",
+  isDraggingOrResizing: false,
+  edgeCollapseTimer: 0,
   saveTimer: 0,
   lastSavedKey: "",
 };
@@ -97,7 +102,14 @@ export function initMiniReader(callbacks = {}) {
   pill.className = "mini-restore-pill hide";
   pill.type = "button";
   pill.textContent = "迷你窗 · Ctrl+Alt+E";
-  pill.addEventListener("click", () => showWin());
+  pill.addEventListener("click", () => {
+    if (hasExternalWin()) {
+      try { (S.pipWin || S.popupWin).focus(); } catch { /* ignore */ }
+      return;
+    }
+    S.pill.textContent = "迷你窗 · Ctrl+Alt+E";
+    showWin();
+  });
   root.appendChild(pill);
   S.pill = pill;
 
@@ -203,6 +215,10 @@ function buildShellHTML() {
           <input type="range" id="miniIdleAlphaRange" min="5" max="70" step="1" value="18" aria-label="移开后透明度">
           <output id="miniIdleAlphaVal">18%</output>
         </div>
+        <div class="mini-pop-row">
+          <label for="miniEdgePopupToggle">桌面贴边伸缩窗模式</label>
+          <button class="mini-switch" id="miniEdgePopupToggle" type="button" role="switch" aria-checked="false" aria-label="桌面贴边伸缩窗模式"></button>
+        </div>
         <div class="mini-hotkey-row">Ctrl + Alt + E 打开/隐藏<br>Alt + W 秒切便签伪装</div>
       </div>
 
@@ -242,6 +258,7 @@ function buildShellHTML() {
       <div class="mini-resize-grip" id="miniResizeGrip" data-rz="se" title="拖拽调整大小">
         <svg width="10" height="10" ${SVG_ATTRS}><path d="M18 18 L10 10"/><path d="M18 12 L14 8"/></svg>
       </div>
+      <div class="mini-edge-bar" id="miniEdgeBar" aria-hidden="true"><span></span></div>
     </div>`;
 }
 
@@ -267,6 +284,7 @@ function applySettings() {
   const sw = (id, on) => { const el = S.win.querySelector("#" + id); if (el) el.setAttribute("aria-checked", String(!!on)); };
   sw("miniAutoFadeToggle", s.autoFade);
   sw("miniPureFootToggle", s.pureFoot);
+  sw("miniEdgePopupToggle", s.edgePopupMode);
   S.win.querySelectorAll("[data-mini-spacing] button").forEach((b) => {
     b.setAttribute("aria-pressed", String(Math.abs(parseFloat(b.dataset.v) - s.lineHeight) < 0.001));
   });
@@ -282,8 +300,13 @@ function applyGeometry() {
   const w = Math.min(maxWinW(), Math.max(MIN_W, (g && g.w) || 340));
   const h = Math.min(maxWinH(), Math.max(MIN_H, (g && g.h) || 480));
   S.win.classList.toggle("is-compact", h < 210 || w < 260);
-  const x = Math.max(12, Math.min(Math.max(12, window.innerWidth - w - 12), (g && g.x != null) ? g.x : (window.innerWidth - w - 24)));
-  const y = Math.max(12, Math.min(Math.max(12, window.innerHeight - h - 12), (g && g.y != null) ? g.y : (window.innerHeight - h - 24)));
+  S.dockEdge = (g && g.dockEdge) || "";
+  setDockEdgeAttr(S.dockEdge);
+  let x = Math.max(12, Math.min(Math.max(12, window.innerWidth - w - 12), (g && g.x != null) ? g.x : (window.innerWidth - w - 24)));
+  let y = Math.max(12, Math.min(Math.max(12, window.innerHeight - h - 12), (g && g.y != null) ? g.y : (window.innerHeight - h - 24)));
+  if (S.dockEdge === "top") y = 0;
+  else if (S.dockEdge === "left") x = 0;
+  else if (S.dockEdge === "right") x = Math.max(0, window.innerWidth - w);
   S.win.style.width = w + "px";
   S.win.style.height = h + "px";
   S.win.style.left = x + "px";
@@ -298,7 +321,17 @@ function persistGeometry() {
     y: parseInt(S.win.style.top, 10) || 0,
     w: S.win.offsetWidth,
     h: S.win.offsetHeight,
+    dockEdge: S.dockEdge,
   });
+}
+
+function setDockEdgeAttr(edge) {
+  if (edge) {
+    S.win.setAttribute("data-dock-edge", edge);
+  } else {
+    S.win.removeAttribute("data-dock-edge");
+    S.win.classList.remove("is-edge-collapsed");
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -314,6 +347,12 @@ function bindTopbar() {
   q("miniBtnPin").addEventListener("click", () => togglePin());
   q("miniBtnPrivacy").addEventListener("click", () => togglePopover("miniPopPrivacy"));
   q("miniBtnSettings").addEventListener("click", () => togglePopover("miniPopSettings"));
+  q("miniEdgePopupToggle").addEventListener("click", () => {
+    S.settings.edgePopupMode = !S.settings.edgePopupMode;
+    persistSettings();
+    applySettings();
+    if (hasExternalWin()) showToast("已切换窗口模式，重新弹出独立小窗即可生效");
+  });
 
   const dz = q("miniDragZone");
   dz.addEventListener("dblclick", () => toggleMemoCamo());
@@ -831,20 +870,41 @@ function bindDragResize() {
     const startX = e.clientX, startY = e.clientY;
     const origX = S.win.offsetLeft, origY = S.win.offsetTop;
     S.win.style.transition = "none";
+    S.isDraggingOrResizing = true;
     const onMove = (ev) => {
       const vw = win.innerWidth, vh = win.innerHeight;
       const w = S.win.offsetWidth, h = S.win.offsetHeight;
       let x = origX + (ev.clientX - startX);
       let y = origY + (ev.clientY - startY);
-      x = Math.max(-w + 60, Math.min(vw - 60, x));
+      x = Math.max(0, Math.min(vw - w, x));
       y = Math.max(0, Math.min(vh - 38, y));
       S.win.style.left = x + "px";
       S.win.style.top = y + "px";
+      S.win.classList.remove("is-edge-collapsed");
+      const preview = y <= SNAP_PX ? "top" : (x <= SNAP_PX ? "left" : (x + w >= vw - SNAP_PX ? "right" : ""));
+      if (preview) S.win.setAttribute("data-snap-preview", preview);
+      else S.win.removeAttribute("data-snap-preview");
     };
     const onUp = () => {
+      S.isDraggingOrResizing = false;
       S.win.style.transition = "";
       win.removeEventListener("pointermove", onMove);
       win.removeEventListener("pointerup", onUp);
+      S.win.removeAttribute("data-snap-preview");
+      const x = S.win.offsetLeft, y = S.win.offsetTop, w = S.win.offsetWidth, vw = win.innerWidth;
+      if (y <= SNAP_PX) {
+        S.dockEdge = "top";
+        S.win.style.top = "0px";
+      } else if (x <= SNAP_PX) {
+        S.dockEdge = "left";
+        S.win.style.left = "0px";
+      } else if (x + w >= vw - SNAP_PX) {
+        S.dockEdge = "right";
+        S.win.style.left = Math.max(0, vw - w) + "px";
+      } else {
+        S.dockEdge = "";
+      }
+      setDockEdgeAttr(S.dockEdge);
       persistGeometry();
     };
     win.addEventListener("pointermove", onMove);
@@ -862,6 +922,7 @@ function bindDragResize() {
       const startX = e.clientX, startY = e.clientY;
       const dir = el.getAttribute("data-rz") || "se";
       S.win.style.transition = "none";
+      S.isDraggingOrResizing = true;
       const onMove = (ev) => {
         let newLeft = rect.left;
         let newTop = rect.top;
@@ -893,10 +954,18 @@ function bindDragResize() {
         S.win.classList.toggle("is-compact", newH < 210 || newW < 260);
       };
       const onUp = () => {
+        S.isDraggingOrResizing = false;
         S.win.style.transition = "";
         win.removeEventListener("pointermove", onMove);
         win.removeEventListener("pointerup", onUp);
         win.removeEventListener("pointercancel", onUp);
+        if (S.dockEdge === "top") {
+          S.win.style.top = "0px";
+        } else if (S.dockEdge === "left") {
+          S.win.style.left = "0px";
+        } else if (S.dockEdge === "right") {
+          S.win.style.left = Math.max(0, window.innerWidth - S.win.offsetWidth) + "px";
+        }
         persistGeometry();
       };
       win.addEventListener("pointermove", onMove);
@@ -929,15 +998,29 @@ function bindDnD() {
 /* ------------------------------------------------------------------ */
 function bindAutoFade() {
   const setOpacity = (v) => S.win.style.setProperty("--mini-win-opacity", String(v));
+  const expandFromEdge = () => {
+    clearTimeout(S.edgeCollapseTimer);
+    S.edgeCollapseTimer = 0;
+    S.win.classList.remove("is-edge-collapsed");
+    setOpacity(S.settings.alpha / 100);
+  };
   S.win.addEventListener("pointerleave", () => {
-    if (!S.settings.autoFade) return;
+    if (S.isDraggingOrResizing) return;
     const ae = (S.pipWin && S.pipWin.document.activeElement) || document.activeElement;
     if (ae && S.win.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type !== "range") return;
     if (S.win.querySelector(".mini-popover:not(.hide)")) return;
-    setOpacity(S.settings.idleAlpha / 100);
+    if (S.dockEdge && !S.win.classList.contains("is-pip-hosted")) {
+      clearTimeout(S.edgeCollapseTimer);
+      S.edgeCollapseTimer = setTimeout(() => {
+        S.edgeCollapseTimer = 0;
+        S.win.classList.add("is-edge-collapsed");
+      }, 180);
+      return;
+    }
+    if (S.settings.autoFade) setOpacity(S.settings.idleAlpha / 100);
   });
-  S.win.addEventListener("pointerenter", () => setOpacity(S.settings.alpha / 100));
-  S.win.addEventListener("focusin", () => setOpacity(S.settings.alpha / 100));
+  S.win.addEventListener("pointerenter", expandFromEdge);
+  S.win.addEventListener("focusin", expandFromEdge);
 }
 
 /* ------------------------------------------------------------------ */
@@ -984,6 +1067,7 @@ function hasExternalWin() {
 }
 
 function handleExternalWinClosed() {
+  if (!S.win || !S.win.classList.contains("is-pip-hosted")) return;
   if (S.unpinDocking) {
     S.unpinDocking = false;
     dockBackToMainPage();
@@ -1010,7 +1094,7 @@ async function popOutToDesktop(opts = {}) {
   const theme = document.documentElement.getAttribute("data-theme") || "dark";
   const btn = S.win.querySelector("#miniBtnPin");
   let extWin = null;
-  if ("documentPictureInPicture" in window) {
+  if (!S.settings.edgePopupMode && "documentPictureInPicture" in window) {
     try {
       extWin = await window.documentPictureInPicture.requestWindow({ width: curW, height: curH });
       S.pipWin = extWin;
@@ -1056,9 +1140,12 @@ async function popOutToDesktop(opts = {}) {
   bindGlobalShortcut(extWin);
   S.pill.textContent = "迷你窗已在桌面独立悬浮 · 点击定位";
   S.pill.classList.remove("hide");
+  const edgeState = { collapsed: false, box: null, timer: 0 };
+  if (extWin === S.popupWin) bindPopupMonitorEdgeSnap(extWin, edgeState);
   let rzTimer = 0;
   extWin.addEventListener("resize", () => {
     clearTimeout(rzTimer);
+    if (edgeState.collapsed) return;
     rzTimer = setTimeout(() => {
       saveJSON(LS_GEOM, {
         ...(loadJSON(LS_GEOM, {}) || {}),
@@ -1077,6 +1164,54 @@ async function popOutToDesktop(opts = {}) {
   extWin.addEventListener("pagehide", handleExternalWinClosed);
   extWin.addEventListener("beforeunload", handleExternalWinClosed);
   return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Popup window monitor-edge auto-collapse & hover dropdown             */
+/* ------------------------------------------------------------------ */
+function bindPopupMonitorEdgeSnap(extWin, st) {
+  const hasOpenPop = () => !!S.win.querySelector(".mini-popover:not(.hide)");
+  const inputFocused = () => {
+    const ae = extWin.document.activeElement;
+    return !!(ae && S.win.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type !== "range");
+  };
+  extWin.document.addEventListener("mouseleave", () => {
+    if (st.collapsed || hasOpenPop() || inputFocused()) return;
+    clearTimeout(st.timer);
+    st.timer = setTimeout(() => {
+      st.timer = 0;
+      if (st.collapsed || hasOpenPop() || inputFocused()) return;
+      const availTop = (extWin.screen && extWin.screen.availTop) || 0;
+      const availLeft = (extWin.screen && extWin.screen.availLeft) || 0;
+      const availW = (extWin.screen && extWin.screen.availWidth) || extWin.screen.width || 1920;
+      st.box = { x: extWin.screenX, y: extWin.screenY, w: extWin.outerWidth, h: extWin.outerHeight, edge: "" };
+      if (extWin.screenY <= availTop + 20) {
+        st.box.edge = "top";
+        st.collapsed = true;
+        S.win.classList.add("is-compact");
+        try { extWin.resizeTo(st.box.w, 48); extWin.moveTo(st.box.x, availTop); } catch { /* ignore */ }
+      } else if (extWin.screenX <= availLeft + 20 || extWin.screenX + extWin.outerWidth >= availLeft + availW - 20) {
+        st.box.edge = extWin.screenX <= availLeft + 20 ? "left" : "right";
+        st.collapsed = true;
+        try {
+          extWin.resizeTo(120, st.box.h);
+          extWin.moveTo(st.box.edge === "left" ? availLeft : (availLeft + availW - 120), st.box.y);
+        } catch { /* ignore */ }
+      } else {
+        st.box = null;
+      }
+    }, 220);
+  });
+  const expand = () => {
+    clearTimeout(st.timer);
+    st.timer = 0;
+    if (st.collapsed && st.box) {
+      st.collapsed = false;
+      try { extWin.moveTo(st.box.x, st.box.y); extWin.resizeTo(st.box.w, st.box.h); } catch { /* ignore */ }
+    }
+  };
+  extWin.document.addEventListener("mouseenter", expand);
+  extWin.document.addEventListener("pointerenter", expand);
 }
 
 async function togglePin() {

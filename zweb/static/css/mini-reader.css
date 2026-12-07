@@ -35,7 +35,7 @@
   flex-direction: column;
   overflow: hidden;
   opacity: var(--mini-win-opacity);
-  transition: opacity .28s ease, box-shadow .28s ease;
+  transition: transform .24s cubic-bezier(0.22, 1, 0.36, 1), opacity .24s ease, box-shadow .24s ease;
   font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -743,6 +743,45 @@ body.mini-pip-body .mini-rz,
   color: #0062c4;
 }
 
+/* ---------- QQ-style edge snap & auto-hide ---------- */
+.mini-win[data-snap-preview="top"] { box-shadow: 0 -3px 0 0 var(--acc), 0 18px 44px -12px rgba(15, 23, 42, 0.24); }
+.mini-win[data-snap-preview="left"] { box-shadow: -3px 0 0 0 var(--acc), 0 18px 44px -12px rgba(15, 23, 42, 0.24); }
+.mini-win[data-snap-preview="right"] { box-shadow: 3px 0 0 0 var(--acc), 0 18px 44px -12px rgba(15, 23, 42, 0.24); }
+
+.mini-win[data-dock-edge="top"] { border-top-left-radius: 0; border-top-right-radius: 0; }
+.mini-win[data-dock-edge="left"] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.mini-win[data-dock-edge="right"] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+.mini-win[data-dock-edge="top"].is-edge-collapsed { transform: translateY(calc(-100% + 8px)); opacity: 0.94 !important; }
+.mini-win[data-dock-edge="left"].is-edge-collapsed { transform: translateX(calc(-100% + 8px)); opacity: 0.94 !important; }
+.mini-win[data-dock-edge="right"].is-edge-collapsed { transform: translateX(calc(100% - 8px)); opacity: 0.94 !important; }
+
+.mini-edge-bar {
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mini-win.is-edge-collapsed .mini-edge-bar { opacity: 1; }
+
+.mini-win[data-dock-edge="top"] .mini-edge-bar { left: 0; right: 0; bottom: 0; height: 8px; }
+.mini-win[data-dock-edge="top"] .mini-edge-bar span {
+  width: 44px; height: 4px; border-radius: 999px; background: var(--acc);
+}
+
+.mini-win[data-dock-edge="left"] .mini-edge-bar { top: 0; bottom: 0; right: 0; width: 8px; }
+.mini-win[data-dock-edge="left"] .mini-edge-bar span {
+  width: 4px; height: 44px; border-radius: 999px; background: var(--acc);
+}
+
+.mini-win[data-dock-edge="right"] .mini-edge-bar { top: 0; bottom: 0; left: 0; width: 8px; }
+.mini-win[data-dock-edge="right"] .mini-edge-bar span {
+  width: 4px; height: 44px; border-radius: 999px; background: var(--acc);
+}
+
 [data-theme="dark"] .mini-restore-pill:hover {
   background: #2c3038;
   color: #4da3ff;
@@ -786,6 +825,7 @@ body.mini-pip-body .mini-rz,
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
+  .mini-win { transition: none; }
   .mini-win,
   .mini-win *,
   .mini-win *::before,
