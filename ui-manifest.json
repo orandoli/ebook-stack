@@ -1,16 +1,16 @@
 {
-  "version": "2.8.0",
-  "publishedAt": "2026-12-07T14:04:03Z",
-  "notes": "Desktop PWA frameless mini-window (Window Controls Overlay) without Document PiP black bar",
+  "version": "2.8.1",
+  "publishedAt": "2026-12-07T14:58:35Z",
+  "notes": "Restore side/top edge auto-hide across PWA desktop window and standalone mini page",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "76b12ddd152fd8cc7ad222637b8e6b26dcba944f84754c443247aa41beb8bec6",
+      "sha256": "7b9b004ca691357fe26d5c5c6fa3e334de2410c64b84c5e1d662b05888e22437",
       "assets": [
         {
           "path": "mini.html",
           "url": "zweb/static/mini.html",
-          "sha256": "de3e20a3cb93f5e457bfc89672aa4dda32add969e8796d19ea2c5d5f5eda907b"
+          "sha256": "09679b9c3e5825838f65e0e8bf1641f5273358110dfe3a7b7fe3c7d8f67d2239"
         },
         {
           "path": "mini-manifest.json",
@@ -40,7 +40,7 @@
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "9027412e7b089bbe2818759b64793b0ee83748c4852443df5499b15e70ee3037"
+          "sha256": "102d48e96e4e6d28994132101bc725391b3cee910865be3b39c224ba8231bc9f"
         },
         {
           "path": "css/tokens.css",
@@ -65,7 +65,7 @@
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "a4d8e093650ad4a4a4cc7eabbb3b6771259faa7a4db63f06ac75f0d125454043"
+          "sha256": "bd472130d57237a77e624c53b6205c00d80e84e2286a116ce8b915574c67eab3"
         },
         {
           "path": "js/api.js",
@@ -90,7 +90,7 @@
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "451abfc6e1b9364bc5b970c446c69e8b4372e95d525ca2d83bad465654c547ea"
+          "sha256": "1ed75998d3810d14501fdb973e9fe74a68fd198ff570c55398b0f61067de8344"
         },
         {
           "path": "js/main.js",

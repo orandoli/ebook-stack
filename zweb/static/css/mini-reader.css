@@ -917,6 +917,66 @@ html.mini-pwa-html[data-theme="dark"] body.mini-pwa-body {
   }
 }
 
+/* Docked monitor-edge strip for installed Desktop PWA windows */
+.mini-win.is-pwa-hosted.is-monitor-collapsed .mini-topbar,
+.mini-win.is-pwa-hosted.is-monitor-collapsed .mini-body {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed {
+  transition: background-color 0.18s ease;
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed .mini-edge-bar {
+  display: flex !important;
+  position: fixed;
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  pointer-events: none;
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed .mini-edge-bar span {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(60, 62, 68, 0.72);
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed .mini-edge-bar span::after {
+  content: "便签 · 移入展开";
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed[data-monitor-edge="top"] .mini-edge-bar {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  border-bottom: 2px solid rgba(10, 132, 255, 0.55);
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed[data-monitor-edge="left"] .mini-edge-bar,
+.mini-win.is-pwa-hosted.is-monitor-collapsed[data-monitor-edge="right"] .mini-edge-bar {
+  top: 0;
+  bottom: 0;
+  width: 100%;
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed[data-monitor-edge="left"] .mini-edge-bar {
+  left: 0;
+  border-right: 2px solid rgba(10, 132, 255, 0.55);
+}
+
+.mini-win.is-pwa-hosted.is-monitor-collapsed[data-monitor-edge="right"] .mini-edge-bar {
+  right: 0;
+  border-left: 2px solid rgba(10, 132, 255, 0.55);
+}
+
 .mini-win.is-pwa-hosted .mini-topbar button,
 .mini-win.is-pwa-hosted .mini-topbar input,
 .mini-win.is-pwa-hosted .mini-topbar a,

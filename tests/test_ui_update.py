@@ -404,6 +404,11 @@ def test_desktop_pwa_window_controls_overlay_mini_window():
     assert "/api/library/books" not in mini_js
     assert 'api("/api/library")' in mini_js
     assert "loadJSON(LS_LAST" in mini_js
+    assert "desktopEdgeHide" in mini_js
+    assert "isPwaAppWindow" in mini_js
+    assert "is-monitor-collapsed" in mini_js
+    assert "is-monitor-collapsed" in mini_css
+    assert "requestFullscreen" not in mini_js
 
 
 def test_desktop_qq_mini_window_reader_wiring():
