@@ -87,16 +87,28 @@
 
 .mini-win.is-dragover { box-shadow: 0 0 0 2px var(--acc-text), 0 18px 44px -12px rgba(15, 23, 42, 0.24); }
 
+/* Kill transition jitter when styles are applied programmatically */
+.mini-win.no-anim { transition: none !important; }
+
+/* Override tokens.css 1px active button twitch inside mini window */
+.mini-win button:active:not(:disabled),
+#bkDeskMiniBtn:active:not(:disabled),
+.mini-restore-pill:active:not(:disabled) { transform: none; }
+
 /* ---------- PiP / popup hosted mode ---------- */
 body.mini-pip-body { margin: 0; background: transparent; overflow: hidden; }
 
 body.mini-pip-body .mini-win,
 .mini-win.is-pip-hosted {
   position: fixed;
-  inset: 0;
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  border-radius: 0;
+  transform: none !important;
+  border-radius: 0 !important;
   box-shadow: none;
   z-index: 1;
 }
@@ -107,7 +119,11 @@ body.mini-pip-body #miniBtnMin,
 .mini-win.is-pip-hosted #miniBtnMin { display: none !important; }
 
 body.mini-pip-body .mini-rz,
-.mini-win.is-pip-hosted .mini-rz { display: none !important; }
+.mini-win.is-pip-hosted .mini-rz,
+body.mini-pip-body .mini-resize-grip,
+.mini-win.is-pip-hosted .mini-resize-grip,
+body.mini-pip-body .mini-edge-bar,
+.mini-win.is-pip-hosted .mini-edge-bar { display: none !important; }
 
 /* Compact mode when resized small */
 .mini-win.is-compact .mini-topbar { height: 30px; flex-basis: 30px; }
@@ -781,6 +797,10 @@ body.mini-pip-body .mini-rz,
 .mini-win[data-dock-edge="right"] .mini-edge-bar span {
   width: 4px; height: 44px; border-radius: 999px; background: var(--acc);
 }
+
+/* Stationary docked-edge hover sensor (never moves, so no hover flicker) */
+.mini-edge-sensor { position: fixed; z-index: 321; background: transparent; cursor: pointer; }
+.mini-edge-sensor.hide { display: none !important; }
 
 [data-theme="dark"] .mini-restore-pill:hover {
   background: #2c3038;

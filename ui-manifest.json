@@ -1,16 +1,16 @@
 {
-  "version": "2.7.3",
-  "publishedAt": "2026-12-07T11:29:20Z",
-  "notes": "Default OS desktop floating mini-window, 8-direction resize, and QQ edge-snap auto-hide",
+  "version": "2.7.4",
+  "publishedAt": "2026-12-07T12:08:54Z",
+  "notes": "Eliminate mini-window click and hover jitter, FOUC, and edge-collapse ping-pong",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "2f84e8c2bfabb842f5a44368c802041e1386155808e16e9ddbfec3d6ec9f991e",
+      "sha256": "2df814f91603a60d25d317fe3c32a4aa7cdb187b90c6c28dd04966250e4645df",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "a6ecea01ff5a2080857b7b8a7d76ace14601a279b63bc1fd2162f59fdb46133d"
+          "sha256": "31483374f44379e553718a54239ce33a6f018a7ec9be267d99dce36ab4a62e9b"
         },
         {
           "path": "css/tokens.css",
@@ -35,7 +35,7 @@
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "f58957835b1b5787babfe90a83886e15d4f2382454b99c7eaa6b91d669bd6266"
+          "sha256": "b1364fc829bfa204fc41f5c31460cfba4f6bb3c1131ae6140f9e14bcd6b83299"
         },
         {
           "path": "js/api.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "06a33614338ee4f7a76f48e6d2c62a55189a72aab5b5dac012c702511964af5a"
+          "sha256": "85bc7d530d2366bc1be7f382d30a0e1a822632b72184f8f2e9a17e750b5b2e2f"
         },
         {
           "path": "js/main.js",

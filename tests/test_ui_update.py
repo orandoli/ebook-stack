@@ -182,6 +182,17 @@ def test_ui_update_versioned_multi_asset_bundle_swap_and_rollback(settings, fake
         assert (static_dir / "js" / "main.js").read_bytes() == b"window.VER = 1;"
 
 
+def test_desktop_qq_mini_window_reader_anti_jitter_wiring():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    mini_js = (repo_root / "zweb" / "static" / "js" / "mini-reader.js").read_text(encoding="utf-8")
+    assert "autoPopBlocked" in mini_js
+    assert "openingBusy" in mini_js
+    assert "isPointerInsideExpandedWin" in mini_js
+    assert "miniEdgeSensor" in mini_js
+
+
 def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
     settings, fake_cli, local_ui_server
 ):
