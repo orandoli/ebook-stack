@@ -12,7 +12,13 @@
 
 /* ---------- Window shell ---------- */
 .mini-win {
+  --muted: #525257;
+  --acc-text: #0062c4;
+  --acc-soft: rgba(0, 113, 227, 0.12);
+  --acc-bd: rgba(0, 113, 227, 0.32);
   position: fixed;
+  right: 24px;
+  bottom: 24px;
   z-index: 320;
   width: 360px;
   height: 480px;
@@ -34,14 +40,22 @@
   -webkit-font-smoothing: antialiased;
 }
 
-[data-theme="dark"] .mini-win,
+[data-theme="dark"] .mini-win:not([data-mini-skin="light"]),
 .mini-win[data-mini-skin="dark"] {
+  --muted: #a1a1aa;
+  --acc-text: #4da3ff;
+  --acc-soft: rgba(0, 113, 227, 0.20);
+  --acc-bd: rgba(77, 163, 255, 0.36);
   background: rgba(28, 29, 32, 0.92);
   color: #f5f5f7;
   box-shadow: 0 22px 52px -12px rgba(0, 0, 0, 0.72);
 }
 
 .mini-win[data-mini-skin="light"] {
+  --muted: #525257;
+  --acc-text: #0062c4;
+  --acc-soft: rgba(0, 113, 227, 0.12);
+  --acc-bd: rgba(0, 113, 227, 0.32);
   background: rgba(255, 255, 255, 0.92);
   color: #1d1d1f;
   box-shadow: 0 18px 44px -12px rgba(15, 23, 42, 0.24);
@@ -52,6 +66,16 @@
   background: rgba(246, 246, 249, 0.88);
   color: #525257;
   box-shadow: 0 18px 44px -12px rgba(15, 23, 42, 0.24);
+}
+
+[data-theme="dark"] .mini-win[data-mini-skin="stealth"] {
+  --muted: #a1a1aa;
+  --acc-text: #4da3ff;
+  --acc-soft: rgba(0, 113, 227, 0.20);
+  --acc-bd: rgba(77, 163, 255, 0.36);
+  background: rgba(20, 21, 24, 0.88);
+  color: #a1a1aa;
+  box-shadow: 0 22px 52px -12px rgba(0, 0, 0, 0.72);
 }
 
 .mini-win.hide,
@@ -99,6 +123,13 @@ body.mini-pip-body #miniBtnMin,
 .mini-win[data-mini-skin="dark"] .mini-topbar { background: rgba(255, 255, 255, 0.05); }
 
 .mini-topbar:active { cursor: grabbing; }
+
+.mini-win button:not(.is-primary) { background-color: transparent; color: inherit; }
+
+.mini-win button:not(.is-primary):hover:not(:disabled) {
+  background-color: rgba(128, 128, 136, 0.14);
+  color: inherit;
+}
 
 .mini-nav-btn,
 .mini-ctl-btn {
@@ -278,7 +309,7 @@ body.mini-pip-body #miniBtnMin,
   position: absolute;
   inset: 0;
   z-index: 4;
-  background: inherit;
+  background: #f7f7fa;
   display: flex;
   flex-direction: column;
   padding: var(--mini-pad);
@@ -440,7 +471,7 @@ body.mini-pip-body #miniBtnMin,
   position: absolute;
   inset: 0;
   z-index: 5;
-  background: inherit;
+  background: #f7f7fa;
   display: flex;
   flex-direction: column;
   padding: var(--mini-pad);
@@ -678,7 +709,25 @@ body.mini-pip-body #miniBtnMin,
   font-variant-numeric: tabular-nums;
 }
 
-.mini-restore-pill:hover { color: var(--acc-text); }
+.mini-restore-pill:hover {
+  background: #eef4fc;
+  color: #0062c4;
+}
+
+[data-theme="dark"] .mini-restore-pill:hover {
+  background: #2c3038;
+  color: #4da3ff;
+}
+
+/* Opaque dark surfaces for overlays (dark theme / dark mini skin) */
+[data-theme="dark"] .mini-win:not([data-mini-skin="light"]) .mini-picker-pane,
+[data-theme="dark"] .mini-win:not([data-mini-skin="light"]) .mini-toc-pane,
+.mini-win[data-mini-skin="dark"] .mini-picker-pane,
+.mini-win[data-mini-skin="dark"] .mini-toc-pane,
+[data-theme="dark"] .mini-win[data-mini-skin="stealth"] .mini-picker-pane,
+[data-theme="dark"] .mini-win[data-mini-skin="stealth"] .mini-toc-pane {
+  background: #1f2025;
+}
 
 /* ---------- Themed thin scrollbars & selection ---------- */
 .mini-win,

@@ -1,6 +1,6 @@
 {
   "version": "2.7.0",
-  "publishedAt": "2026-12-07T08:38:02Z",
+  "publishedAt": "2026-12-07T08:58:33Z",
   "notes": "Add desktop QQ-style mini-window stealth novel reader",
   "files": {
     "zweb": {
@@ -10,7 +10,7 @@
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "edde50ca93894e381d26cfa8c4bf29fc5c52d119fc50820a25dfb955e2e27252"
+          "sha256": "8ac1b0e2a0327b3e7c4bf8faf87e422b3ce7f566a0f3173fb9c2359be3aa48c9"
         },
         {
           "path": "css/tokens.css",
@@ -35,7 +35,7 @@
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "dd0034c22e24a280ac7c1efab698936064b3a365fb8ce88c9f04ee52d48e848e"
+          "sha256": "4d48f440e1a626fe722411ca28e39bd9d0f33353e663b043dafeff021fc0e116"
         },
         {
           "path": "js/api.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "1702497b039581d319921b9420409c861b65d991c5f52e498dc3acabf15191e2"
+          "sha256": "e76f11795b98344ccd8d1e685007c7ffa2cebbfa4c920ccdab773d28b61cec86"
         },
         {
           "path": "js/main.js",

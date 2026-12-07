@@ -268,15 +268,16 @@ function persistSettings() { saveJSON(LS_SET, S.settings); }
 
 function applyGeometry() {
   const g = loadJSON(LS_GEOM, null);
-  if (!g) return;
-  const w = Math.min(MAX_W, Math.max(MIN_W, g.w || 360));
-  const h = Math.min(MAX_H, Math.max(MIN_H, g.h || 480));
+  const w = Math.min(MAX_W, Math.max(MIN_W, (g && g.w) || 340));
+  const h = Math.min(MAX_H, Math.max(MIN_H, (g && g.h) || 480));
+  const x = Math.max(12, Math.min(Math.max(12, window.innerWidth - w - 12), (g && g.x != null) ? g.x : (window.innerWidth - w - 24)));
+  const y = Math.max(12, Math.min(Math.max(12, window.innerHeight - h - 12), (g && g.y != null) ? g.y : (window.innerHeight - h - 24)));
   S.win.style.width = w + "px";
   S.win.style.height = h + "px";
-  const x = Math.max(0, Math.min(window.innerWidth - w, g.x ?? (window.innerWidth - w - 24)));
-  const y = Math.max(0, Math.min(window.innerHeight - h, g.y ?? 120));
   S.win.style.left = x + "px";
   S.win.style.top = y + "px";
+  S.win.style.right = "auto";
+  S.win.style.bottom = "auto";
 }
 
 function persistGeometry() {
@@ -462,24 +463,25 @@ function toggleMemoCamo() {
 /* Book picker & continue reading                                       */
 /* ------------------------------------------------------------------ */
 async function fetchBookList() {
-  const data = await api("/api/reader/books");
+  const data = await api("/api/library/books");
   const list = Array.isArray(data) ? data : (data.books || data.items || []);
-  return list.filter((b) => !b.isPdf && !/\.pdf$/i.test(b.ext || "") && b.renderMode !== "pdf");
+  return list.filter((b) => !b.isPdf && !/\.pdf$/i.test(b.ext || "") &&
+    String(b.ext || "").toLowerCase() !== "pdf" && b.renderMode !== "pdf");
 }
 
 async function continueReading() {
   const last = loadJSON(LS_LAST, null);
   if (last && last.bookId) {
-    await openMiniBook(last.bookId, { chapterIdx: last.chapterIdx, scrollRatio: last.scrollRatio });
+    await openMiniBook(last.bookId);
     return;
   }
   try {
     const books = await fetchBookList();
     if (!books.length) { showToast("书架暂无可阅读的小说", "warn"); return; }
-    books.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0) ||
-      (Number(b.lastReadAt) || 0) - (Number(a.lastReadAt) || 0));
+    const updatedAt = (b) => Number((b.progress && b.progress.updatedAt) || b.updatedAt || b.addedAt) || 0;
+    books.sort((a, b) => updatedAt(b) - updatedAt(a));
     const b = books[0];
-    await openMiniBook(b.id, { chapterIdx: Number(b.chapterIdx) || 0 });
+    await openMiniBook(b.id);
   } catch {
     showToast("读取书架失败", "warn");
   }
@@ -514,8 +516,10 @@ function renderBookPicker() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "mini-book-item";
-    const pct = Math.max(0, Math.min(100, Math.round(Number(b.percent) || 0)));
-    const sub = [b.author || "", b.chapterTitle ? "读到 " + b.chapterTitle : "", pct + "%"].filter(Boolean).join(" · ");
+    const bp = b.progress || {};
+    const pct = Math.max(0, Math.min(100, Math.round(Number(bp.percent != null ? bp.percent : b.percent) || 0)));
+    const chTitle = bp.chapterTitle || b.chapterTitle || "";
+    const sub = [b.author || "", chTitle ? "读到 " + chTitle : "", pct + "%"].filter(Boolean).join(" · ");
     btn.innerHTML = "<strong></strong><span></span>";
     btn.querySelector("strong").textContent = b.title || "未命名";
     btn.querySelector("span").textContent = sub;
@@ -546,20 +550,21 @@ export async function openMiniBook(bookId, opts = {}) {
     // so the old chapter/scroll is never saved under the new book's id.
     flushProgress();
     const meta = await api("/api/reader/books/" + encodeURIComponent(bookId) + "/meta");
-    S.book = meta;
-    S.book.id = meta.id || bookId;
+    const bookObj = (meta && meta.book) ? meta.book : (meta || {});
+    const chapters = Array.isArray(meta && meta.toc) ? meta.toc : (Array.isArray(meta && meta.chapters) ? meta.chapters : []);
+    S.book = { ...bookObj, id: bookObj.id || (meta && meta.id) || bookId, renderMode: (meta && meta.renderMode) || bookObj.renderMode || "", chapters };
     S.chapterCache.clear();
     S.lastSavedKey = "";
     S.skipNextChapterFlush = true;
-    if (meta.renderMode === "pdf" || /\.pdf$/i.test(meta.ext || "")) {
+    if (S.book.renderMode === "pdf" || /\.pdf$/i.test(S.book.ext || "") || String(S.book.ext || "").toLowerCase() === "pdf") {
       renderPdfNotice();
       setView("reader");
       return;
     }
-    const prog = (meta && meta.progress) || {};
+    const prog = (bookObj && bookObj.progress) || (meta && meta.progress) || {};
     const rawIdx = opts.chapterIdx != null ? opts.chapterIdx : prog.chapterIdx;
     const rawRatio = opts.scrollRatio != null ? opts.scrollRatio : prog.scrollRatio;
-    const idx = Math.max(0, Math.min((meta.chapters || []).length - 1, Math.round(Number(rawIdx) || 0)));
+    const idx = Math.max(0, Math.min(Math.max(0, chapters.length - 1), Math.round(Number(rawIdx) || 0)));
     await loadChapter(idx, { scrollRatio: Math.min(1, Math.max(0, Number(rawRatio) || 0)) });
     setView("reader");
   } catch {
@@ -571,7 +576,7 @@ export async function openMiniBook(bookId, opts = {}) {
 async function loadChapter(idx, opts = {}) {
   if (!S.book) return;
   const chapters = S.book.chapters || [];
-  idx = Math.max(0, Math.min(chapters.length - 1, idx));
+  idx = Math.max(0, Math.min(Math.max(0, chapters.length - 1), idx));
   const scroll = S.win.querySelector("#miniReaderScroll");
   if (!opts.force) {
     // flush previous chapter progress before switching (never right after a book switch,
@@ -621,14 +626,14 @@ async function loadChapter(idx, opts = {}) {
   /* restore scroll ratio after layout */
   requestAnimationFrame(() => {
     const max = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
-    scroll.scrollTop = Math.round(max * Math.min(1, Math.max(0, S.pendingScrollRatio || 0)));
+    scroll.scrollTop = Math.round(max * currentScrollRatio());
     S.pendingScrollRatio = null;
     updateFootProgress();
+    flushProgress(false);
   });
 
   updateFoot(idx, title);
   renderToc();
-  scheduleProgressSave(true);
 
   /* prefetch next chapter */
   if (idx + 1 < chapters.length && !S.chapterCache.has(S.book.id + ":" + (idx + 1))) {
@@ -660,6 +665,9 @@ function updateFoot(idx, title) {
 }
 
 function currentScrollRatio() {
+  if (S.pendingScrollRatio != null) {
+    return Math.min(1, Math.max(0, Number(S.pendingScrollRatio) || 0));
+  }
   const scroll = S.win.querySelector("#miniReaderScroll");
   if (!scroll) return 0;
   const max = scroll.scrollHeight - scroll.clientHeight;
@@ -738,7 +746,7 @@ function progressPayload() {
   return { chapterIdx: S.chapterIdx, chapterTitle: title, scrollRatio: ratio, percent };
 }
 
-function flushProgress() {
+function flushProgress(useBeacon = false) {
   if (S.saveTimer) { clearTimeout(S.saveTimer); S.saveTimer = 0; }
   if (!S.book || !S.book.id) return;
   const payload = progressPayload();
@@ -747,17 +755,24 @@ function flushProgress() {
   S.lastSavedKey = key;
   saveJSON(LS_LAST, { bookId: S.book.id, chapterIdx: payload.chapterIdx, scrollRatio: payload.scrollRatio });
   const url = "/api/reader/books/" + encodeURIComponent(S.book.id) + "/progress";
-  const body = JSON.stringify(payload);
-  if (navigator.sendBeacon) {
-    navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
+  const viaBeacon = useBeacon === true || (useBeacon && typeof useBeacon === "object" && "type" in useBeacon);
+  if (viaBeacon && navigator.sendBeacon) {
+    navigator.sendBeacon(url, new Blob([JSON.stringify(payload)], { type: "application/json" }));
   } else {
-    api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
+    api(url, payload).then((res) => {
+      if (res && res.ok && typeof S.callbacks.onProgressSaved === "function") S.callbacks.onProgressSaved();
+    }).catch(() => {});
   }
+}
+
+function clampVisibleGeometry() {
+  if (S.win && !S.win.classList.contains("hide") && !S.pipWin) applyGeometry();
 }
 
 function bindUnloadFlush() {
   window.addEventListener("pagehide", flushProgress);
   window.addEventListener("beforeunload", flushProgress);
+  window.addEventListener("resize", clampVisibleGeometry);
 }
 
 /* ------------------------------------------------------------------ */
@@ -872,6 +887,7 @@ function bindAutoFade() {
 function showWin() {
   S.win.classList.remove("hide");
   S.pill.classList.add("hide");
+  if (!S.pipWin) applyGeometry();
 }
 
 function minimizeWin() {
