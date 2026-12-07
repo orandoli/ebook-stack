@@ -1,16 +1,16 @@
 {
-  "version": "2.7.2",
-  "publishedAt": "2026-12-07T11:20:42Z",
+  "version": "2.7.3",
+  "publishedAt": "2026-12-07T11:29:20Z",
   "notes": "Default OS desktop floating mini-window, 8-direction resize, and QQ edge-snap auto-hide",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "1e707756040d7536a356928d763f5e6d3f758612a7d3834de39ac6532436ce26",
+      "sha256": "2f84e8c2bfabb842f5a44368c802041e1386155808e16e9ddbfec3d6ec9f991e",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "d46e2ea1b1a6cffe1e20598fa024241f370d67f796e2b01409ac62589658da67"
+          "sha256": "a6ecea01ff5a2080857b7b8a7d76ace14601a279b63bc1fd2162f59fdb46133d"
         },
         {
           "path": "css/tokens.css",
@@ -35,7 +35,7 @@
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "00d0a34b85036c5c62e4287b42d40afbf024173826720791f5b1a03fd4741ed8"
+          "sha256": "f58957835b1b5787babfe90a83886e15d4f2382454b99c7eaa6b91d669bd6266"
         },
         {
           "path": "js/api.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "de7f280f69516567b6cab4f07033ebbd7279952453e1ccca3a5541d8598b4038"
+          "sha256": "06a33614338ee4f7a76f48e6d2c62a55189a72aab5b5dac012c702511964af5a"
         },
         {
           "path": "js/main.js",

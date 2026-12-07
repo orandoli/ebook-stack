@@ -45,7 +45,8 @@ const DEFAULT_SETTINGS = {
 
 const MIN_W = 200, MIN_H = 120;
 const SNAP_PX = 16;
-const maxWinW = () => Math.max(360, window.innerWidth - 16);
+function clientVW(win = window) { return (win.document && win.document.documentElement && win.document.documentElement.clientWidth) || win.innerWidth; }
+const maxWinW = () => Math.max(360, clientVW() - 16);
 const maxWinH = () => Math.max(260, window.innerHeight - 16);
 
 function loadJSON(key, fallback) {
@@ -302,11 +303,12 @@ function applyGeometry() {
   S.win.classList.toggle("is-compact", h < 210 || w < 260);
   S.dockEdge = (g && g.dockEdge) || "";
   setDockEdgeAttr(S.dockEdge);
-  let x = Math.max(12, Math.min(Math.max(12, window.innerWidth - w - 12), (g && g.x != null) ? g.x : (window.innerWidth - w - 24)));
+  const vw = clientVW();
+  let x = Math.max(12, Math.min(Math.max(12, vw - w - 12), (g && g.x != null) ? g.x : (vw - w - 24)));
   let y = Math.max(12, Math.min(Math.max(12, window.innerHeight - h - 12), (g && g.y != null) ? g.y : (window.innerHeight - h - 24)));
   if (S.dockEdge === "top") y = 0;
   else if (S.dockEdge === "left") x = 0;
-  else if (S.dockEdge === "right") x = Math.max(0, window.innerWidth - w);
+  else if (S.dockEdge === "right") x = Math.max(0, clientVW() - w);
   S.win.style.width = w + "px";
   S.win.style.height = h + "px";
   S.win.style.left = x + "px";
@@ -872,7 +874,7 @@ function bindDragResize() {
     S.win.style.transition = "none";
     S.isDraggingOrResizing = true;
     const onMove = (ev) => {
-      const vw = win.innerWidth, vh = win.innerHeight;
+      const vw = clientVW(win), vh = win.innerHeight;
       const w = S.win.offsetWidth, h = S.win.offsetHeight;
       let x = origX + (ev.clientX - startX);
       let y = origY + (ev.clientY - startY);
@@ -891,7 +893,7 @@ function bindDragResize() {
       win.removeEventListener("pointermove", onMove);
       win.removeEventListener("pointerup", onUp);
       S.win.removeAttribute("data-snap-preview");
-      const x = S.win.offsetLeft, y = S.win.offsetTop, w = S.win.offsetWidth, vw = win.innerWidth;
+      const x = S.win.offsetLeft, y = S.win.offsetTop, w = S.win.offsetWidth, vw = clientVW(win);
       if (y <= SNAP_PX) {
         S.dockEdge = "top";
         S.win.style.top = "0px";
@@ -929,7 +931,7 @@ function bindDragResize() {
         let newW = rect.width;
         let newH = rect.height;
         if (dir.includes("e")) {
-          newW = Math.max(MIN_W, Math.min(window.innerWidth - rect.left - 4, rect.width + (ev.clientX - startX)));
+          newW = Math.max(MIN_W, Math.min(clientVW() - rect.left - 4, rect.width + (ev.clientX - startX)));
         }
         if (dir.includes("w")) {
           const rightEdge = rect.right;
@@ -964,7 +966,7 @@ function bindDragResize() {
         } else if (S.dockEdge === "left") {
           S.win.style.left = "0px";
         } else if (S.dockEdge === "right") {
-          S.win.style.left = Math.max(0, window.innerWidth - S.win.offsetWidth) + "px";
+          S.win.style.left = Math.max(0, clientVW() - S.win.offsetWidth) + "px";
         }
         persistGeometry();
       };

@@ -752,9 +752,9 @@ body.mini-pip-body .mini-rz,
 .mini-win[data-dock-edge="left"] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .mini-win[data-dock-edge="right"] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 
-.mini-win[data-dock-edge="top"].is-edge-collapsed { transform: translateY(calc(-100% + 8px)); opacity: 0.94 !important; }
-.mini-win[data-dock-edge="left"].is-edge-collapsed { transform: translateX(calc(-100% + 8px)); opacity: 0.94 !important; }
-.mini-win[data-dock-edge="right"].is-edge-collapsed { transform: translateX(calc(100% - 8px)); opacity: 0.94 !important; }
+.mini-win[data-dock-edge="top"].is-edge-collapsed { transform: translateY(calc(-100% + 10px)); opacity: 0.94 !important; }
+.mini-win[data-dock-edge="left"].is-edge-collapsed { transform: translateX(calc(-100% + 10px)); opacity: 0.94 !important; }
+.mini-win[data-dock-edge="right"].is-edge-collapsed { transform: translateX(calc(100% - 10px)); opacity: 0.94 !important; }
 
 .mini-edge-bar {
   opacity: 0;
@@ -767,17 +767,17 @@ body.mini-pip-body .mini-rz,
 }
 .mini-win.is-edge-collapsed .mini-edge-bar { opacity: 1; }
 
-.mini-win[data-dock-edge="top"] .mini-edge-bar { left: 0; right: 0; bottom: 0; height: 8px; }
+.mini-win[data-dock-edge="top"] .mini-edge-bar { left: 0; right: 0; bottom: 0; height: 10px; }
 .mini-win[data-dock-edge="top"] .mini-edge-bar span {
   width: 44px; height: 4px; border-radius: 999px; background: var(--acc);
 }
 
-.mini-win[data-dock-edge="left"] .mini-edge-bar { top: 0; bottom: 0; right: 0; width: 8px; }
+.mini-win[data-dock-edge="left"] .mini-edge-bar { top: 0; bottom: 0; right: 0; width: 10px; }
 .mini-win[data-dock-edge="left"] .mini-edge-bar span {
   width: 4px; height: 44px; border-radius: 999px; background: var(--acc);
 }
 
-.mini-win[data-dock-edge="right"] .mini-edge-bar { top: 0; bottom: 0; left: 0; width: 8px; }
+.mini-win[data-dock-edge="right"] .mini-edge-bar { top: 0; bottom: 0; left: 0; width: 10px; }
 .mini-win[data-dock-edge="right"] .mini-edge-bar span {
   width: 4px; height: 44px; border-radius: 999px; background: var(--acc);
 }
