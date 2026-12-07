@@ -58,7 +58,7 @@ else:
     from services.ui_update_service import UiUpdateService
 
 
-APP_VERSION = "2.7.4"
+APP_VERSION = "2.8.0"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -163,7 +163,10 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     async def static_cache_policy(request: Request, call_next):
         response = await call_next(request)
         path = request.url.path
-        if path.startswith("/static/"):
+        if path in ("/static/sw.js", "/sw.js"):
+            response.headers["Service-Worker-Allowed"] = "/"
+            response.headers["Cache-Control"] = "no-cache"
+        elif path.startswith("/static/"):
             if request.query_params.get("v"):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:

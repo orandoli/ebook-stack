@@ -86,6 +86,18 @@ def make_router(
             headers={"Cache-Control": "no-store"},
         )
 
+    @router.get("/mini")
+    async def mini_pwa_entry():
+        return RedirectResponse(url="/static/mini.html", status_code=302)
+
+    @router.get("/sw.js")
+    async def service_worker(request: Request):
+        return FileResponse(
+            str(request.app.state.settings.static_dir / "sw.js"),
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
+
     @router.get("/healthz")
     async def healthz():
         return {"ok": True}

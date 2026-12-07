@@ -1,0 +1,21 @@
+{
+  "id": "/static/mini.html",
+  "name": "便签 · 迷你阅读窗",
+  "short_name": "便签",
+  "description": "无边框桌面迷你阅读窗",
+  "lang": "zh-CN",
+  "start_url": "/static/mini.html",
+  "scope": "/static/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "icons": [
+    { "src": "/static/icons/mini-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/static/icons/mini-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/mini-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

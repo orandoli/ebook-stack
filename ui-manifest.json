@@ -1,16 +1,46 @@
 {
-  "version": "2.7.4",
-  "publishedAt": "2026-12-07T12:08:54Z",
-  "notes": "Eliminate mini-window click and hover jitter, FOUC, and edge-collapse ping-pong",
+  "version": "2.8.0",
+  "publishedAt": "2026-12-07T14:04:03Z",
+  "notes": "Desktop PWA frameless mini-window (Window Controls Overlay) without Document PiP black bar",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "2df814f91603a60d25d317fe3c32a4aa7cdb187b90c6c28dd04966250e4645df",
+      "sha256": "76b12ddd152fd8cc7ad222637b8e6b26dcba944f84754c443247aa41beb8bec6",
       "assets": [
+        {
+          "path": "mini.html",
+          "url": "zweb/static/mini.html",
+          "sha256": "de3e20a3cb93f5e457bfc89672aa4dda32add969e8796d19ea2c5d5f5eda907b"
+        },
+        {
+          "path": "mini-manifest.json",
+          "url": "zweb/static/mini-manifest.json",
+          "sha256": "f4497b8232b4ba2561a8f93825aa66e04550af6ebcfe15e1c9391fb890c9d659"
+        },
+        {
+          "path": "sw.js",
+          "url": "zweb/static/sw.js",
+          "sha256": "542ccc9ab82897759bbbf2183b8886b5b6791a57fed12b3f92e7bba1d174c665"
+        },
+        {
+          "path": "icons/mini-icon.svg",
+          "url": "zweb/static/icons/mini-icon.svg",
+          "sha256": "8e7ff53d9faafe17942dad7b20979f02541e29fb1d8b8bf733601a25304ea08b"
+        },
+        {
+          "path": "icons/mini-192.png",
+          "url": "zweb/static/icons/mini-192.png",
+          "sha256": "4fd94a64b647ed28be31f027b3e65ace51944925eafc4d59bbfc9c85600b0eea"
+        },
+        {
+          "path": "icons/mini-512.png",
+          "url": "zweb/static/icons/mini-512.png",
+          "sha256": "57b07d5b8484622287d302301c877cf634ed0f8cd987ce91202aa49e0829f160"
+        },
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "31483374f44379e553718a54239ce33a6f018a7ec9be267d99dce36ab4a62e9b"
+          "sha256": "9027412e7b089bbe2818759b64793b0ee83748c4852443df5499b15e70ee3037"
         },
         {
           "path": "css/tokens.css",
@@ -35,7 +65,7 @@
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "b1364fc829bfa204fc41f5c31460cfba4f6bb3c1131ae6140f9e14bcd6b83299"
+          "sha256": "a4d8e093650ad4a4a4cc7eabbb3b6771259faa7a4db63f06ac75f0d125454043"
         },
         {
           "path": "js/api.js",
@@ -60,7 +90,7 @@
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "85bc7d530d2366bc1be7f382d30a0e1a822632b72184f8f2e9a17e750b5b2e2f"
+          "sha256": "451abfc6e1b9364bc5b970c446c69e8b4372e95d525ca2d83bad465654c547ea"
         },
         {
           "path": "js/main.js",
@@ -91,6 +121,11 @@
           "path": "js/ui-update.js",
           "url": "zweb/static/js/ui-update.js",
           "sha256": "2cd32b40503f51ed7f8307eb0c9ca53c3556767ef25a88a173825e27dc0a3192"
+        },
+        {
+          "path": "js/mini-standalone.js",
+          "url": "zweb/static/js/mini-standalone.js",
+          "sha256": "2fb532065ab4318a2e4bf98f7096030ee8e3fff092d02a026f2e9570495c2c7c"
         },
         {
           "path": "covers/rec-biz-1.jpg",
