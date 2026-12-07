@@ -43,12 +43,6 @@ _ZWEB_COVER_ASSETS = tuple(
     for i in range(1, 7)
 )
 _ZWEB_STATIC_ASSETS = (
-    "mini.html",
-    "mini-manifest.json",
-    "sw.js",
-    "icons/mini-icon.svg",
-    "icons/mini-192.png",
-    "icons/mini-512.png",
     "books.html",
     "css/tokens.css",
     "css/workstation.css",
@@ -66,7 +60,6 @@ _ZWEB_STATIC_ASSETS = (
     "js/pool.js",
     "js/network.js",
     "js/ui-update.js",
-    "js/mini-standalone.js",
 ) + _ZWEB_COVER_ASSETS
 
 _MIRROR_HOSTS = ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com")

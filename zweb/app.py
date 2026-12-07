@@ -56,9 +56,10 @@ else:
     from services.source_service import SourceRegistry
     from services.sync_service import SyncService
     from services.ui_update_service import UiUpdateService
+from fastapi.responses import RedirectResponse
 
 
-APP_VERSION = "2.8.1"
+APP_VERSION = "2.8.2"
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -161,12 +162,11 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
 
     @application.middleware("http")
     async def static_cache_policy(request: Request, call_next):
-        response = await call_next(request)
         path = request.url.path
-        if path in ("/static/sw.js", "/sw.js"):
-            response.headers["Service-Worker-Allowed"] = "/"
-            response.headers["Cache-Control"] = "no-cache"
-        elif path.startswith("/static/"):
+        if path in ("/mini", "/static/mini.html"):
+            return RedirectResponse(url="/books", status_code=302)
+        response = await call_next(request)
+        if path.startswith("/static/"):
             if request.query_params.get("v"):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:

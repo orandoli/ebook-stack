@@ -15,8 +15,6 @@ const ICONS = {
   forward: '<polyline points="9 6 15 12 9 18"/>',
   eye: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/>',
   sliders: '<line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.1"/><circle cx="15" cy="16" r="2.1"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
-  moon: '<path d="M20.5 15.3A8.5 8.5 0 0 1 8.7 3.5a8.5 8.5 0 1 0 11.8 11.8Z"/>',
   pin: '<path d="M12 3l4 4-1.2 1.2 3.2 3.2-2 2-3.2-3.2L11 12l-2-2 1.8-1.8L7.6 5 12 3Z"/><line x1="8" y1="16" x2="4" y2="20"/>',
   minus: '<line x1="6" y1="12" x2="18" y2="12"/>',
   close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
@@ -42,8 +40,7 @@ const DEFAULT_SETTINGS = {
   lineHeight: 1.78,
   skin: "auto",
   pureFoot: false,
-  edgePopupMode: true,
-  desktopEdgeHide: true,
+  preferEdgePopup: false,
 };
 
 const MIN_W = 200, MIN_H = 120;
@@ -70,11 +67,6 @@ function saveJSON(key, val) {
 const S = {
   mounted: false,
   callbacks: {},
-  standalonePwa: false,
-  deferredPwaPrompt: null,
-  bc: null,
-  pwaBannerDismissed: false,
-  wcoTipDismissed: false,
   settings: loadJSON(LS_SET, DEFAULT_SETTINGS),
   win: null, pill: null,
   viewStack: ["home"],
@@ -103,236 +95,19 @@ const S = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Desktop PWA installation and same-origin window sync                */
-/* ------------------------------------------------------------------ */
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/static/sw.js", { scope: "/static/" }).catch(() => {});
-
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  S.deferredPwaPrompt = e;
-  syncPwaBanner();
-});
-
-window.addEventListener("appinstalled", () => {
-  S.deferredPwaPrompt = null;
-  try { localStorage.setItem("zweb_mini_pwa_installed", "1"); } catch {}
-  syncPwaBanner();
-});
-
-function isStandaloneDisplayMode() {
-  return Boolean(window.matchMedia && window.matchMedia("(display-mode: window-controls-overlay), (display-mode: standalone), (display-mode: minimal-ui)").matches ||
-    (navigator.windowControlsOverlay && navigator.windowControlsOverlay.visible));
-}
-
-function isPwaAppWindow() {
-  return Boolean(S.standalonePwa && isStandaloneDisplayMode());
-}
-
-function syncPwaThemeColor() {
-  const darkTheme = document.documentElement.getAttribute("data-theme") === "dark";
-  const skin = S.settings.skin;
-  const dark = skin === "dark" || (skin !== "light" && darkTheme);
-  const color = skin === "stealth" ? (dark ? "#141518" : "#f2f2f5") : (dark ? "#1c1d20" : "#f5f5f7");
-  document.getElementById("miniThemeColorMeta")?.setAttribute("content", color);
-  const btn = S.win?.querySelector("#miniBtnTheme");
-  if (btn) btn.innerHTML = icon(darkTheme ? ICONS.sun : ICONS.moon);
-}
-
-function syncPwaBanner() {
-  if (!S.win) return;
-  const standalone = isStandaloneDisplayMode();
-  let installed = false;
-  try { installed = localStorage.getItem("zweb_mini_pwa_installed") === "1"; } catch {}
-  const q = (id) => S.win.querySelector("#" + id);
-  q("miniPwaBanner").classList.toggle("hide", S.pwaBannerDismissed || standalone);
-  if (S.standalonePwa && !standalone) {
-    if (S.deferredPwaPrompt) {
-      q("miniPwaBannerText").textContent = "一键安装为桌面无边框小窗 · 彻底隐藏顶栏";
-      q("miniBtnPwaAction").textContent = "一键安装";
-      q("miniBtnPwaAction").classList.remove("hide");
-    } else {
-      q("miniPwaBannerText").textContent = "点击浏览器地址栏右侧「安装应用」图标，即可切换为无边框小窗";
-      q("miniBtnPwaAction").classList.add("hide");
-    }
-  } else {
-    q("miniPwaBannerText").textContent = "桌面无边框小窗 · 告别浏览器黑框";
-    q("miniBtnPwaAction").classList.remove("hide");
-    q("miniBtnPwaAction").textContent = installed && !S.deferredPwaPrompt ? "打开桌面小窗" : "一键开启";
-  }
-  q("miniWcoTip").classList.toggle("hide", !S.standalonePwa || !standalone ||
-    S.wcoTipDismissed || S.win.classList.contains("is-wco-active"));
-}
-
-function setupStandalonePwaWindow() {
-  if (S.win.dataset.pwaSetupDone === "1") return;
-  S.win.dataset.pwaSetupDone = "1";
-
-  const clearInlineGeom = () => {
-    for (const prop of ["left", "top", "right", "bottom", "width", "height", "transform"]) {
-      S.win.style[prop] = "";
-    }
-  };
-
-  const syncHostingMode = () => {
-    const inApp = isPwaAppWindow();
-    document.documentElement.classList.toggle("mini-pwa-html", inApp);
-    document.body.classList.toggle("mini-pip-body", inApp);
-    document.body.classList.toggle("mini-pwa-body", inApp);
-    if (inApp) {
-      S.win.classList.add("is-pip-hosted", "is-pwa-hosted", "no-anim");
-      S.win.classList.remove("hide", "is-edge-collapsed", "is-monitor-collapsed");
-      S.win.removeAttribute("data-dock-edge");
-      clearInlineGeom();
-      S.pill.classList.add("hide");
-      S.sensor.classList.add("hide");
-      requestAnimationFrame(() => S.win && S.win.classList.remove("no-anim"));
-    } else {
-      S.win.classList.remove("is-pip-hosted", "is-pwa-hosted", "is-wco-active", "is-monitor-collapsed");
-      S.win.classList.remove("hide");
-      applyGeometry();
-      syncEdgeSensor();
-    }
-  };
-
-  const wco = navigator.windowControlsOverlay;
-  const wcoOnly = window.matchMedia && window.matchMedia("(display-mode: window-controls-overlay)");
-  const syncWco = () => {
-    syncHostingMode();
-    const wcoOn = Boolean(wco?.visible || wcoOnly?.matches);
-    S.win.classList.toggle("is-wco-active", isPwaAppWindow() && wcoOn);
-    syncPwaBanner();
-  };
-  wco?.addEventListener("geometrychange", syncWco);
-  wcoOnly?.addEventListener?.("change", syncWco);
-  syncWco();
-  syncPwaThemeColor();
-
-  if (isStandaloneDisplayMode() && (window.outerWidth > 620 || window.outerHeight > 760)) {
-    const { w, h } = loadJSON(LS_GEOM, { w: 360, h: 520 });
-    try {
-      window.resizeTo(w, h);
-      window.moveTo(
-        Math.max(20, (screen.availLeft || 0) + (screen.availWidth || 1440) - w - 36),
-        Math.max(40, (screen.availTop || 0) + (screen.availHeight || 900) - h - 60),
-      );
-    } catch {}
-  }
-
-  const edgeState = { collapsed: false, box: null, timer: 0 };
-  bindPopupMonitorEdgeSnap(window, edgeState);
-}
-
-function setupPwaChannel() {
-  if (typeof BroadcastChannel !== "function") return;
-  try { S.bc = new BroadcastChannel("zweb_mini_sync_v1"); } catch { return; }
-  S.bc.addEventListener("message", async ({ data: msg }) => {
-    if (!msg || typeof msg !== "object") return;
-    if (S.standalonePwa) {
-      if (msg.type === "mini:ping") {
-        S.bc.postMessage({ type: "mini:pong" });
-      } else if (msg.type === "mini:sync-open") {
-        showWin();
-        try { window.focus(); } catch {}
-        if (msg.bookId) await openMiniBook(msg.bookId, msg);
-      }
-    } else if (msg.type === "mini:open-full-reader" && typeof S.callbacks.onOpenFullReader === "function") {
-      S.bc.postMessage({ type: "mini:ack-full-reader" });
-      S.callbacks.onOpenFullReader(msg);
-    } else if (msg.type === "mini:progress-saved") {
-      S.callbacks.onProgressSaved?.();
-    } else if (msg.type === "mini:reading-pulse") {
-      S.callbacks.onReadingPulse?.();
-    }
-  });
-}
-
-function waitForMiniReply(message, replyType, timeout) {
-  const channel = S.bc;
-  if (!channel) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const finish = (received) => {
-      clearTimeout(timer);
-      channel.removeEventListener("message", onMessage);
-      resolve(received);
-    };
-    const onMessage = ({ data }) => { if (data?.type === replyType) finish(true); };
-    const timer = setTimeout(() => finish(false), timeout);
-    channel.addEventListener("message", onMessage);
-    try { channel.postMessage(message); } catch { finish(false); }
-  });
-}
-
-async function expandStandaloneToFullReader() {
-  if (!S.book) return;
-  const msg = {
-    type: "mini:open-full-reader",
-    bookId: S.book.id,
-    chapterIdx: S.chapterIdx,
-    scrollRatio: currentScrollRatio(),
-  };
-  flushProgress();
-  if (await waitForMiniReply(msg, "mini:ack-full-reader", 140)) {
-    closeMiniReader();
-  } else {
-    window.open("/books", "_blank", "noopener");
-  }
-}
-
-async function launchOrInstallPwa() {
-  flushProgress();
-  const prompt = S.deferredPwaPrompt;
-  if (prompt) {
-    S.deferredPwaPrompt = null;
-    try {
-      await prompt.prompt();
-      const { outcome } = await prompt.userChoice;
-      if (outcome === "accepted") {
-        try { localStorage.setItem("zweb_mini_pwa_installed", "1"); } catch {}
-        if (!S.standalonePwa) {
-          minimizeWin();
-          S.pill.textContent = "迷你窗已在桌面无边框运行";
-        }
-      }
-    } catch {
-      showToast("请使用浏览器地址栏右侧的安装按钮");
-    } finally {
-      syncPwaBanner();
-    }
-  } else if (!S.standalonePwa) {
-    const url = "/static/mini.html" + (S.book ? ("?bookId=" + encodeURIComponent(S.book.id)) : "");
-    window.open(url, "ebook_mini_pwa");
-    minimizeWin();
-    showToast("已打开无边框迷你窗页面，点击地址栏右侧「安装/在应用中打开」即可彻底隐藏浏览器顶栏");
-  } else {
-    showToast("请点击浏览器地址栏右侧的「安装应用」图标，即可切换为无边框桌面悬浮小窗");
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /* Mount                                                                */
 /* ------------------------------------------------------------------ */
 export function initMiniReader(callbacks = {}) {
-  if (callbacks !== S.callbacks) {
-    const onProgressSaved = callbacks?.onProgressSaved;
-    const onReadingPulse = callbacks?.onReadingPulse;
-    S.callbacks = {
-      ...callbacks,
-      onProgressSaved(...args) {
-        if (S.standalonePwa) S.bc?.postMessage({ type: "mini:progress-saved" });
-        onProgressSaved?.(...args);
-      },
-      onReadingPulse(...args) {
-        if (S.standalonePwa) S.bc?.postMessage({ type: "mini:reading-pulse" });
-        onReadingPulse?.(...args);
-      },
-    };
-  }
-  if (callbacks?.standalonePwa === true) S.standalonePwa = true;
-  if (S.mounted) {
-    if (S.standalonePwa) setupStandalonePwaWindow();
-    return S.win;
-  }
+  S.callbacks = callbacks || {};
+  if (S.mounted) return S.win;
   S.mounted = true;
+
+  /* Silently remove leftover /static/ service worker from v2.8.0 */
+  if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistrations) {
+    navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => {
+      if (r && r.scope && r.scope.includes("/static/")) r.unregister();
+    })).catch(() => {});
+  }
 
   const root = document.getElementById("miniReaderRoot") || document.body;
 
@@ -388,9 +163,6 @@ export function initMiniReader(callbacks = {}) {
   bindKeyboard(window);
   bindGlobalShortcut(window);
   bindUnloadFlush();
-  setupPwaChannel();
-  if (S.standalonePwa) setupStandalonePwaWindow();
-  syncPwaBanner();
 
   return win;
 }
@@ -403,14 +175,11 @@ function buildShellHTML() {
       <div class="mini-drag-zone" id="miniDragZone" title="双击切换便签伪装"><span class="mini-drag-title" id="miniDragTitle">工作便签</span></div>
       <button class="mini-ctl-btn" id="miniBtnPrivacy" type="button" title="透明度与防窥隐身" aria-label="透明度与防窥隐身">${icon(ICONS.eye)}</button>
       <button class="mini-ctl-btn" id="miniBtnSettings" type="button" title="排版与外观设置" aria-label="排版与外观设置">${icon(ICONS.sliders)}</button>
-      <button class="mini-ctl-btn" id="miniBtnTheme" type="button" title="切换浅色/深色外观" aria-label="切换浅色/深色外观">${icon(ICONS.moon)}</button>
-      <button class="mini-ctl-btn" id="miniBtnPin" type="button" title="打开无边框桌面独立小窗（去顶部黑框）" aria-label="打开无边框桌面独立小窗" aria-pressed="false">${icon(ICONS.pin)}</button>
+      <button class="mini-ctl-btn" id="miniBtnPin" type="button" title="置顶悬浮小窗 (跨软件画中画)" aria-label="置顶悬浮小窗" aria-pressed="false">${icon(ICONS.pin)}</button>
       <button class="mini-ctl-btn" id="miniBtnMin" type="button" title="收起迷你窗 (Ctrl+Alt+E)" aria-label="收起迷你窗">${icon(ICONS.minus)}</button>
       <button class="mini-ctl-btn" id="miniBtnClose" type="button" title="关闭迷你窗" aria-label="关闭迷你窗">${icon(ICONS.close)}</button>
     </header>
     <div class="mini-body" id="miniBody">
-      <div class="mini-pwa-banner hide" id="miniPwaBanner"><span class="mini-pwa-banner-text" id="miniPwaBannerText">桌面无边框小窗 · 告别浏览器黑框</span><button class="mini-pwa-banner-btn is-primary" id="miniBtnPwaAction" type="button">一键开启</button><button class="mini-pwa-banner-close" id="miniBtnPwaDismiss" type="button" aria-label="关闭提示">×</button></div>
-      <div class="mini-wco-tip hide" id="miniWcoTip"><span id="miniWcoTipText">点窗口右上角 [∧] 收起标题栏，即可化为一体无边框小窗</span><button class="mini-pwa-banner-close" id="miniBtnWcoTipDismiss" type="button" aria-label="知道了">×</button></div>
 
       <div class="mini-view" id="miniViewHome">
         <div class="mini-drop-frame">
@@ -527,15 +296,12 @@ function buildShellHTML() {
 /* ------------------------------------------------------------------ */
 function applySettings() {
   const s = S.settings;
-  s.desktopEdgeHide = s.desktopEdgeHide !== false;
-  s.edgePopupMode = s.desktopEdgeHide;
   S.win.style.setProperty("--mini-win-opacity", String(s.alpha / 100));
   S.win.style.setProperty("--mini-font-size", s.fontPx + "px");
   S.win.style.setProperty("--mini-line-height", String(s.lineHeight));
   if (s.skin === "auto") S.win.removeAttribute("data-mini-skin");
   else S.win.setAttribute("data-mini-skin", s.skin);
   S.win.classList.toggle("is-purefoot", !!s.pureFoot);
-  syncPwaThemeColor();
 
   const set = (id, v) => { const el = S.win.querySelector("#" + id); if (el) el.textContent = v; };
   set("miniAlphaVal", s.alpha + "%");
@@ -547,7 +313,7 @@ function applySettings() {
   const sw = (id, on) => { const el = S.win.querySelector("#" + id); if (el) el.setAttribute("aria-checked", String(!!on)); };
   sw("miniAutoFadeToggle", s.autoFade);
   sw("miniPureFootToggle", s.pureFoot);
-  sw("miniEdgePopupToggle", s.desktopEdgeHide !== false);
+  sw("miniEdgePopupToggle", s.preferEdgePopup);
   S.win.querySelectorAll("[data-mini-spacing] button").forEach((b) => {
     b.setAttribute("aria-pressed", String(Math.abs(parseFloat(b.dataset.v) - s.lineHeight) < 0.001));
   });
@@ -582,7 +348,7 @@ function applyGeometry() {
 
 function syncEdgeSensor() {
   if (!S.sensor) return;
-  if (isPwaAppWindow() || hasExternalWin() || S.win.classList.contains("hide") ||
+  if (hasExternalWin() || S.win.classList.contains("hide") ||
       !S.dockEdge || !S.win.classList.contains("is-edge-collapsed")) {
     S.sensor.classList.add("hide");
     return;
@@ -627,23 +393,6 @@ function setDockEdgeAttr(edge) {
 function bindTopbar() {
   const q = (id) => S.win.querySelector("#" + id);
 
-  q("miniBtnTheme").addEventListener("click", () => {
-    const root = document.documentElement;
-    const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    try { localStorage.setItem("ebook_stack_theme", next); } catch {}
-    syncPwaThemeColor();
-  });
-  q("miniBtnPwaAction").addEventListener("click", launchOrInstallPwa);
-  q("miniBtnPwaDismiss").addEventListener("click", () => {
-    S.pwaBannerDismissed = true;
-    syncPwaBanner();
-  });
-  q("miniBtnWcoTipDismiss").addEventListener("click", () => {
-    S.wcoTipDismissed = true;
-    syncPwaBanner();
-  });
-
   q("miniBtnBack").addEventListener("click", () => navigateBack());
   q("miniBtnForward").addEventListener("click", () => navigateForward());
   q("miniBtnMin").addEventListener("click", () => minimizeWin());
@@ -652,8 +401,7 @@ function bindTopbar() {
   q("miniBtnPrivacy").addEventListener("click", () => togglePopover("miniPopPrivacy"));
   q("miniBtnSettings").addEventListener("click", () => togglePopover("miniPopSettings"));
   q("miniEdgePopupToggle").addEventListener("click", () => {
-    S.settings.desktopEdgeHide = !(S.settings.desktopEdgeHide !== false);
-    S.settings.edgePopupMode = S.settings.desktopEdgeHide;
+    S.settings.preferEdgePopup = !S.settings.preferEdgePopup;
     persistSettings();
     applySettings();
     if (hasExternalWin()) showToast("已切换窗口模式，重新弹出独立小窗即可生效");
@@ -819,9 +567,10 @@ function toggleMemoCamo() {
 /* Book picker & continue reading                                       */
 /* ------------------------------------------------------------------ */
 async function fetchBookList() {
-  const data = await api("/api/library") ||
-    (typeof S.callbacks.getBooksList === "function" ? S.callbacks.getBooksList() : []);
-  const list = Array.isArray(data) ? data : (data.books || data.items || []);
+  const data = await api("/api/library");
+  const list = !data
+    ? (typeof S.callbacks.getBooksList === "function" ? (S.callbacks.getBooksList() || []) : [])
+    : (Array.isArray(data) ? data : ((data && data.books) || (data && data.items) || []));
   return list.filter((b) => !b.isPdf && !/\.pdf$/i.test(b.ext || "") &&
     String(b.ext || "").toLowerCase() !== "pdf" && b.renderMode !== "pdf");
 }
@@ -894,35 +643,15 @@ export async function openMiniReader(opts = {}) {
   if (S.openingBusy) return;
   S.openingBusy = true;
   try {
-    if (opts.standalonePwa) S.standalonePwa = true;
     initMiniReader(S.callbacks);
-    if (S.standalonePwa) {
+    if (!opts.inPageOnly && !S.preferInPage && !S.autoPopBlocked && !hasExternalWin()) {
+      S.win.classList.add("hide");
+      syncEdgeSensor();
+      const popped = await popOutToDesktop({ silentFallback: !!opts.silentFallback });
+      if (!popped) showWin();
+    } else {
       showWin();
-      if (opts.bookId) {
-        await openMiniBook(opts.bookId, opts);
-      } else if (!S.book) {
-        const last = loadJSON(LS_LAST, null);
-        if (last && last.bookId) await openMiniBook(last.bookId, { chapterIdx: last.chapterIdx, scrollRatio: last.scrollRatio, silentNotFound: true });
-        if (!S.book) setView("home", { noHistory: true });
-      }
-      return;
     }
-
-    if (!opts.inPageOnly && S.bc && await waitForMiniReply({ type: "mini:ping" }, "mini:pong", 80)) {
-      S.bc.postMessage({
-        type: "mini:sync-open",
-        bookId: opts.bookId || (S.book && S.book.id) || "",
-        chapterIdx: opts.chapterIdx,
-        scrollRatio: opts.scrollRatio,
-      });
-      minimizeWin();
-      S.pill.textContent = "迷你窗已在桌面无边框运行";
-      S.pill.classList.remove("hide");
-      showToast("已同步至桌面无边框迷你窗");
-      return;
-    }
-
-    showWin();
     if (opts.bookId) {
       await openMiniBook(opts.bookId, opts);
     } else if (!S.book) {
@@ -1180,7 +909,6 @@ function bindUnloadFlush() {
 /* Handoff to full reader                                               */
 /* ------------------------------------------------------------------ */
 function expandToFullReader() {
-  if (S.standalonePwa) { expandStandaloneToFullReader(); return; }
   flushProgress();
   if (typeof S.callbacks.onOpenFullReader === "function" && S.book) {
     S.callbacks.onOpenFullReader({
@@ -1421,12 +1149,6 @@ function bindAutoFade() {
 /* Show / hide / toggle                                                 */
 /* ------------------------------------------------------------------ */
 function showWin() {
-  if (isPwaAppWindow()) {
-    S.win.classList.remove("hide");
-    S.pill.classList.add("hide");
-    S.sensor.classList.add("hide");
-    return;
-  }
   if (hasExternalWin()) {
     S.win.classList.remove("hide");
     try { (S.pipWin || S.popupWin).focus(); } catch { /* ignore */ }
@@ -1457,7 +1179,6 @@ function minimizeWin() {
 export async function toggleMiniReader() {
   if (S.openingBusy) return;
   initMiniReader(S.callbacks);
-  if (S.standalonePwa) { showWin(); return; }
   if (hasExternalWin()) { closeMiniReader(); return; }
   if (!S.win.classList.contains("hide")) { minimizeWin(); return; }
   await openMiniReader();
@@ -1466,10 +1187,6 @@ export async function toggleMiniReader() {
 export function closeMiniReader() {
   if (!S.win) return;
   flushProgress();
-  if (S.standalonePwa) {
-    try { window.close(); } catch {}
-    return;
-  }
   clearEdgeCollapseTimer();
   S.win.classList.add("hide");
   if (S.pipWin && !S.pipWin.closed) { try { S.pipWin.close(); } catch { /* ignore */ } }
@@ -1519,7 +1236,7 @@ async function popOutToDesktop(opts = {}) {
   const theme = document.documentElement.getAttribute("data-theme") || "dark";
   const btn = S.win.querySelector("#miniBtnPin");
   let extWin = null;
-  if (!S.settings.edgePopupMode && "documentPictureInPicture" in window) {
+  if (!S.settings.preferEdgePopup && "documentPictureInPicture" in window) {
     try {
       extWin = await window.documentPictureInPicture.requestWindow({ width: curW, height: curH });
       S.pipWin = extWin;
@@ -1631,80 +1348,74 @@ function bindPopupMonitorEdgeSnap(extWin, st) {
     return !!(ae && S.win.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type !== "range");
   };
   const readBox = () => ({ x: extWin.screenX, y: extWin.screenY, w: extWin.outerWidth, h: extWin.outerHeight });
-  const canSnap = () => (S.settings.desktopEdgeHide !== false) && !extWin.closed &&
-    (extWin === window ? isPwaAppWindow() : extWin === S.popupWin);
-  const nearSideEdge = () => {
-    const availLeft = (extWin.screen && extWin.screen.availLeft) || 0;
-    const availW = (extWin.screen && extWin.screen.availWidth) || (extWin.screen && extWin.screen.width) || 1920;
-    return extWin.screenX <= availLeft + MONITOR_SNAP_PX ||
-      extWin.screenX + extWin.outerWidth >= availLeft + availW - MONITOR_SNAP_PX;
-  };
-  const tryCollapse = (startBox) => {
-    st.timer = 0;
-    const now = Date.now();
-    if (!canSnap() || st.collapsed || now < st.lockUntil || hasOpenPop() || inputFocused()) return;
-    if (now - st.lastActiveAt < 480) {
-      st.timer = setTimeout(tryCollapse, Math.max(100, 500 - (now - st.lastActiveAt)), startBox);
-      return;
-    }
-    const box = readBox();
-    if (startBox && Object.keys(startBox).some((key) => Math.abs(box[key] - startBox[key]) > 2)) return;
-    const availTop = (extWin.screen && extWin.screen.availTop) || 0;
-    const availLeft = (extWin.screen && extWin.screen.availLeft) || 0;
-    const availW = (extWin.screen && extWin.screen.availWidth) || extWin.screen.width || 1920;
-    st.box = { ...box, edge: "" };
-    if (extWin.screenY <= availTop + MONITOR_SNAP_PX) {
-      st.box.edge = "top";
-    } else if (extWin.screenX <= availLeft + MONITOR_SNAP_PX || extWin.screenX + extWin.outerWidth >= availLeft + availW - MONITOR_SNAP_PX) {
-      st.box.edge = extWin.screenX <= availLeft + MONITOR_SNAP_PX ? "left" : "right";
-    } else {
-      st.box = null;
-      return;
-    }
-    st.collapsed = true;
-    S.win.classList.add("is-monitor-collapsed");
-    S.win.setAttribute("data-monitor-edge", st.box.edge);
-    try {
-      if (st.box.edge === "top") {
-        extWin.resizeTo(st.box.w, 44);
-        extWin.moveTo(st.box.x, availTop);
-      } else {
-        extWin.resizeTo(Math.max(150, Math.min(176, st.box.w)), st.box.h);
-        extWin.moveTo(st.box.edge === "left" ? availLeft : (availLeft + availW - extWin.outerWidth), st.box.y);
-      }
-    } catch { /* ignore */ }
-  };
   extWin.document.addEventListener("mouseleave", (e) => {
     clearTimeout(st.timer);
     st.timer = 0;
-    if (!canSnap() || Date.now() < st.lockUntil || st.collapsed || hasOpenPop() || inputFocused()) return;
-    if (e && S.win.classList.contains("is-wco-active") &&
-        typeof e.clientY === "number" && e.clientY >= 0 && e.clientY <= 38 &&
-        typeof e.clientX === "number" && e.clientX >= extWin.innerWidth - 148) return;
-    if (e && !S.win.classList.contains("is-wco-active") && !nearSideEdge() &&
-        typeof e.clientY === "number" && e.clientY <= 0) return;
-    st.timer = setTimeout(tryCollapse, 360, readBox());
+    if ((e && typeof e.clientY === "number" && e.clientY <= 2) || Date.now() < st.lockUntil ||
+        st.collapsed || hasOpenPop() || inputFocused()) return;
+    const startBox = readBox();
+    const attemptSnap = () => {
+      st.timer = 0;
+      const now = Date.now();
+      if (extWin.closed || S.popupWin !== extWin || st.collapsed || now < st.lockUntil) return;
+      if (now - st.lastActiveAt < 480) {
+        st.timer = setTimeout(attemptSnap, Math.max(100, 500 - (now - st.lastActiveAt)));
+        return;
+      }
+      if (hasOpenPop() || inputFocused()) return;
+      const box = readBox();
+      if (Object.keys(startBox).some((key) => Math.abs(box[key] - startBox[key]) > 2)) return;
+      const availTop = (extWin.screen && extWin.screen.availTop) || 0;
+      const availLeft = (extWin.screen && extWin.screen.availLeft) || 0;
+      const availW = (extWin.screen && extWin.screen.availWidth) || extWin.screen.width || 1920;
+      st.box = { ...box, edge: "" };
+      if (extWin.screenY <= availTop + MONITOR_SNAP_PX) {
+        st.box.edge = "top";
+        st.collapsed = true;
+        S.win.classList.add("is-compact");
+        try { extWin.resizeTo(st.box.w, 48); extWin.moveTo(st.box.x, availTop); } catch { /* ignore */ }
+      } else if (extWin.screenX <= availLeft + MONITOR_SNAP_PX || extWin.screenX + extWin.outerWidth >= availLeft + availW - MONITOR_SNAP_PX) {
+        st.box.edge = extWin.screenX <= availLeft + MONITOR_SNAP_PX ? "left" : "right";
+        st.collapsed = true;
+        try {
+          extWin.resizeTo(Math.max(160, Math.min(180, st.box.w)), st.box.h);
+          extWin.moveTo(st.box.edge === "left" ? availLeft : (availLeft + availW - extWin.outerWidth), st.box.y);
+        } catch { /* ignore */ }
+      } else {
+        st.box = null;
+      }
+    };
+    st.timer = setTimeout(attemptSnap, 360);
   });
   const expand = () => {
     clearTimeout(st.timer);
     st.timer = 0;
     st.lockUntil = Date.now() + 550;
-    if (st.collapsed) {
+    if (st.collapsed && st.box) {
       st.collapsed = false;
-      S.win.classList.remove("is-monitor-collapsed");
-      S.win.removeAttribute("data-monitor-edge");
-      if (st.box) {
-        S.win.classList.toggle("is-compact", st.box.h < 210 || st.box.w < 260);
-        try { extWin.moveTo(st.box.x, st.box.y); extWin.resizeTo(st.box.w, st.box.h); } catch { /* ignore */ }
-      }
+      S.win.classList.toggle("is-compact", st.box.h < 210 || st.box.w < 260);
+      try { extWin.moveTo(st.box.x, st.box.y); extWin.resizeTo(st.box.w, st.box.h); } catch { /* ignore */ }
     }
   };
   extWin.document.addEventListener("mouseenter", expand);
   extWin.document.addEventListener("pointerenter", expand);
 }
 
-function togglePin() {
-  return launchOrInstallPwa();
+async function togglePin() {
+  if (S.openingBusy) return;
+  if (hasExternalWin()) {
+    S.preferInPage = true;
+    S.unpinDocking = true;
+    try { (S.pipWin || S.popupWin).close(); } catch { /* ignore */ }
+    return;
+  }
+  S.preferInPage = false;
+  S.openingBusy = true;
+  try {
+    await popOutToDesktop({ forceRetry: true, silentFallback: false });
+  } finally {
+    S.openingBusy = false;
+  }
 }
 
 function copyStylesInto(doc) {

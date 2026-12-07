@@ -11,26 +11,17 @@ import datetime
 import hashlib
 import json
 import re
-import struct
 import sys
-import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = ROOT / "zweb" / "static"
 INDEX_HTML = STATIC_DIR / "index.html"
 BOOKS_HTML = STATIC_DIR / "books.html"
-MINI_HTML = STATIC_DIR / "mini.html"
 APP_PY = ROOT / "zweb" / "app.py"
 MANIFEST_PATH = ROOT / "ui-manifest.json"
 
 ASSETS = (
-    "mini.html",
-    "mini-manifest.json",
-    "sw.js",
-    "icons/mini-icon.svg",
-    "icons/mini-192.png",
-    "icons/mini-512.png",
     "books.html",
     "css/tokens.css",
     "css/workstation.css",
@@ -48,74 +39,7 @@ ASSETS = (
     "js/pool.js",
     "js/network.js",
     "js/ui-update.js",
-    "js/mini-standalone.js",
 )
-
-
-def _png_chunk(tag: bytes, data: bytes) -> bytes:
-    return (
-        struct.pack(">I", len(data))
-        + tag
-        + data
-        + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-    )
-
-
-def _render_icon_rgba(size: int) -> bytes:
-    bg = (0x1C, 0x1D, 0x20)
-    page = (0xF5, 0xF5, 0xF7)
-    accent = (0x00, 0x71, 0xE3)
-    radius = size * 112 / 512
-    rows = []
-    for y in range(size):
-        row = bytearray()
-        for x in range(size):
-            color = None
-            fx = min(x, size - 1 - x) + 0.5
-            fy = min(y, size - 1 - y) + 0.5
-            if fx >= radius or fy >= radius or (fx - radius) ** 2 + (fy - radius) ** 2 <= radius * radius:
-                # page card: x 128..384, y 112..400 (of 512)
-                px = (x + 0.5) * 512 / size
-                py = (y + 0.5) * 512 / size
-                if 128 <= px <= 384 and 112 <= py <= 400:
-                    color = page
-                    # text lines (dark)
-                    if (
-                        (176 <= py <= 196 and 168 <= px <= 288)
-                        or (228 <= py <= 244 and 168 <= px <= 344)
-                        or (264 <= py <= 280 and 168 <= px <= 344)
-                        or (300 <= py <= 316 and 168 <= px <= 288)
-                    ):
-                        color = bg
-                # accent stripe (drawn over card): x 296..352, y 96..224
-                if 296 <= px <= 352 and 96 <= py <= 224:
-                    color = accent
-                    # white plus on stripe
-                    if (316 <= px <= 332 and 138 <= py <= 190) or (300 <= px <= 348 and 156 <= py <= 172):
-                        color = page
-            if color is None:
-                color = bg
-            row.extend(color)
-            row.append(255)
-        rows.append(bytes(row))
-    raw = b"".join(b"\x00" + r for r in rows)
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", ihdr)
-        + _png_chunk(b"IDAT", zlib.compress(raw, 9))
-        + _png_chunk(b"IEND", b"")
-    )
-
-
-def ensure_pwa_icons() -> None:
-    icons_dir = STATIC_DIR / "icons"
-    icons_dir.mkdir(parents=True, exist_ok=True)
-    for name, size in (("mini-192.png", 192), ("mini-512.png", 512)):
-        target = icons_dir / name
-        if not target.is_file():
-            target.write_bytes(_render_icon_rgba(size))
-            print(f"Generated {target.relative_to(ROOT)}")
 
 
 _TEXT_SUFFIXES = {".html", ".htm", ".css", ".js", ".json", ".svg", ".txt", ".md"}
@@ -154,7 +78,6 @@ def _stamp_html_versions(html_path: Path, version: str, css_names: tuple[str, ..
 def update_version_tags(version: str) -> None:
     _stamp_html_versions(INDEX_HTML, version, ("tokens.css", "workstation.css", "reader.css"))
     _stamp_html_versions(BOOKS_HTML, version, ("tokens.css", "reader.css", "books.css", "mini-reader.css"))
-    _stamp_html_versions(MINI_HTML, version, ("tokens.css", "mini-reader.css"))
 
     if APP_PY.is_file():
         app_src = APP_PY.read_text(encoding="utf-8")
@@ -168,8 +91,6 @@ def main() -> int:
     if len(sys.argv) < 2:
         print("Usage: python scripts/update-ui-manifest.py <version> [notes]", file=sys.stderr)
         return 2
-
-    ensure_pwa_icons()
 
     raw_ver = sys.argv[1].strip().lstrip("vV")
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", raw_ver):

@@ -191,6 +191,8 @@ def test_desktop_qq_mini_window_reader_anti_jitter_wiring():
     assert "openingBusy" in mini_js
     assert "isPointerInsideExpandedWin" in mini_js
     assert "miniEdgeSensor" in mini_js
+    assert "/api/library/books" not in mini_js
+    assert 'api("/api/library")' in mini_js
 
 
 def test_repo_ui_manifest_v1_matches_real_static_assets_and_reports_up_to_date(
@@ -373,42 +375,6 @@ def test_reader_toc_sync_and_locate_current_wiring():
     assert "toc-cur-tag" in reader_js
     assert "rememberLazyListState" in reader_kt
     assert "定位当前" in reader_kt
-
-
-def test_desktop_pwa_window_controls_overlay_mini_window():
-    import json
-    from pathlib import Path
-
-    static = Path(__file__).resolve().parent.parent / "zweb" / "static"
-    manifest = json.loads((static / "mini-manifest.json").read_text(encoding="utf-8"))
-    assert "window-controls-overlay" in manifest["display_override"]
-
-    mini_html = (static / "mini.html").read_text(encoding="utf-8")
-    books_html = (static / "books.html").read_text(encoding="utf-8")
-    for html in (mini_html, books_html):
-        assert 'rel="manifest" href="/static/mini-manifest.json"' in html
-        assert "Z-Library" not in html
-    assert 'id="miniThemeColorMeta"' in mini_html
-
-    mini_css = (static / "css" / "mini-reader.css").read_text(encoding="utf-8")
-    for marker in ("window-controls-overlay", "env(titlebar-area-width", "-webkit-app-region: drag"):
-        assert marker in mini_css
-
-    mini_js = (static / "js" / "mini-reader.js").read_text(encoding="utf-8")
-    assert "beforeinstallprompt" in mini_js
-    assert "mini:sync-open" in mini_js
-    open_mini_reader = mini_js.split("export async function openMiniReader(", 1)[1].split(
-        "export async function openMiniBook(", 1
-    )[0]
-    assert "popOutToDesktop" not in open_mini_reader
-    assert "/api/library/books" not in mini_js
-    assert 'api("/api/library")' in mini_js
-    assert "loadJSON(LS_LAST" in mini_js
-    assert "desktopEdgeHide" in mini_js
-    assert "isPwaAppWindow" in mini_js
-    assert "is-monitor-collapsed" in mini_js
-    assert "is-monitor-collapsed" in mini_css
-    assert "requestFullscreen" not in mini_js
 
 
 def test_desktop_qq_mini_window_reader_wiring():
