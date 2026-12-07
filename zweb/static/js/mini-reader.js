@@ -1207,6 +1207,7 @@ function bindPopupMonitorEdgeSnap(extWin, st) {
     st.timer = 0;
     if (st.collapsed && st.box) {
       st.collapsed = false;
+      S.win.classList.toggle("is-compact", st.box.h < 210 || st.box.w < 260);
       try { extWin.moveTo(st.box.x, st.box.y); extWin.resizeTo(st.box.w, st.box.h); } catch { /* ignore */ }
     }
   };
