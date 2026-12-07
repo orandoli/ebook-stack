@@ -1,16 +1,16 @@
 {
-  "version": "2.7.0",
-  "publishedAt": "2026-12-07T08:58:33Z",
-  "notes": "Add desktop QQ-style mini-window stealth novel reader",
+  "version": "2.7.1",
+  "publishedAt": "2026-12-07T10:38:45Z",
+  "notes": "Polish desktop QQ-style mini-window switches, topbar pill layout, and stale-book fallback",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "ea9dd405edaa526095a85be349aa75dbec75212bec09f23b7791d6c974d9f29c",
+      "sha256": "57ed39288e2917cc3083e3bf92548bef95096672943dd6832084eb870ec108a5",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "8ac1b0e2a0327b3e7c4bf8faf87e422b3ce7f566a0f3173fb9c2359be3aa48c9"
+          "sha256": "3474f42e040986dc5c7bc5e79b5ef11eef35944b4f565b3e6d8bd29aa80b1939"
         },
         {
           "path": "css/tokens.css",
@@ -30,12 +30,12 @@
         {
           "path": "css/books.css",
           "url": "zweb/static/css/books.css",
-          "sha256": "e77a8ae1dd7d2f7128a80992addf802b7fea9533f3b216874010bcb8ccf601e2"
+          "sha256": "83dd0829fd16f7b554878b370bf412718b14af7cfa1dca0225193c1201027828"
         },
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "4d48f440e1a626fe722411ca28e39bd9d0f33353e663b043dafeff021fc0e116"
+          "sha256": "88148ee393bd988e927deca5907dfead710be3cc143d1dd942f05d69cb6bb1ad"
         },
         {
           "path": "js/api.js",
@@ -60,7 +60,7 @@
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "e76f11795b98344ccd8d1e685007c7ffa2cebbfa4c920ccdab773d28b61cec86"
+          "sha256": "d29ebeca725951f2a140058451275b0b9796eb130eb427265969d63e81f2f5b2"
         },
         {
           "path": "js/main.js",

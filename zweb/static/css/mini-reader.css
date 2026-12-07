@@ -124,12 +124,20 @@ body.mini-pip-body #miniBtnMin,
 
 .mini-topbar:active { cursor: grabbing; }
 
-.mini-win button:not(.is-primary) { background-color: transparent; color: inherit; }
+.mini-win button:not(.is-primary):not(.mini-switch):not([aria-pressed="true"]) { background-color: transparent; color: inherit; }
 
-.mini-win button:not(.is-primary):hover:not(:disabled) {
+.mini-win button:not(.is-primary):not(.mini-switch):not([aria-pressed="true"]):hover:not(:disabled) {
   background-color: rgba(128, 128, 136, 0.14);
   color: inherit;
 }
+
+.mini-win .mini-seg button[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: var(--acc-hover);
+  color: #ffffff;
+}
+
+.mini-win .mini-switch:hover:not(:disabled) { background: rgba(128, 128, 136, 0.40); }
+.mini-win .mini-switch[aria-checked="true"]:hover:not(:disabled) { background: var(--acc-hover); }
 
 .mini-nav-btn,
 .mini-ctl-btn {

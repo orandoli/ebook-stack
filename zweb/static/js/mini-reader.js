@@ -472,8 +472,8 @@ async function fetchBookList() {
 async function continueReading() {
   const last = loadJSON(LS_LAST, null);
   if (last && last.bookId) {
-    await openMiniBook(last.bookId);
-    return;
+    const ok = await openMiniBook(last.bookId, { silentNotFound: true });
+    if (ok) return;
   }
   try {
     const books = await fetchBookList();
@@ -550,6 +550,15 @@ export async function openMiniBook(bookId, opts = {}) {
     // so the old chapter/scroll is never saved under the new book's id.
     flushProgress();
     const meta = await api("/api/reader/books/" + encodeURIComponent(bookId) + "/meta");
+    if (!meta || meta.ok === false || (!meta.book && !Array.isArray(meta.toc) && !Array.isArray(meta.chapters))) {
+      if (localStorage.getItem(LS_LAST)) {
+        try { localStorage.removeItem(LS_LAST); } catch {}
+      }
+      if (opts && opts.silentNotFound) return false;
+      showToast((meta && meta.detail) || "打开图书失败", "warn");
+      setView("home");
+      return false;
+    }
     const bookObj = (meta && meta.book) ? meta.book : (meta || {});
     const chapters = Array.isArray(meta && meta.toc) ? meta.toc : (Array.isArray(meta && meta.chapters) ? meta.chapters : []);
     S.book = { ...bookObj, id: bookObj.id || (meta && meta.id) || bookId, renderMode: (meta && meta.renderMode) || bookObj.renderMode || "", chapters };
@@ -559,7 +568,7 @@ export async function openMiniBook(bookId, opts = {}) {
     if (S.book.renderMode === "pdf" || /\.pdf$/i.test(S.book.ext || "") || String(S.book.ext || "").toLowerCase() === "pdf") {
       renderPdfNotice();
       setView("reader");
-      return;
+      return true;
     }
     const prog = (bookObj && bookObj.progress) || (meta && meta.progress) || {};
     const rawIdx = opts.chapterIdx != null ? opts.chapterIdx : prog.chapterIdx;
@@ -567,9 +576,11 @@ export async function openMiniBook(bookId, opts = {}) {
     const idx = Math.max(0, Math.min(Math.max(0, chapters.length - 1), Math.round(Number(rawIdx) || 0)));
     await loadChapter(idx, { scrollRatio: Math.min(1, Math.max(0, Number(rawRatio) || 0)) });
     setView("reader");
+    return true;
   } catch {
     showToast("打开图书失败", "warn");
     setView("home");
+    return false;
   }
 }
 
