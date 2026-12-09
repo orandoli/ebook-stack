@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
                             volumeSignal = volumeSignal,
                             volumeDirection = volumeDirection,
                             onClose = { vm.closeReader() },
-                            onLoadChapter = { idx, sr -> vm.loadChapter(idx, sr, persistProgress = true) },
+                            onLoadChapter = { idx, sr, dir -> vm.loadChapter(idx, sr, persistProgress = true, turnDirection = dir) },
                             onFlowPageStats = { p, t, r -> vm.updateFlowPageStats(p, t, r) },
                             onPdfProgress = { p, t, persist -> vm.updatePdfProgress(p, t, persist) },
                             onSearchInBook = { q -> vm.searchInBook(q) },

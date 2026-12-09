@@ -104,7 +104,7 @@ fun ReaderScreen(
     volumeSignal: Int, // positive increment = next page, negative = prev page via timestamp/counter
     volumeDirection: Int,
     onClose: () -> Unit,
-    onLoadChapter: (Int, Double) -> Unit,
+    onLoadChapter: (Int, Double, Int) -> Unit,
     onFlowPageStats: (Int, Int, Double) -> Unit,
     onPdfProgress: (Int, Int, Boolean) -> Unit,
     onSearchInBook: (String) -> Unit,
@@ -189,6 +189,16 @@ fun ReaderScreen(
                 )
             }
             r.currentChapter != null -> {
+                val readerContext = androidx.compose.ui.platform.LocalContext.current
+                val reduceMotion = remember(readerContext) {
+                    runCatching {
+                        android.provider.Settings.Global.getFloat(
+                            readerContext.contentResolver,
+                            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                            1f,
+                        ) == 0f
+                    }.getOrDefault(false)
+                }
                 FlowChapterWebView(
                     serverUrl = apiClient.currentServerUrl(),
                     bookId = r.bookId,
@@ -199,6 +209,9 @@ fun ReaderScreen(
                     initialScrollRatio = r.scrollRatio,
                     prefs = prefs,
                     preset = preset,
+                    pageTurn = prefs.pageTurn,
+                    chapterTurnDirection = r.chapterTurnDirection,
+                    reduceMotion = reduceMotion,
                     apiClient = apiClient,
                     onWebViewReady = { webViewRef = it },
                     onFetchOfflineAsset = onFetchOfflineAsset,
@@ -214,7 +227,7 @@ fun ReaderScreen(
                         if (r.loading) return@FlowChapterWebView
                         val nextIdx = r.currentChapterIdx + delta
                         if (nextIdx in 0 until max(1, r.currentChapter.totalChapters)) {
-                            onLoadChapter(nextIdx, if (delta < 0) 0.99 else 0.0)
+                            onLoadChapter(nextIdx, if (delta < 0) 1.0 else 0.0, delta)
                         }
                     },
                     onSelection = { quote ->
@@ -396,16 +409,16 @@ fun ReaderScreen(
             onDismiss = { activeSheet = ReaderSheet.NONE },
             onSelectChapter = { idx ->
                 activeSheet = ReaderSheet.NONE
-                if (!isPdf) onLoadChapter(idx, 0.0)
+                if (!isPdf) onLoadChapter(idx, 0.0, 0)
             },
             onSelectBookmark = { bm ->
                 activeSheet = ReaderSheet.NONE
-                if (!isPdf) onLoadChapter(bm.chapterIdx, bm.scrollRatio)
+                if (!isPdf) onLoadChapter(bm.chapterIdx, bm.scrollRatio, 0)
             },
             onDeleteBookmark = onDeleteBookmark,
             onSelectAnnotation = { ann ->
                 activeSheet = ReaderSheet.NONE
-                if (!isPdf) onLoadChapter(ann.chapterIdx, 0.0)
+                if (!isPdf) onLoadChapter(ann.chapterIdx, 0.0, 0)
             },
             onDeleteAnnotation = onDeleteAnnotation,
         )
@@ -415,7 +428,7 @@ fun ReaderScreen(
             onSearch = onSearchInBook,
             onHitClick = { hit ->
                 activeSheet = ReaderSheet.NONE
-                onLoadChapter(hit.chapterIdx, 0.0)
+                onLoadChapter(hit.chapterIdx, 0.0, 0)
             },
             onDismiss = { activeSheet = ReaderSheet.NONE },
         )
@@ -497,6 +510,9 @@ private fun FlowChapterWebView(
     initialScrollRatio: Double,
     prefs: ReaderPrefs,
     preset: ReaderPresetPalette,
+    pageTurn: String,
+    chapterTurnDirection: Int,
+    reduceMotion: Boolean,
     apiClient: ZwebApiClient,
     onWebViewReady: (WebView) -> Unit,
     onFetchOfflineAsset: (String) -> Pair<String, ByteArray>?,
@@ -522,7 +538,13 @@ private fun FlowChapterWebView(
     var liveRatio by remember(bookId, chapterIdx, navNonce) { mutableDoubleStateOf(initialScrollRatio) }
     val serverOrigin = remember(serverUrl) { serverUrl.trimEnd('/') }
 
-    val wrappedHtml = remember(bookId, chapterIdx, navNonce, safeChapterHtml, bgHex, fgHex, prefs.font, prefs.boldText, prefs.fontSize, prefs.lineHeight, prefs.charSpacing, prefs.justify, paginated, serverOrigin) {
+    val shellKey = listOf(
+        bookId, bgHex, fgHex, prefs.font, prefs.boldText.toString(), prefs.fontSize.toString(),
+        prefs.lineHeight.toString(), prefs.charSpacing.toString(), prefs.justify.toString(),
+        prefs.pageTurn, reduceMotion.toString(), serverOrigin,
+    ).joinToString("|")
+    val chapterKey = "$chapterIdx|$navNonce"
+    val wrappedHtml = remember(shellKey) {
         val cspNonce = UUID.randomUUID().toString().replace("-", "")
         buildFlowHtmlDocument(
             bodyHtml = safeChapterHtml,
@@ -534,9 +556,12 @@ private fun FlowChapterWebView(
             lineHeight = prefs.lineHeight,
             charSpacingPct = prefs.charSpacing,
             justify = prefs.justify,
-            paginated = paginated,
+            pageTurn = pageTurn,
+            reduceMotion = reduceMotion,
             serverOrigin = serverOrigin,
             cspNonce = cspNonce,
+            chapterIdx = chapterIdx,
+            totalChapters = totalChapters,
         )
     }
 
@@ -554,7 +579,8 @@ private fun FlowChapterWebView(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 )
-                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+                setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                overScrollMode = if (paginated) android.view.View.OVER_SCROLL_NEVER else android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = false
                 settings.allowFileAccess = false
@@ -596,6 +622,17 @@ private fun FlowChapterWebView(
                         return true
                     }
 
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        val loadState = view?.tag as? FlowLoadState ?: return
+                        loadState.shellLoaded = true
+                        val pendingJs = loadState.pendingSwapJs
+                        loadState.pendingSwapJs = null
+                        if (pendingJs != null) {
+                            view.evaluateJavascript(pendingJs, null)
+                        }
+                    }
+
                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                         val u = request?.url?.toString().orEmpty()
                         if (u.startsWith("data:", ignoreCase = true)) {
@@ -633,12 +670,25 @@ private fun FlowChapterWebView(
         },
         update = { wv ->
             wv.isVerticalScrollBarEnabled = !paginated
+            wv.overScrollMode = if (paginated) android.view.View.OVER_SCROLL_NEVER else android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
             wv.setBackgroundColor(safeColorInt(bgHex))
-            val tagKey = "$bookId|$chapterIdx|$navNonce|$wrappedHtml"
-            if (wv.tag != tagKey) {
-                wv.tag = tagKey
-                val htmlWithRatio = wrappedHtml.replace("__INITIAL_RATIO__", liveRatio.coerceIn(0.0, 1.0).toString())
-                wv.loadDataWithBaseURL("$serverOrigin/", htmlWithRatio, "text/html", "utf-8", null)
+            val loadState = (wv.tag as? FlowLoadState) ?: FlowLoadState().also { wv.tag = it }
+            if (loadState.shellKey != shellKey) {
+                loadState.shellKey = shellKey
+                loadState.chapterKey = chapterKey
+                loadState.shellLoaded = false
+                loadState.pendingSwapJs = null
+                val initialDoc = wrappedHtml.replace("__INITIAL_RATIO__", liveRatio.coerceIn(0.0, 1.0).toString())
+                wv.loadDataWithBaseURL("$serverOrigin/", initialDoc, "text/html", "utf-8", null)
+            } else if (loadState.chapterKey != chapterKey) {
+                loadState.chapterKey = chapterKey
+                val quotedHtml = org.json.JSONObject.quote(safeChapterHtml)
+                val swapJs = "window.__swapChapter && window.__swapChapter($quotedHtml, $chapterIdx, $totalChapters, ${liveRatio.coerceIn(0.0, 1.0)}, $chapterTurnDirection);"
+                if (loadState.shellLoaded) {
+                    wv.evaluateJavascript(swapJs, null)
+                } else {
+                    loadState.pendingSwapJs = swapJs
+                }
             }
         },
         onRelease = { wv ->
@@ -648,6 +698,13 @@ private fun FlowChapterWebView(
             wv.destroy()
         },
     )
+}
+
+private class FlowLoadState {
+    var shellKey: String? = null
+    var chapterKey: String? = null
+    var shellLoaded: Boolean = false
+    var pendingSwapJs: String? = null
 }
 
 private fun safeColorInt(hex: String): Int {
@@ -686,27 +743,32 @@ private fun buildFlowHtmlDocument(
     lineHeight: Float,
     charSpacingPct: Int,
     justify: Boolean,
-    paginated: Boolean,
+    pageTurn: String,
+    reduceMotion: Boolean,
     serverOrigin: String,
     cspNonce: String,
+    chapterIdx: Int,
+    totalChapters: Int,
 ): String {
+    val paginated = pageTurn != "scroll"
     val letterEm = (charSpacingPct / 100f) * 0.25f
     val align = if (justify) "justify" else "left"
     val layoutCss = if (paginated) {
         """
-        html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:$bgHex; color:$fgHex; }
-        #vp { width:350px; height:640px; margin:56px auto 0; overflow:hidden; position:relative; }
-        #col {
-          margin:0;
-          padding:0;
-          column-fill: auto;
-          transition: margin-left 0.2s ease-out;
-        }
+        html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:$bgHex; color:$fgHex; touch-action:pan-y; }
+        #vp { width:350px; height:640px; margin:56px auto 0; overflow:hidden; position:relative; touch-action:pan-y; }
+        #vpUnder, #vpTopWrap { position:absolute; inset:0; overflow:visible; }
+        #vpUnder { visibility:hidden; background:$bgHex; }
+        #vpTopWrap { will-change:transform,opacity; backface-visibility:hidden; }
+        #vpTop { position:absolute; inset:0; overflow:hidden; background:$bgHex; }
+        #col, #colUnder { margin:0; padding:0; column-fill:auto; will-change:transform; backface-visibility:hidden; }
+        #curlShadow { position:absolute; top:0; bottom:0; left:100%; width:24px; pointer-events:none; opacity:0; background:linear-gradient(90deg, rgba(0,0,0,0.22), rgba(0,0,0,0.06) 45%, transparent); will-change:opacity; }
+        #edgeHint { position:absolute; left:0; right:0; bottom:12px; text-align:center; font:12px sans-serif; opacity:0; pointer-events:none; transition:opacity 120ms; }
         """.trimIndent()
     } else {
         """
-        html, body { margin:0; padding:0; background:$bgHex; color:$fgHex; }
-        #vp { width:100%; padding:52px 20px 72px; box-sizing:border-box; }
+        html, body { margin:0; padding:0; background:$bgHex; color:$fgHex; -webkit-overflow-scrolling:touch; }
+        #vp { width:100%; padding:52px 20px 72px; box-sizing:border-box; -webkit-overflow-scrolling:touch; }
         """.trimIndent()
     }
 
@@ -730,133 +792,293 @@ h1,h2,h3 { line-height:1.35; margin:0.9em 0 0.5em; }
 p { margin:0 0 0.8em; }
 </style></head>
 <body>
-<div id="vp"><div id="col">$bodyHtml</div></div>
+${if (paginated) """<div id="vp"><div id="vpUnder"><div id="colUnder"></div></div><div id="vpTopWrap"><div id="vpTop"><div id="col">$bodyHtml</div></div><div id="curlShadow"></div></div><div id="edgeHint"></div></div>""" else """<div id="vp"><div id="col">$bodyHtml</div></div>"""}
 <script nonce="$cspNonce">
 (function(){
   var paginated = $paginated;
+  var mode = ${org.json.JSONObject.quote(pageTurn)};
+  var reduceMotion = $reduceMotion;
   var initialRatio = __INITIAL_RATIO__;
-  var curPage = 0, totalPages = 1;
-  var pageStride = 382;
-  var scrollRaf = 0;
-  var initialized = false;
-  var vp = document.getElementById('vp');
-  var col = document.getElementById('col');
-  function measure(targetRatio) {
-    if (paginated) {
-      var winW = window.innerWidth || document.documentElement.clientWidth || 390;
-      var winH = window.innerHeight || document.documentElement.clientHeight || 760;
-      if (winW < 100 || winH < 100) return false;
-      var colW = Math.max(220, Math.floor(winW - 44));
-      var availH = Math.max(200, Math.floor(winH - 112));
-      var lh = parseFloat(getComputedStyle(col).lineHeight) || (${fontSizePx} * $lineHeight);
-      var rows = Math.max(4, Math.floor(availH / lh));
-      var snappedH = Math.min(availH, Math.ceil(rows * lh));
-      var gap = 32;
-      vp.style.width = colW + 'px';
-      vp.style.height = snappedH + 'px';
-      col.style.width = colW + 'px';
-      col.style.height = snappedH + 'px';
-      col.style.columnWidth = colW + 'px';
-      col.style.columnGap = gap + 'px';
-      void col.offsetWidth;
-      pageStride = colW + gap;
-      totalPages = Math.max(1, Math.round((col.scrollWidth + gap) / pageStride));
-      if (typeof targetRatio === 'number') {
-        curPage = Math.min(totalPages - 1, Math.max(0, Math.round(targetRatio * Math.max(0, totalPages - 1))));
-      } else if (curPage >= totalPages) {
-        curPage = totalPages - 1;
+  var chapterIdx = $chapterIdx, totalChapters = $totalChapters;
+  var curPage = 0, totalPages = 1, pageStride = 382, colW = 350;
+  var scrollRaf = 0, initialized = false, turning = false, turnTimer = 0, turnTarget = 0;
+  var vp = document.getElementById('vp'), col = document.getElementById('col');
+  var under = document.getElementById('vpUnder'), colUnder = document.getElementById('colUnder');
+  var topWrap = document.getElementById('vpTopWrap'), shadow = document.getElementById('curlShadow');
+  var edgeHint = document.getElementById('edgeHint');
+  var tx = 0, ty = 0, t0 = 0, dragDx = 0, dragging = false, locked = false;
+  var samples = [], lastTouchTapAt = 0;
+  function selectionActive() { return !!(window.getSelection && window.getSelection().toString().trim()); }
+  function notify() {
+    var ratio = totalPages > 1 ? curPage / (totalPages - 1) : 0;
+    BooksBridge.notifyPage(curPage, totalPages, ratio);
+  }
+  function transform(el, x) { if (el) el.style.transform = 'translate3d(' + x + 'px,0,0)'; }
+  function setUnderPage(p) {
+    if (!under || !colUnder) return;
+    transform(colUnder, -Math.max(0, Math.min(totalPages - 1, p)) * pageStride);
+  }
+  function clearTransitions() {
+    if (col) col.style.transition = 'none';
+    if (topWrap) topWrap.style.transition = 'none';
+    if (shadow) shadow.style.transition = 'none';
+  }
+  function syncUnderContent() {
+    if (!colUnder || (mode !== 'curl' && mode !== 'fade')) return;
+    var frag = document.createDocumentFragment();
+    for (var node = col.firstChild; node; node = node.nextSibling) {
+      var cl = node.cloneNode(true);
+      if (cl.nodeType === 1) {
+        cl.removeAttribute('id');
+        cl.querySelectorAll('[id]').forEach(function(n){ n.removeAttribute('id'); });
       }
-      applyPage();
-      return true;
-    } else {
-      var sh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      var ratio = Math.min(1, Math.max(0, window.scrollY / sh));
-      BooksBridge.notifyPage(0, 1, ratio);
+      frag.appendChild(cl);
+    }
+    colUnder.innerHTML = '';
+    colUnder.appendChild(frag);
+  }
+  function renderBase() {
+    if (!paginated) return;
+    transform(col, -curPage * pageStride);
+    transform(topWrap, 0);
+    topWrap.style.opacity = '1';
+    shadow.style.opacity = '0';
+    under.style.visibility = 'hidden';
+  }
+  function applyPage() { renderBase(); notify(); }
+  function measure(targetRatio) {
+    if (!paginated) {
+      var sh0 = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      if (typeof targetRatio === 'number') {
+        var ratio0 = Math.min(1, Math.max(0, targetRatio));
+        window.scrollTo(0, ratio0 > 0 ? Math.round(sh0 * ratio0) : 0);
+      }
+      BooksBridge.notifyPage(0, 1, Math.min(1, Math.max(0, window.scrollY / sh0)));
       return true;
     }
+    var winW = window.innerWidth || document.documentElement.clientWidth || 390;
+    var winH = window.innerHeight || document.documentElement.clientHeight || 760;
+    if (winW < 100 || winH < 100) return false;
+    colW = Math.max(220, Math.floor(winW - 44));
+    var availH = Math.max(200, Math.floor(winH - 112));
+    var lh = parseFloat(getComputedStyle(col).lineHeight) || (${fontSizePx} * $lineHeight);
+    var rows = Math.max(4, Math.floor(availH / lh));
+    var snappedH = Math.min(availH, Math.ceil(rows * lh)), gap = 32;
+    vp.style.width = colW + 'px'; vp.style.height = snappedH + 'px';
+    syncUnderContent();
+    var cols = colUnder && (mode === 'curl' || mode === 'fade') ? [col, colUnder] : [col];
+    for (var i = 0; i < cols.length; i++) {
+      cols[i].style.width = colW + 'px'; cols[i].style.height = snappedH + 'px';
+      cols[i].style.columnWidth = colW + 'px'; cols[i].style.columnGap = gap + 'px';
+    }
+    void col.offsetWidth;
+    pageStride = colW + gap;
+    totalPages = Math.max(1, Math.round((col.scrollWidth + gap) / pageStride));
+    if (typeof targetRatio === 'number') curPage = targetRatio >= 0.999 ? totalPages - 1 : Math.min(totalPages - 1, Math.max(0, Math.round(targetRatio * Math.max(0, totalPages - 1))));
+    else if (curPage >= totalPages) curPage = totalPages - 1;
+    clearTransitions(); applyPage(); return true;
   }
-  function applyPage() {
-    if (!paginated) return;
-    col.style.marginLeft = (-curPage * pageStride) + 'px';
-    var ratio = totalPages > 1 ? (curPage / (totalPages - 1)) : 0;
-    BooksBridge.notifyPage(curPage, totalPages, ratio);
+  function finishTurn() { turning = false; clearTimeout(turnTimer); clearTransitions(); renderBase(); }
+  function animateTo(target, velocity, immediate) {
+    clearTimeout(turnTimer);
+    target = Math.max(0, Math.min(totalPages - 1, target));
+    var distance = Math.abs(target - curPage) * pageStride;
+    var previousPage = curPage;
+    curPage = target; turnTarget = target;
+    var duration = immediate || reduceMotion ? 0 : Math.max(120, Math.min(250, Math.round(Math.max(1, distance) / Math.max(1.2, Math.abs(velocity || 0) + 0.9))));
+    if (mode === 'fade') {
+      transform(topWrap, 0); transform(col, -previousPage * pageStride);
+      if (target === previousPage) {
+        under.style.visibility = 'hidden';
+        topWrap.style.transition = duration ? 'opacity 140ms ease-out' : 'none';
+      } else {
+        under.style.visibility = 'visible'; setUnderPage(target);
+        if (duration > 0) void topWrap.offsetWidth;
+        topWrap.style.transition = duration ? 'opacity 140ms ease-out' : 'none'; topWrap.style.opacity = '0';
+      }
+      turning = duration > 0;
+      turnTimer = setTimeout(finishTurn, duration || 0);
+    } else if (mode === 'curl') {
+      turning = duration > 0;
+      var forward = target > previousPage || (target === previousPage && dragDx < 0);
+      var topPage = forward ? previousPage : Math.max(0, previousPage - 1);
+      transform(col, -topPage * pageStride);
+      setUnderPage(forward ? Math.min(totalPages - 1, previousPage + 1) : previousPage);
+      under.style.visibility = 'visible';
+      shadow.style.opacity = '1';
+      if (duration > 0) void topWrap.offsetWidth;
+      topWrap.style.transition = duration ? 'transform ' + duration + 'ms cubic-bezier(0.22,1,0.36,1)' : 'none';
+      transform(topWrap, forward ? (target === previousPage ? 0 : -colW) : (target === previousPage ? -colW : 0));
+      turnTimer = setTimeout(finishTurn, duration + 20);
+    } else {
+      turning = duration > 0;
+      col.style.transition = duration ? 'transform ' + duration + 'ms cubic-bezier(0.22,1,0.36,1)' : 'none';
+      transform(col, -target * pageStride);
+      turnTimer = setTimeout(finishTurn, duration + 20);
+    }
+    notify();
   }
   window.goPageDelta = function(d) {
     if (!paginated) {
       if (d < 0 && window.scrollY <= 10) BooksBridge.notifyBoundary(-1);
       else if (d > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 10) BooksBridge.notifyBoundary(1);
-      else window.scrollBy({ top: d * window.innerHeight * 0.8, behavior: 'smooth' });
+      else window.scrollBy({ top:d * window.innerHeight * 0.8, behavior:reduceMotion ? 'auto' : 'smooth' });
       return;
     }
+    if (turning) { clearTimeout(turnTimer); curPage = turnTarget; turning = false; clearTransitions(); }
     var n = curPage + d;
     if (n < 0) { BooksBridge.notifyBoundary(-1); return; }
     if (n >= totalPages) { BooksBridge.notifyBoundary(1); return; }
-    curPage = n;
-    applyPage();
-  };
-  var tx = 0, ty = 0;
-  document.addEventListener('touchstart', function(e){
-    if (e.touches.length === 1) { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }
-  }, { passive: true });
-  document.addEventListener('touchend', function(e){
-    if (!e.changedTouches.length) return;
-    var dx = e.changedTouches[0].clientX - tx;
-    var dy = e.changedTouches[0].clientY - ty;
-    if (paginated && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      window.goPageDelta(dx < 0 ? 1 : -1);
+    if (mode === 'curl') {
+      dragDx = 0;
+      under.style.visibility = 'visible';
+      if (d > 0) {
+        transform(col, -curPage * pageStride);
+        setUnderPage(n);
+        transform(topWrap, 0);
+      } else {
+        transform(col, -n * pageStride);
+        setUnderPage(curPage);
+        transform(topWrap, -colW);
+      }
+      shadow.style.opacity = '1';
     }
-  }, { passive: true });
+    animateTo(n, 0, false);
+  };
+  function dragRender(dx) {
+    var forward = dx < 0;
+    if (mode === 'curl') {
+      under.style.visibility = 'visible'; topWrap.style.opacity = '1';
+      if (forward) {
+        transform(col, -curPage * pageStride);
+        setUnderPage(Math.min(totalPages - 1, curPage + 1));
+        transform(topWrap, dx);
+      } else {
+        transform(col, -Math.max(0, curPage - 1) * pageStride);
+        setUnderPage(curPage);
+        transform(topWrap, -colW + dx);
+      }
+      shadow.style.opacity = '1';
+    } else if (mode === 'slide') transform(col, -curPage * pageStride + dx);
+    else if (mode === 'fade') {
+      transform(col, -curPage * pageStride);
+      under.style.visibility = 'visible';
+      setUnderPage(forward ? Math.min(totalPages - 1, curPage + 1) : Math.max(0, curPage - 1));
+      topWrap.style.opacity = String(Math.max(0.15, 1 - Math.abs(dx) / colW));
+    }
+  }
+  function releaseVelocity() {
+    var now = Date.now(), recent = samples.filter(function(s){ return now - s.t <= 80; });
+    if (recent.length < 2) return 0;
+    var a = recent[0], b = recent[recent.length - 1];
+    return b.t === a.t ? 0 : (b.x - a.x) / (b.t - a.t);
+  }
+  document.addEventListener('touchstart', function(e){
+    if (e.touches.length !== 1 || selectionActive()) return;
+    tx = e.touches[0].clientX; ty = e.touches[0].clientY; t0 = Date.now();
+    dragDx = 0; dragging = false; locked = false; samples = [{x:tx,t:t0}]; clearTransitions();
+  }, { passive:true });
+  document.addEventListener('touchmove', function(e){
+    if (!paginated || e.touches.length !== 1 || selectionActive() || !t0) return;
+    var x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - tx, dy = y - ty;
+    if (!locked && Math.hypot(dx,dy) > 6 && Math.abs(dx) > Math.abs(dy) * 1.05) { locked = true; dragging = true; if (turning) { curPage = turnTarget; finishTurn(); } }
+    if (!locked) return;
+    e.preventDefault(); dragDx = dx;
+    var bookEdge = (curPage === 0 && dx > 0 && chapterIdx === 0) || (curPage === totalPages - 1 && dx < 0 && chapterIdx >= totalChapters - 1);
+    var chapterEdge = (curPage === 0 && dx > 0) || (curPage === totalPages - 1 && dx < 0);
+    var shown = bookEdge ? dx * 0.26 : chapterEdge ? dx * 0.52 : dx;
+    dragRender(shown);
+    edgeHint.style.opacity = chapterEdge && !bookEdge ? '1' : '0';
+    edgeHint.textContent = dx < 0 ? '松手进入下一章' : '松手返回上一章';
+    samples.push({x:x,t:Date.now()}); if (samples.length > 4) samples.shift();
+  }, { passive:false });
+  function touchEnd(e) {
+    if (!e.changedTouches.length || !t0) return;
+    var dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty, dt = Date.now() - t0;
+    if (dragging) {
+      var vx = releaseVelocity(), effective = dragDx, d = effective < 0 ? 1 : -1;
+      var commit = Math.abs(effective) > colW * 0.20 || (Math.abs(vx) > 0.28 && Math.abs(effective) > 14);
+      edgeHint.style.opacity = '0';
+      if (commit) {
+        var n = curPage + d;
+        if (n < 0 || n >= totalPages) { renderBase(); BooksBridge.notifyBoundary(d); }
+        else animateTo(n, vx, false);
+      } else { topWrap.style.opacity = '1'; animateTo(curPage, vx, false); }
+    } else if (Math.hypot(dx,dy) < 10 && dt < 320 && !selectionActive()) {
+      var rx = e.changedTouches[0].clientX / (window.innerWidth || 390);
+      lastTouchTapAt = Date.now();
+      if (rx < 0.28) window.goPageDelta(-1);
+      else if (rx > 0.72) window.goPageDelta(1);
+      else BooksBridge.notifyTap('center');
+    }
+    t0 = 0; dragging = false; locked = false; samples = [];
+  }
+  document.addEventListener('touchend', touchEnd, { passive:true });
+  document.addEventListener('touchcancel', function(e){
+    if (dragging) { edgeHint.style.opacity = '0'; topWrap.style.opacity = '1'; animateTo(curPage, 0, false); }
+    t0 = 0; dragging = false; locked = false; samples = [];
+  }, { passive:true });
   document.addEventListener('click', function(e){
+    if (Date.now() - lastTouchTapAt < 450) return;
     var sel = window.getSelection ? window.getSelection().toString().trim() : '';
     if (sel) { BooksBridge.notifySelection(sel); return; }
     var rx = e.clientX / (window.innerWidth || 390);
-    if (rx < 0.25) BooksBridge.notifyTap('prev');
-    else if (rx > 0.75) BooksBridge.notifyTap('next');
+    if (rx < 0.28) window.goPageDelta(-1);
+    else if (rx > 0.72) window.goPageDelta(1);
     else BooksBridge.notifyTap('center');
   });
-  document.addEventListener('selectionchange', function(){
-    var sel = window.getSelection ? window.getSelection().toString().trim() : '';
-    if (sel.length >= 2) BooksBridge.notifySelection(sel);
-  });
-  window.addEventListener('scroll', function(){
-    if (!paginated && !scrollRaf) {
-      scrollRaf = requestAnimationFrame(function(){
-        scrollRaf = 0;
-        measure();
-      });
+  document.addEventListener('selectionchange', function(){ var sel = window.getSelection ? window.getSelection().toString().trim() : ''; if (sel.length >= 2) BooksBridge.notifySelection(sel); });
+  window.__swapChapter = function(html, chIdx, totCh, targetRatio, dir) {
+    clearTimeout(turnTimer); turning = false; t0 = 0; chapterIdx = chIdx; totalChapters = totCh;
+    col.innerHTML = html;
+    if (colUnder && (mode === 'curl' || mode === 'fade')) syncUnderContent();
+    clearTransitions();
+    if (!paginated) {
+      var tr = Math.min(1, Math.max(0, targetRatio || 0));
+      var applyRatio = function() {
+        var sh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        window.scrollTo(0, tr > 0 ? Math.round(sh * tr) : 0);
+        BooksBridge.notifyPage(0, 1, Math.min(1, Math.max(0, window.scrollY / sh)));
+      };
+      requestAnimationFrame(applyRatio);
+      var imgs = document.images;
+      for (var i = 0; i < imgs.length; i++) {
+        imgs[i].addEventListener('load', function(){ if (tr > 0) applyRatio(); }, { once:true });
+      }
+      return;
     }
-  }, { passive: true });
-  window.addEventListener('resize', function(){
-    if (paginated) {
-      var prevRatio = totalPages > 1 ? (curPage / (totalPages - 1)) : 0;
-      measure(prevRatio);
+    measure(targetRatio);
+    if (dir !== 0 && !reduceMotion && mode !== 'fade') {
+      if (mode === 'curl') {
+        topWrap.style.transition = 'none';
+        transform(topWrap, dir > 0 ? colW : -colW);
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){
+          topWrap.style.transition = 'transform 200ms cubic-bezier(0.22,1,0.36,1)';
+          transform(topWrap, 0);
+        }); });
+      } else {
+        var base = -curPage * pageStride;
+        col.style.transition = 'none'; transform(col, base + (dir > 0 ? colW : -colW));
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){
+          col.style.transition = 'transform 200ms cubic-bezier(0.22,1,0.36,1)';
+          transform(col, base);
+        }); });
+      }
     }
-  });
+    notify();
+  };
+  window.addEventListener('scroll', function(){ if (!paginated && !scrollRaf) scrollRaf = requestAnimationFrame(function(){ scrollRaf = 0; measure(); }); }, { passive:true });
+  window.addEventListener('resize', function(){ if (paginated) measure(totalPages > 1 ? curPage / (totalPages - 1) : 0); });
   function bootLayout() {
     if (initialized) return;
-    if (paginated) {
-      if (!measure(initialRatio > 0 ? initialRatio : 0)) {
-        setTimeout(bootLayout, 50);
-        return;
-      }
-      initialized = true;
-    } else {
-      function applyScrollTarget() {
-        if (initialRatio > 0) {
-          var sh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-          window.scrollTo(0, sh * initialRatio);
-        }
-      }
-      applyScrollTarget();
-      window.addEventListener('load', function(){
-        applyScrollTarget();
-        measure();
-      }, { once: true });
-      measure();
-      initialized = true;
+    if ((window.innerWidth || 0) < 100 || (window.innerHeight || 0) < 100) { requestAnimationFrame(bootLayout); return; }
+    if (paginated) { if (!measure(initialRatio)) { requestAnimationFrame(bootLayout); return; } initialized = true; }
+    else {
+      function applyScrollTarget(){ var sh = Math.max(1, document.documentElement.scrollHeight - window.innerHeight); window.scrollTo(0, initialRatio > 0 ? Math.round(sh * initialRatio) : 0); }
+      applyScrollTarget(); window.addEventListener('load', function(){ applyScrollTarget(); measure(); }, { once:true }); measure(); initialized = true;
     }
   }
-  requestAnimationFrame(function(){ setTimeout(bootLayout, 40); });
+  requestAnimationFrame(bootLayout);
 })();
 </script>
 </body></html>"""
@@ -922,6 +1144,11 @@ private fun PdfBookPager(
         }
     }
 
+    val bitmapCache = remember(file.absolutePath) {
+        object : android.util.LruCache<Int, Bitmap>(24 * 1024) {
+            override fun sizeOf(key: Int, value: Bitmap): Int = maxOf(1, value.byteCount / 1024)
+        }
+    }
     val pageCount = handle.pageCount
     val safeInit = initialPage.coerceIn(0, max(0, pageCount - 1))
     val pagerState = rememberPagerState(initialPage = safeInit) { pageCount }
@@ -949,23 +1176,50 @@ private fun PdfBookPager(
         }
     }
 
+    LaunchedEffect(pagerState.currentPage, handle) {
+        val adjacent = listOf(pagerState.currentPage - 1, pagerState.currentPage + 1).filter { it in 0 until pageCount }
+        withContext(Dispatchers.IO) {
+            adjacent.forEach { idx ->
+                if (bitmapCache.get(idx) == null) mutex.withLock {
+                    if (!handle.closed && bitmapCache.get(idx) == null) {
+                        runCatching {
+                            handle.renderer.openPage(idx).use { page ->
+                                val renderScale = 2.2f
+                                val w = max(200, (page.width * renderScale).roundToInt()).coerceAtMost(1800)
+                                val h = max(200, (page.height * renderScale).roundToInt()).coerceAtMost(2600)
+                                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+                                    b.eraseColor(android.graphics.Color.WHITE)
+                                    page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    bitmapCache.put(idx, b)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     HorizontalPager(
         state = pagerState,
+        beyondViewportPageCount = 1,
         modifier = Modifier.fillMaxSize(),
     ) { pageIdx ->
-        var bmp by remember(pageIdx, handle) { mutableStateOf<Bitmap?>(null) }
+        var bmp by remember(pageIdx, handle) { mutableStateOf<Bitmap?>(bitmapCache.get(pageIdx)) }
         LaunchedEffect(pageIdx, handle) {
+            bitmapCache.get(pageIdx)?.let { bmp = it; return@LaunchedEffect }
             bmp = withContext(Dispatchers.IO) {
                 mutex.withLock {
                     if (handle.closed) return@withLock null
-                    runCatching {
+                    bitmapCache.get(pageIdx) ?: runCatching {
                         handle.renderer.openPage(pageIdx).use { page ->
-                            val scale = 2.2f
-                            val w = max(200, (page.width * scale).roundToInt()).coerceAtMost(1800)
-                            val h = max(200, (page.height * scale).roundToInt()).coerceAtMost(2600)
+                            val renderScale = 2.2f
+                            val w = max(200, (page.width * renderScale).roundToInt()).coerceAtMost(1800)
+                            val h = max(200, (page.height * renderScale).roundToInt()).coerceAtMost(2600)
                             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
                                 b.eraseColor(android.graphics.Color.WHITE)
                                 page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmapCache.put(pageIdx, b)
                             }
                         }
                     }.getOrNull()
@@ -980,7 +1234,7 @@ private fun PdfBookPager(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(onClick = onTapCenter)
-                .transformable(state = tState),
+                .transformable(state = tState, enabled = true),
             contentAlignment = Alignment.Center,
         ) {
             val curBmp = bmp

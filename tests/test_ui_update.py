@@ -377,6 +377,23 @@ def test_reader_toc_sync_and_locate_current_wiring():
     assert "定位当前" in reader_kt
 
 
+def test_android_reader_silky_page_turn_wiring():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    android = repo_root / "android" / "app" / "src" / "main"
+    reader = (android / "java" / "com" / "ebookstack" / "books" / "ui" / "reader" / "ReaderScreen.kt").read_text(encoding="utf-8")
+    view_model = (android / "java" / "com" / "ebookstack" / "books" / "MainViewModel.kt").read_text(encoding="utf-8")
+    manifest = (android / "AndroidManifest.xml").read_text(encoding="utf-8")
+
+    assert "LAYER_TYPE_SOFTWARE" not in reader
+    for marker in ("translate3d", "touchmove", "__swapChapter", "curlShadow", "beyondViewportPageCount"):
+        assert marker in reader
+    for marker in ("prefetchAdjacentChapters", "chapterCache", "chapterTurnDirection"):
+        assert marker in view_model
+    assert 'hardwareAccelerated="true"' in manifest
+
+
 def test_desktop_qq_mini_window_reader_wiring():
     import re
     from pathlib import Path

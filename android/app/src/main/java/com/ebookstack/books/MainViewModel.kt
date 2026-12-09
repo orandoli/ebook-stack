@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ebookstack.books.data.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -68,6 +69,7 @@ data class ReaderUiState(
     val currentChapter: ChapterResp? = null,
     val scrollRatio: Double = 0.0,
     val navNonce: Int = 0,
+    val chapterTurnDirection: Int = 0,
     val totalPagesInChapter: Int = 1,
     val currentPageInChapter: Int = 0,
     val pdfFile: File? = null,
@@ -132,6 +134,8 @@ data class AppUiState(
         get() = appUpdateInfo?.let { it.available && it.versionCode > BuildConfig.VERSION_CODE } == true
 }
 
+// Reader navigation exposes chapterTurnDirection; chapterCache and prefetchAdjacentChapters
+// keep adjacent chapter content ready for zero-flash in-place WebView swaps.
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionStore = SessionStore(application)
     val apiClient = ZwebApiClient(application, sessionStore)
@@ -1479,7 +1483,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val chapterCacheLock = Any()
+    private val chapterCache = object : LinkedHashMap<String, ChapterResp>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChapterResp>?): Boolean = size > 18
+    }
+    private var prefetchJob: Job? = null
+
+    private fun chapterCacheKey(srv: String, uid: String, bid: String, idx: Int) = "$srv|$uid|$bid|$idx"
+
+    private fun prefetchAdjacentChapters(myEpoch: Int, srv: String, uid: String, bid: String, currentIdx: Int, totalChapters: Int) {
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            for (idx in listOf(currentIdx + 1, currentIdx - 1, currentIdx + 2)) {
+                if (idx !in 0 until totalChapters) continue
+                if (myEpoch != sessionEpoch || _state.value.reader.bookId != bid) return@launch
+                val key = chapterCacheKey(srv, uid, bid, idx)
+                if (synchronized(chapterCacheLock) { chapterCache.containsKey(key) }) continue
+                val offlineCh = offlineManager.getOfflineChapter(srv, uid, bid, idx)
+                val ch: ChapterResp? = if (offlineCh != null && offlineCh.ok) offlineCh else {
+                    when (val res = apiClient.getChapter(bid, idx, uid)) {
+                        is ApiResult.Success -> res.data
+                        else -> null
+                    }
+                }
+                if (ch != null && myEpoch == sessionEpoch) {
+                    synchronized(chapterCacheLock) { chapterCache[key] = ch }
+                }
+            }
+        }
+    }
+
     fun closeReader() {
+        prefetchJob?.cancel()
+        synchronized(chapterCacheLock) { chapterCache.clear() }
         val myEpoch = sessionEpoch
         viewModelScope.launch {
             flushPendingProgressNow(myEpoch)
@@ -1490,13 +1526,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun loadChapter(chapterIdx: Int, restoreScroll: Double = 0.0, persistProgress: Boolean = false) {
+    fun loadChapter(chapterIdx: Int, restoreScroll: Double = 0.0, persistProgress: Boolean = false, turnDirection: Int = 0) {
         val myEpoch = sessionEpoch
         val bid = _state.value.reader.bookId
         if (bid.isBlank()) return
         val srv = _state.value.serverUrl
         val uid = _state.value.currentUserId
         if (uid.isBlank()) return
+        val cached = synchronized(chapterCacheLock) { chapterCache[chapterCacheKey(srv, uid, bid, chapterIdx)] }
+        if (cached != null) {
+            val totalCh = maxOf(
+                cached.totalChapters,
+                _state.value.reader.meta?.toc?.size ?: 1,
+                _state.value.reader.meta?.book?.chapterCount ?: 1,
+                1,
+            )
+            restoredScrollTarget = cached.index to restoreScroll
+            _state.update { st ->
+                st.copy(
+                    reader = st.reader.copy(
+                        loading = false,
+                        currentChapterIdx = cached.index,
+                        currentChapter = cached,
+                        scrollRatio = restoreScroll,
+                        chapterTurnDirection = turnDirection,
+                        navNonce = st.reader.navNonce + 1,
+                    ),
+                )
+            }
+            prefetchAdjacentChapters(myEpoch, srv, uid, bid, cached.index, totalCh)
+            if (persistProgress) {
+                val pct = min(100.0, max(0.0, ((cached.index + restoreScroll) / totalCh.toDouble()) * 100.0))
+                saveReaderProgress(cached.index, cached.title, restoreScroll, pct, immediate = true)
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(reader = it.reader.copy(loading = true, error = "")) }
             val offlineCh = offlineManager.getOfflineChapter(srv, uid, bid, chapterIdx)
@@ -1532,10 +1596,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 currentChapterIdx = res.data.index,
                                 currentChapter = res.data,
                                 scrollRatio = restoreScroll,
+                                chapterTurnDirection = turnDirection,
                                 navNonce = st.reader.navNonce + 1,
                             ),
                         )
                     }
+                    synchronized(chapterCacheLock) { chapterCache[chapterCacheKey(srv, uid, bid, res.data.index)] = res.data }
+                    val totalChForPrefetch = maxOf(
+                        res.data.totalChapters,
+                        _state.value.reader.meta?.toc?.size ?: 1,
+                        _state.value.reader.meta?.book?.chapterCount ?: 1,
+                        1,
+                    )
+                    prefetchAdjacentChapters(myEpoch, srv, uid, bid, res.data.index, totalChForPrefetch)
                     if (persistProgress) {
                         val totalCh = maxOf(
                             res.data.totalChapters,

@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import zipfile
 from dataclasses import replace
 from pathlib import Path
@@ -138,8 +139,17 @@ def _make_minimal_axml_apk(pkg: str = "com.ebookstack.books", version_code: int 
 def test_app_release_auth_upload_download_and_delete(tmp_path: Path):
     settings = _make_settings(tmp_path)
     app = create_app(settings, cli=_make_fake_cli())
-    apk_path = Path(__file__).resolve().parent.parent / "android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
-    apk_bytes = apk_path.read_bytes() if apk_path.is_file() else _make_minimal_axml_apk()
+    repo_root = Path(__file__).resolve().parent.parent
+    apk_path = repo_root / "android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+    if apk_path.is_file():
+        apk_bytes = apk_path.read_bytes()
+        gradle_text = (repo_root / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        expected_version_code = int(re.search(r"\bversionCode\s*=\s*(\d+)", gradle_text).group(1))
+        expected_version_name = re.search(r'\bversionName\s*=\s*"([^"]+)"', gradle_text).group(1)
+    else:
+        apk_bytes = _make_minimal_axml_apk()
+        expected_version_code = 7
+        expected_version_name = "1.2.0"
     expected_sha256 = hashlib.sha256(apk_bytes).hexdigest()
 
     with TestClient(app) as client:
@@ -166,7 +176,7 @@ def test_app_release_auth_upload_download_and_delete(tmp_path: Path):
         assert client.post("/api/auth/login", json={"username": "admin", "password": "secret123"}).status_code == 200
         assert client.post("/api/admin/app/upload", content=b"invalid-zip-payload").status_code == 400
 
-        # Admin uploads real v1.2.0 APK and binary AXML metadata is parsed accurately
+        # Admin uploads real APK (or synthetic fallback) and binary AXML metadata is parsed accurately
         r_up = client.post(
             "/api/admin/app/upload?notes=%E6%96%B0%E5%A2%9E%E5%BF%AB%E9%80%9F%E7%A6%BB%E7%BA%BF%E5%8C%85",
             content=apk_bytes,
@@ -175,8 +185,8 @@ def test_app_release_auth_upload_download_and_delete(tmp_path: Path):
         assert r_up.status_code == 200
         up_data = r_up.json()
         assert up_data["available"] is True
-        assert up_data["versionCode"] == 7
-        assert up_data["versionName"] == "1.2.0"
+        assert up_data["versionCode"] == expected_version_code
+        assert up_data["versionName"] == expected_version_name
         assert up_data["packageName"] == "com.ebookstack.books"
         assert up_data["sha256"] == expected_sha256
         assert up_data["notes"] == "新增快速离线包"
@@ -185,8 +195,8 @@ def test_app_release_auth_upload_download_and_delete(tmp_path: Path):
         assert client.post("/api/auth/login", json={"username": "reader", "password": "reader123"}).status_code == 200
         r_latest = client.get("/api/app/latest").json()
         assert r_latest["available"] is True
-        assert r_latest["versionCode"] == 7
-        assert r_latest["versionName"] == "1.2.0"
+        assert r_latest["versionCode"] == expected_version_code
+        assert r_latest["versionName"] == expected_version_name
         r_dl = client.get("/api/app/download")
         assert r_dl.status_code == 200
         assert hashlib.sha256(r_dl.content).hexdigest() == expected_sha256
