@@ -230,14 +230,33 @@ fun AccountSheetModal(
                             }
                         }
                         if (state.appUpdateDownloading) {
-                            val pct = (state.appUpdateProgress * 100f).toInt().coerceIn(0, 100)
-                            LinearProgressIndicator(
-                                progress = { state.appUpdateProgress.coerceIn(0f, 1f) },
-                                color = c.blue,
-                                trackColor = c.line,
-                                modifier = Modifier.fillMaxWidth().clip(CircleShape),
-                            )
-                            Text("正在下载安装包 $pct%", color = c.muted, fontSize = 12.sp)
+                            val downloadedMb = state.appUpdateDownloadedBytes.toDouble() / (1024.0 * 1024.0)
+                            if (state.appUpdateTotalBytes > 0L) {
+                                val totalMb = state.appUpdateTotalBytes.toDouble() / (1024.0 * 1024.0)
+                                val pct = (state.appUpdateProgress * 100f).toInt().coerceIn(0, 100)
+                                LinearProgressIndicator(
+                                    progress = { state.appUpdateProgress.coerceIn(0f, 1f) },
+                                    color = c.blue,
+                                    trackColor = c.line,
+                                    modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                                )
+                                Text(
+                                    "正在下载安装包 $pct% · %.1f / %.1f MB".format(downloadedMb, totalMb),
+                                    color = c.muted,
+                                    fontSize = 12.sp,
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    color = c.blue,
+                                    trackColor = c.line,
+                                    modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                                )
+                                Text(
+                                    "正在下载安装包 · 已下载 %.1f MB".format(downloadedMb),
+                                    color = c.muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
                         } else if (state.hasAppUpdate) {
                             Button(
                                 onClick = onDownloadAppUpdate,

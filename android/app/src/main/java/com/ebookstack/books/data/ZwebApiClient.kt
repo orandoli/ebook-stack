@@ -560,19 +560,36 @@ class ZwebApiClient(
         targetFile: File,
         expectedSha256: String,
         onProgress: (Float) -> Unit,
+    ): ApiResult<File> = downloadApkRelease(targetFile, expectedSha256, 0L) { prog, _, _ -> onProgress(prog) }
+
+    suspend fun downloadApkRelease(
+        targetFile: File,
+        expectedSha256: String,
+        expectedSize: Long = 0L,
+        onProgress: (Float, Long, Long) -> Unit,
     ): ApiResult<File> = withContext(Dispatchers.IO) {
         val client = okHttpClient.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
-        val req = Request.Builder().url("$activeServerUrl/api/app/download").get().build()
+        val req = Request.Builder().url("$activeServerUrl/api/app/download").get()
+            .header("Accept-Encoding", "identity")
+            .build()
         val tmp = File(targetFile.parentFile, targetFile.name + ".tmp")
         try {
             client.newCall(req).execute().use { resp ->
                 if (resp.code == 401) return@withContext ApiResult.Unauthorized
                 if (!resp.isSuccessful) return@withContext ApiResult.Error("安装包下载失败 (${resp.code})", resp.code)
                 val body = resp.body ?: return@withContext ApiResult.Error("安装包内容为空")
-                val totalLen = body.contentLength()
+                val headerLen = resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                val xFileLen = resp.header("X-File-Size")?.toLongOrNull() ?: -1L
+                val totalLen = body.contentLength().takeIf { it > 0L }
+                    ?: headerLen.takeIf { it > 0L }
+                    ?: xFileLen.takeIf { it > 0L }
+                    ?: expectedSize.takeIf { it > 0L }
+                    ?: -1L
                 targetFile.parentFile?.mkdirs()
                 val digest = MessageDigest.getInstance("SHA-256")
                 var readSum = 0L
+                var lastEmitNs = 0L
+                var firstChunkEmitted = false
                 val buf = ByteArray(32 * 1024)
                 body.byteStream().use { input ->
                     tmp.outputStream().use { out ->
@@ -583,8 +600,16 @@ class ZwebApiClient(
                             out.write(buf, 0, n)
                             digest.update(buf, 0, n)
                             readSum += n
-                            if (totalLen > 0L) {
-                                onProgress((readSum.toFloat() / totalLen.toFloat()).coerceIn(0.02f, 0.98f))
+                            val now = System.nanoTime()
+                            if (!firstChunkEmitted || now - lastEmitNs >= 60_000_000L) {
+                                firstChunkEmitted = true
+                                lastEmitNs = now
+                                val prog = if (totalLen > 0L) {
+                                    (readSum.toFloat() / totalLen.toFloat()).coerceIn(0.02f, 0.98f)
+                                } else {
+                                    -1f
+                                }
+                                onProgress(prog, readSum, totalLen)
                             }
                         }
                     }
@@ -602,7 +627,7 @@ class ZwebApiClient(
                     tmp.copyTo(targetFile, overwrite = true)
                     tmp.delete()
                 }
-                onProgress(1f)
+                onProgress(1f, readSum, if (totalLen > 0L) totalLen else readSum)
                 ApiResult.Success(targetFile)
             }
         } catch (ce: CancellationException) {
@@ -620,16 +645,23 @@ class ZwebApiClient(
         onProgress: (Float) -> Unit,
     ): ApiResult<File> = withContext(Dispatchers.IO) {
         val client = okHttpClient.newBuilder().readTimeout(180, TimeUnit.SECONDS).build()
-        val req = Request.Builder().url("$activeServerUrl/api/reader/books/${enc(bookId)}/offline-bundle").get().build()
+        val req = Request.Builder().url("$activeServerUrl/api/reader/books/${enc(bookId)}/offline-bundle").get()
+            .header("Accept-Encoding", "identity")
+            .build()
         val tmp = File(targetZip.parentFile, targetZip.name + ".tmp")
         try {
             client.newCall(req).execute().use { resp ->
                 if (resp.code == 401) return@withContext ApiResult.Unauthorized
                 if (!resp.isSuccessful) return@withContext ApiResult.Error("离线包下载失败 (${resp.code})", resp.code)
                 val body = resp.body ?: return@withContext ApiResult.Error("离线包内容为空")
-                val totalLen = body.contentLength()
+                val totalLen = body.contentLength().takeIf { it > 0L }
+                    ?: resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0L }
+                    ?: resp.header("X-File-Size")?.toLongOrNull()?.takeIf { it > 0L }
+                    ?: -1L
                 targetZip.parentFile?.mkdirs()
                 var readSum = 0L
+                var lastEmitNs = 0L
+                var firstChunkEmitted = false
                 val buf = ByteArray(32 * 1024)
                 body.byteStream().use { input ->
                     tmp.outputStream().use { out ->
@@ -639,8 +671,13 @@ class ZwebApiClient(
                             if (n <= 0) break
                             out.write(buf, 0, n)
                             readSum += n
-                            if (totalLen > 0L) {
-                                onProgress((readSum.toFloat() / totalLen.toFloat()).coerceIn(0.02f, 0.98f))
+                            val now = System.nanoTime()
+                            if (!firstChunkEmitted || now - lastEmitNs >= 60_000_000L) {
+                                firstChunkEmitted = true
+                                lastEmitNs = now
+                                if (totalLen > 0L) {
+                                    onProgress((readSum.toFloat() / totalLen.toFloat()).coerceIn(0.02f, 0.98f))
+                                }
                             }
                         }
                     }

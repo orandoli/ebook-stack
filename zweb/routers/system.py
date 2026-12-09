@@ -160,6 +160,7 @@ def make_router(
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
                 "ETag": f'"{meta["sha256"]}"',
+                "X-File-Size": str(meta.get("size", "")),
             },
         )
 

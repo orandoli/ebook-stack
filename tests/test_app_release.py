@@ -197,9 +197,18 @@ def test_app_release_auth_upload_download_and_delete(tmp_path: Path):
         assert r_latest["available"] is True
         assert r_latest["versionCode"] == expected_version_code
         assert r_latest["versionName"] == expected_version_name
-        r_dl = client.get("/api/app/download")
+        r_dl = client.get("/api/app/download", headers={"Accept-Encoding": "gzip"})
         assert r_dl.status_code == 200
+        assert r_dl.headers.get("content-encoding") is None
+        assert r_dl.headers.get("content-length") == str(len(apk_bytes))
+        assert r_dl.headers.get("x-file-size") == str(len(apk_bytes))
         assert hashlib.sha256(r_dl.content).hexdigest() == expected_sha256
+
+        # Verify Android client bypasses gzip and wires live byte progress for APK & offline downloads
+        api_kt = (repo_root / "android" / "app" / "src" / "main" / "java" / "com" / "ebookstack" / "books" / "data" / "ZwebApiClient.kt").read_text(encoding="utf-8")
+        vm_kt = (repo_root / "android" / "app" / "src" / "main" / "java" / "com" / "ebookstack" / "books" / "MainViewModel.kt").read_text(encoding="utf-8")
+        assert api_kt.count('.header("Accept-Encoding", "identity")') >= 2
+        assert "downloadApkRelease(target, info.sha256, info.size)" in vm_kt
 
         # Re-upload leaves only a single APK file in releases directory
         assert client.post("/api/auth/login", json={"username": "admin", "password": "secret123"}).status_code == 200

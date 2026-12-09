@@ -121,6 +121,8 @@ data class AppUiState(
     val appUpdateChecking: Boolean = false,
     val appUpdateDownloading: Boolean = false,
     val appUpdateProgress: Float = 0f,
+    val appUpdateDownloadedBytes: Long = 0L,
+    val appUpdateTotalBytes: Long = 0L,
     val appUpdateError: String = "",
     val pendingInstallApkPath: String? = null,
 ) {
@@ -378,6 +380,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 appUpdateChecking = false,
                 appUpdateDownloading = false,
                 appUpdateProgress = 0f,
+                appUpdateDownloadedBytes = 0L,
+                appUpdateTotalBytes = 0L,
                 appUpdateError = "",
                 pendingInstallApkPath = null,
             )
@@ -1926,24 +1930,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     appUpdateDownloading = true,
-                    appUpdateProgress = 0.02f,
+                    appUpdateProgress = 0.01f,
+                    appUpdateDownloadedBytes = 0L,
+                    appUpdateTotalBytes = info.size.coerceAtLeast(0L),
                     appUpdateError = "",
                 )
             }
             val cacheDir = File(getApplication<Application>().cacheDir, "apk_updates")
             cacheDir.mkdirs()
             val target = File(cacheDir, "cloudbooks-v${info.versionCode}.apk")
-            when (val res = apiClient.downloadApkRelease(target, info.sha256) { p ->
+            when (val res = apiClient.downloadApkRelease(target, info.sha256, info.size) { p, downloaded, total ->
                 if (myEpoch == sessionEpoch) {
-                    _state.update { st -> st.copy(appUpdateProgress = p) }
+                    _state.update { st ->
+                        st.copy(
+                            appUpdateProgress = p,
+                            appUpdateDownloadedBytes = downloaded,
+                            appUpdateTotalBytes = if (total > 0L) total else st.appUpdateTotalBytes,
+                        )
+                    }
                 }
             }) {
                 is ApiResult.Success -> {
                     if (myEpoch != sessionEpoch) return@launch
+                    val finalBytes = target.length().takeIf { it > 0L } ?: info.size.coerceAtLeast(0L)
                     _state.update {
                         it.copy(
                             appUpdateDownloading = false,
                             appUpdateProgress = 1f,
+                            appUpdateDownloadedBytes = finalBytes,
+                            appUpdateTotalBytes = finalBytes,
                             appUpdateError = "",
                             pendingInstallApkPath = target.absolutePath,
                         )
@@ -1951,7 +1966,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 ApiResult.Unauthorized -> {
                     if (myEpoch == sessionEpoch) {
-                        _state.update { it.copy(appUpdateDownloading = false) }
+                        _state.update {
+                            it.copy(
+                                appUpdateDownloading = false,
+                                appUpdateDownloadedBytes = 0L,
+                                appUpdateTotalBytes = 0L,
+                            )
+                        }
                     }
                     handleUnauthorized(myEpoch)
                 }
@@ -1961,6 +1982,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             appUpdateDownloading = false,
                             appUpdateProgress = 0f,
+                            appUpdateDownloadedBytes = 0L,
+                            appUpdateTotalBytes = 0L,
                             appUpdateError = res.message,
                         )
                     }

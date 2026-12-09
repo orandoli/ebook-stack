@@ -9,6 +9,7 @@ from typing import Any, Optional
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 if __package__:
     from .adapters.zlib_cli import ZlibCliAdapter
@@ -60,6 +61,29 @@ from fastapi.responses import RedirectResponse
 
 
 APP_VERSION = "2.8.2"
+
+_SKIP_GZIP_EXACT = {"/api/app/download"}
+_SKIP_GZIP_SUFFIXES = ("/offline-bundle", "/download", "/file", "/cover")
+
+
+def _should_skip_gzip(path: str) -> bool:
+    if path in _SKIP_GZIP_EXACT:
+        return True
+    return any(path.endswith(suffix) for suffix in _SKIP_GZIP_SUFFIXES)
+
+
+class GzipSkipPathsMiddleware:
+    """Wrap GZipMiddleware but bypass it for binary download paths so Content-Length is preserved."""
+
+    def __init__(self, app: ASGIApp, minimum_size: int = 512, compresslevel: int = 5) -> None:
+        self.app = app
+        self.gzip_app = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=compresslevel)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and _should_skip_gzip(scope.get("path", "")):
+            await self.app(scope, receive, send)
+        else:
+            await self.gzip_app(scope, receive, send)
 
 
 def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
@@ -158,7 +182,7 @@ def create_app(settings: Optional[Settings] = None, cli: Any = None) -> FastAPI:
     application.include_router(library_router.make_router(require_user, require_admin))
     application.include_router(reader_router.make_router(require_user))
 
-    application.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)
+    application.add_middleware(GzipSkipPathsMiddleware, minimum_size=512, compresslevel=5)
 
     @application.middleware("http")
     async def static_cache_policy(request: Request, call_next):
