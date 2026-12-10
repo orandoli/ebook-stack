@@ -437,3 +437,82 @@ def test_desktop_qq_mini_window_reader_wiring():
             reader_js,
         ), f"Missing reader.js export: {name}"
 
+
+def test_reader_theme_unstuck_quick_mode_seg_bar_and_backend_prefs_roundtrip():
+    from pathlib import Path
+
+    from zweb.services.auth_service import _normalize_prefs
+
+    # Backend preserves exact readerPreset / readerAppearance alongside legacy fields
+    prefs = _normalize_prefs({
+        "readerPreset": "calm",
+        "readerAppearance": "dark",
+        "theme": "obsidian",
+        "autoNight": False,
+    })
+    assert prefs["readerPreset"] == "calm"
+    assert prefs["readerAppearance"] == "dark"
+    assert prefs["theme"] == "obsidian"
+    assert prefs["autoNight"] is False
+
+    legacy = _normalize_prefs({"theme": "pine", "autoNight": True})
+    assert legacy["theme"] == "pine"
+    assert legacy["autoNight"] is True
+    # Invalid values fall back to defaults instead of crashing
+    bad = _normalize_prefs({"readerPreset": "neon", "readerAppearance": "solarized"})
+    assert bad["readerPreset"] == "quiet"
+    assert bad["readerAppearance"] == "dark"
+
+    repo_root = Path(__file__).resolve().parent.parent
+    books_html = (repo_root / "zweb" / "static" / "books.html").read_text(encoding="utf-8")
+    reader_css = (repo_root / "zweb" / "static" / "css" / "reader.css").read_text(encoding="utf-8")
+    books_main_js = (repo_root / "zweb" / "static" / "js" / "books-main.js").read_text(encoding="utf-8")
+    reader_js = (repo_root / "zweb" / "static" / "js" / "reader.js").read_text(encoding="utf-8")
+    auth_router = (repo_root / "zweb" / "routers" / "auth.py").read_text(encoding="utf-8")
+
+    assert "readerPreset" in auth_router
+    assert "readerAppearance" in auth_router
+
+    # Quick Light/Dark toggle + appearance segmented bar wiring
+    assert 'id="btnReaderQuickMode"' in books_html
+    assert 'id="readerAppearanceSeg"' in books_html
+    for mode in ("light", "dark", "system", "ambient"):
+        assert f'data-set-rmode="{mode}"' in books_html
+    assert 'id="btnAppearancePop"' in books_html
+    assert 'id="readerAppearancePop"' in books_html
+
+    # Distinct refined presets in both dark & light mode + lighter sheet backdrop
+    for marker in ("#16181d", "#24211d", "#0f1115", "#142033", "#0f251e",
+                   "#f2f4f8", "#f4efe4", "#e6effa", "#e5f3ea"):
+        assert marker in reader_css
+    assert "rgba(0, 0, 0, .20)" in reader_css
+    assert "rgba(15, 23, 42, .12)" in reader_css
+
+    # ebook-theme-change event wiring + lossless prefs merge fixes
+    assert "ebook-theme-change" in books_main_js
+    assert "ebook-theme-change" in reader_js
+    assert "btnReaderQuickMode" in reader_js
+    assert "readerAppearanceSeg" in reader_js
+    assert "readerPreset" in reader_js
+    assert "readerAppearance" in reader_js
+    assert "APPEARANCE_LABELS" in reader_js
+
+
+def test_mini_window_paged_mode_wiring():
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent.parent
+    mini_js = (repo_root / "zweb" / "static" / "js" / "mini-reader.js").read_text(encoding="utf-8")
+    mini_css = (repo_root / "zweb" / "static" / "css" / "mini-reader.css").read_text(encoding="utf-8")
+
+    assert 'readMode: "paged"' in mini_js
+    assert 'id="miniReadModeSeg"' in mini_js
+    assert "function layoutMiniPages(" in mini_js
+    assert "function turnMiniPage(" in mini_js
+    assert "function bindPagedKeys(" in mini_js
+    assert 'isMiniReaderOpen() || S.view !== "reader"' in mini_js
+    assert "ebook-theme-change" in mini_js
+    assert '.mini-win[data-mini-mode="paged"] .mini-page-stage' in mini_css
+    assert '.mini-win[data-mini-mode="paged"] .mini-page-track' in mini_css
+
+

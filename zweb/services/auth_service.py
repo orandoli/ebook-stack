@@ -42,6 +42,8 @@ _DEFAULT_READER_PREFS: dict[str, Any] = {
     "letterSpacing": 0.0,
     "justify": True,
     "autoNight": False,
+    "readerPreset": "quiet",
+    "readerAppearance": "dark",
 }
 _DEFAULT_READING_GOAL: dict[str, Any] = {
     "targetMins": 30,
@@ -92,6 +94,10 @@ def _normalize_prefs(raw: Any) -> dict[str, Any]:
         return out
     if raw.get("theme") in ("obsidian", "paper", "mist", "pine"):
         out["theme"] = raw["theme"]
+    if raw.get("readerPreset") in ("original", "quiet", "paper", "bold", "calm", "focus"):
+        out["readerPreset"] = raw["readerPreset"]
+    if raw.get("readerAppearance") in ("light", "dark", "system", "ambient"):
+        out["readerAppearance"] = raw["readerAppearance"]
     if raw.get("font") in ("serif", "sans"):
         out["font"] = raw["font"]
     if raw.get("width") in ("narrow", "medium", "wide"):

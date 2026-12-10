@@ -1,16 +1,16 @@
 {
-  "version": "2.8.2",
-  "publishedAt": "2026-12-07T15:24:33Z",
-  "notes": "Revert to always-on-top Document PiP mini-window mode with anti-jitter and API fixes",
+  "version": "2.9.0",
+  "publishedAt": "2026-12-10T04:53:15Z",
+  "notes": "Add mini-window horizontal paginated page turning and fix web reader theme switching & distinct presets",
   "files": {
     "zweb": {
       "url": "zweb/static/index.html",
-      "sha256": "c17cfe7f7572ca81ca963d2aad3c37b2bfe2ed6c7be9cdb90ec01cad1c6c676c",
+      "sha256": "1af3c44c0be8bdc7c5068eea1e1d0f1123da8390e17b1a6ce67381c9e6ea7740",
       "assets": [
         {
           "path": "books.html",
           "url": "zweb/static/books.html",
-          "sha256": "b64265c5df7758b396ff744d8cc0eaf66a224a85d62b5d7e89cfa611f4dfb61f"
+          "sha256": "9a28309320eb5abff72d1c23e68288549613558cb7e107d9a3853746a0248161"
         },
         {
           "path": "css/tokens.css",
@@ -25,7 +25,7 @@
         {
           "path": "css/reader.css",
           "url": "zweb/static/css/reader.css",
-          "sha256": "8ef36510919228e4a5d94b946b9cc23874c0160edae679645ec6312d0bf5d2ff"
+          "sha256": "c24758548cd980431ecec11752071972eb5e6195ad8cf3aeeac8530405a2766e"
         },
         {
           "path": "css/books.css",
@@ -35,7 +35,7 @@
         {
           "path": "css/mini-reader.css",
           "url": "zweb/static/css/mini-reader.css",
-          "sha256": "b1364fc829bfa204fc41f5c31460cfba4f6bb3c1131ae6140f9e14bcd6b83299"
+          "sha256": "77eed0e2df78374901da2f40d57778375bb5589c0c2b82f4987e42d458a39bc8"
         },
         {
           "path": "js/api.js",
@@ -55,12 +55,12 @@
         {
           "path": "js/reader.js",
           "url": "zweb/static/js/reader.js",
-          "sha256": "806fabdad6de86be4f04ffb8748d66923b8278764bbbe7ddf1ca2cdc23828adb"
+          "sha256": "a6151fb73ae2419f962c1a2637467031456606a5213b08f8bf021c3eec858b76"
         },
         {
           "path": "js/mini-reader.js",
           "url": "zweb/static/js/mini-reader.js",
-          "sha256": "54fcfff635fc94d73152030b6033bd583224f439792cebfecbc377fb0d8e8801"
+          "sha256": "c12f9cbd32ce1fda68a6efb81097b80a9f9d2952f3876884cd3c19abef0c5ef9"
         },
         {
           "path": "js/main.js",
@@ -70,7 +70,7 @@
         {
           "path": "js/books-main.js",
           "url": "zweb/static/js/books-main.js",
-          "sha256": "0d03d0a68479782bd5f3c7e77fe1025f346f7fa477064c97a9c195773276e777"
+          "sha256": "2a37fc214330b676a6d9f1cb416e11a093b33115b11883cd720b2a1152e1afce"
         },
         {
           "path": "js/search-dl.js",

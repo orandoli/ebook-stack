@@ -208,6 +208,8 @@ def test_session_auth_setup_rbac_password_and_prefs(tmp_path: Path):
             "letterSpacing": 0.6,
             "justify": False,
             "autoNight": True,
+            "readerPreset": "quiet",
+            "readerAppearance": "dark",
         }
 
         # Alice changes own password

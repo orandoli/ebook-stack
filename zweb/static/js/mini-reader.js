@@ -41,6 +41,7 @@ const DEFAULT_SETTINGS = {
   skin: "auto",
   pureFoot: false,
   preferEdgePopup: false,
+  readMode: "paged",
 };
 
 const MIN_W = 200, MIN_H = 120;
@@ -92,6 +93,13 @@ const S = {
   sensor: null,
   saveTimer: 0,
   lastSavedKey: "",
+  pageIdx: 0,
+  totalPages: 1,
+  pageStride: 1,
+  lastWheelTurnAt: 0,
+  resizeObs: null,
+  turnChapterLock: false,
+  currentChTitle: "",
 };
 
 /* ------------------------------------------------------------------ */
@@ -161,8 +169,18 @@ export function initMiniReader(callbacks = {}) {
   bindDnD();
   bindAutoFade();
   bindKeyboard(window);
+  bindPagedKeys(window);
   bindGlobalShortcut(window);
   bindUnloadFlush();
+  window.addEventListener("ebook-theme-change", (e) => {
+    const raw = e && e.detail;
+    const next = (typeof raw === "string" ? raw : (raw && raw.theme)) || document.documentElement.getAttribute("data-theme");
+    if (next !== "light" && next !== "dark") return;
+    const ext = (S.pipWin && !S.pipWin.closed) ? S.pipWin : ((S.popupWin && !S.popupWin.closed) ? S.popupWin : null);
+    if (ext) {
+      try { ext.document.documentElement.setAttribute("data-theme", next); } catch { /* ignore */ }
+    }
+  });
 
   return win;
 }
@@ -271,6 +289,11 @@ function buildShellHTML() {
           <button type="button" data-mini-skin="dark" aria-pressed="false">暗透</button>
           <button type="button" data-mini-skin="stealth" aria-pressed="false">纯隐</button>
         </div>
+        <div class="mini-pop-label">阅读方式</div>
+        <div class="mini-seg" id="miniReadModeSeg" data-mini-readmode-seg>
+          <button type="button" data-mini-readmode="paged" aria-pressed="true">翻页</button>
+          <button type="button" data-mini-readmode="scroll" aria-pressed="false">滚动</button>
+        </div>
         <div class="mini-pop-row">
           <label for="miniPureFootToggle">隐藏底部章节栏</label>
           <button class="mini-switch" id="miniPureFootToggle" role="switch" aria-checked="false" aria-label="隐藏底部章节栏"></button>
@@ -302,6 +325,7 @@ function applySettings() {
   if (s.skin === "auto") S.win.removeAttribute("data-mini-skin");
   else S.win.setAttribute("data-mini-skin", s.skin);
   S.win.classList.toggle("is-purefoot", !!s.pureFoot);
+  S.win.setAttribute("data-mini-mode", s.readMode === "scroll" ? "scroll" : "paged");
 
   const set = (id, v) => { const el = S.win.querySelector("#" + id); if (el) el.textContent = v; };
   set("miniAlphaVal", s.alpha + "%");
@@ -319,6 +343,26 @@ function applySettings() {
   });
   S.win.querySelectorAll("[data-mini-skin-seg] button").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.miniSkin === s.skin));
+  });
+  S.win.querySelectorAll("[data-mini-readmode]").forEach((b) => {
+    b.setAttribute("aria-pressed", String((b.dataset.miniReadmode || "paged") === (s.readMode || "paged")));
+  });
+}
+
+/* Re-layout after typography / read-mode changes, preserving reading ratio */
+function relayoutTo(ratio) {
+  requestAnimationFrame(() => {
+    if (!S.win) return;
+    const sc = S.win.querySelector("#miniReaderScroll");
+    if (S.settings.readMode === "scroll") {
+      const track = sc && sc.querySelector(".mini-page-track");
+      if (track) track.style.transform = "";
+      if (sc) sc.scrollTop = Math.round(Math.max(0, sc.scrollHeight - sc.clientHeight) * Math.min(1, Math.max(0, ratio || 0)));
+      updateFoot(S.chapterIdx, S.currentChTitle || "");
+    } else {
+      layoutMiniPages({ scrollRatio: ratio, instant: true });
+    }
+    updateFootProgress();
   });
 }
 
@@ -426,16 +470,30 @@ function bindTopbar() {
 
   /* Settings controls */
   const stepFont = (d) => {
+    const r = currentScrollRatio();
     S.settings.fontPx = Math.min(22, Math.max(12, S.settings.fontPx + d));
     applySettings(); persistSettings();
+    relayoutTo(r);
   };
   q("miniFontDec").addEventListener("click", () => stepFont(-1));
   q("miniFontInc").addEventListener("click", () => stepFont(1));
   q("miniSpacingSeg").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-v]");
     if (!b) return;
+    const r = currentScrollRatio();
     S.settings.lineHeight = parseFloat(b.dataset.v);
     applySettings(); persistSettings();
+    relayoutTo(r);
+  });
+  q("miniReadModeSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-mini-readmode]");
+    if (!b) return;
+    const mode = b.dataset.miniReadmode === "scroll" ? "scroll" : "paged";
+    if (mode === S.settings.readMode) return;
+    const r = currentScrollRatio();
+    S.settings.readMode = mode;
+    applySettings(); persistSettings();
+    relayoutTo(r);
   });
   q("miniSkinSeg").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-mini-skin]");
@@ -444,8 +502,10 @@ function bindTopbar() {
     applySettings(); persistSettings();
   });
   q("miniPureFootToggle").addEventListener("click", (e) => {
+    const r = currentScrollRatio();
     S.settings.pureFoot = e.currentTarget.getAttribute("aria-checked") !== "true";
     applySettings(); persistSettings();
+    relayoutTo(r);
   });
 
   /* Close popovers on outside click */
@@ -486,6 +546,9 @@ function setView(view, opts = {}) {
   if (view === "reader") {
     S.tocOpen = false;
     S.win.querySelector("#miniTocPane").classList.add("hide");
+    if (S.settings.readMode === "paged") {
+      requestAnimationFrame(() => layoutMiniPages({ keepRatio: true, instant: true }));
+    }
   }
 }
 
@@ -529,8 +592,12 @@ function bindViews() {
     S.win.querySelector("#miniTocSearch").value = "";
     renderToc();
   });
-  S.win.querySelector("#miniBtnPrevCh").addEventListener("click", () => stepChapter(-1));
-  S.win.querySelector("#miniBtnNextCh").addEventListener("click", () => stepChapter(1));
+  S.win.querySelector("#miniBtnPrevCh").addEventListener("click", () => {
+    if (S.settings.readMode === "paged") turnMiniPage(-1); else stepChapter(-1);
+  });
+  S.win.querySelector("#miniBtnNextCh").addEventListener("click", () => {
+    if (S.settings.readMode === "paged") turnMiniPage(1); else stepChapter(1);
+  });
   S.win.querySelector("#miniBtnCamo").addEventListener("click", () => toggleMemoCamo());
   S.win.querySelector("#miniBtnExpand").addEventListener("click", expandToFullReader);
   S.win.querySelector("#miniMemoBack").addEventListener("click", () => toggleMemoCamo());
@@ -545,6 +612,7 @@ function bindViews() {
   const scroll = S.win.querySelector("#miniReaderScroll");
   let raf = 0;
   scroll.addEventListener("scroll", () => {
+    if (S.settings.readMode === "paged") return;
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
@@ -552,6 +620,39 @@ function bindViews() {
       scheduleProgressSave();
     });
   });
+
+  /* Paged mode: click left/right zones to turn pages */
+  scroll.addEventListener("click", (e) => {
+    if (S.settings.readMode !== "paged") return;
+    if (e.target.closest("button, a, input, textarea")) return;
+    const ownerWin = scroll.ownerDocument && scroll.ownerDocument.defaultView;
+    if (ownerWin && ownerWin.getSelection && String(ownerWin.getSelection())) return;
+    const rect = scroll.getBoundingClientRect();
+    if (!rect.width) return;
+    const x = (e.clientX - rect.left) / rect.width;
+    if (x < 0.34) turnMiniPage(-1);
+    else turnMiniPage(1);
+  });
+
+  /* Paged mode: wheel to turn pages (throttled) */
+  scroll.addEventListener("wheel", (e) => {
+    if (S.settings.readMode !== "paged") return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - S.lastWheelTurnAt < 180) return;
+    S.lastWheelTurnAt = now;
+    if (e.deltaY > 0 || e.deltaX > 0) turnMiniPage(1);
+    else if (e.deltaY < 0 || e.deltaX < 0) turnMiniPage(-1);
+  }, { passive: false });
+
+  /* Re-layout pages on resize */
+  if (typeof ResizeObserver !== "undefined") {
+    S.resizeObs = new ResizeObserver(() => {
+      if (S.settings.readMode !== "paged") return;
+      layoutMiniPages({ keepRatio: true, instant: true });
+    });
+    S.resizeObs.observe(scroll);
+  }
 }
 
 function toggleMemoCamo() {
@@ -727,7 +828,7 @@ async function loadChapter(idx, opts = {}) {
       scroll.innerHTML = '<div class="mini-empty-note">章节加载失败</div>';
       return;
     }
-    if (S.chapterCache.size >= 6) {
+    if (S.chapterCache.size >= 10) {
       const first = S.chapterCache.keys().next().value;
       S.chapterCache.delete(first);
     }
@@ -735,15 +836,17 @@ async function loadChapter(idx, opts = {}) {
   }
 
   const title = ch.title || (chapters[idx] && chapters[idx].title) || ("第 " + (idx + 1) + " 章");
+  S.currentChTitle = title;
   const hasPrev = idx > 0;
   const hasNext = idx < chapters.length - 1;
   scroll.innerHTML =
+    '<div class="mini-page-stage"><div class="mini-page-track">' +
     '<h3 class="mini-ch-title"></h3>' +
     '<div class="mini-prose"></div>' +
     '<div class="mini-ch-nav">' +
     '<button class="mini-btn" id="miniChPrev" type="button"' + (hasPrev ? "" : " disabled") + '>← 上一章</button>' +
     '<button class="mini-btn" id="miniChNext" type="button"' + (hasNext ? "" : " disabled") + '>下一章 →</button>' +
-    "</div>";
+    "</div></div></div>";
   scroll.querySelector(".mini-ch-title").textContent = title;
   const prose = scroll.querySelector(".mini-prose");
   if (ch.html) prose.innerHTML = String(ch.html);
@@ -753,10 +856,14 @@ async function loadChapter(idx, opts = {}) {
   scroll.querySelector("#miniChPrev").addEventListener("click", () => stepChapter(-1));
   scroll.querySelector("#miniChNext").addEventListener("click", () => stepChapter(1));
 
-  /* restore scroll ratio after layout */
+  /* restore reading position after layout */
   requestAnimationFrame(() => {
-    const max = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
-    scroll.scrollTop = Math.round(max * currentScrollRatio());
+    if (S.settings.readMode === "paged") {
+      layoutMiniPages({ scrollRatio: currentScrollRatio(), instant: true });
+    } else {
+      const max = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+      scroll.scrollTop = Math.round(max * currentScrollRatio());
+    }
     S.pendingScrollRatio = null;
     updateFootProgress();
     flushProgress(false);
@@ -765,15 +872,108 @@ async function loadChapter(idx, opts = {}) {
   updateFoot(idx, title);
   renderToc();
 
-  /* prefetch next chapter */
-  if (idx + 1 < chapters.length && !S.chapterCache.has(S.book.id + ":" + (idx + 1))) {
-    api("/api/reader/books/" + encodeURIComponent(S.book.id) + "/chapter/" + (idx + 1))
+  /* prefetch BOTH next and previous chapters */
+  for (const nIdx of [idx + 1, idx - 1]) {
+    if (nIdx < 0 || nIdx >= chapters.length) continue;
+    const nKey = S.book.id + ":" + nIdx;
+    if (S.chapterCache.has(nKey)) continue;
+    api("/api/reader/books/" + encodeURIComponent(S.book.id) + "/chapter/" + nIdx)
       .then((next) => {
-        if (S.chapterCache.size >= 6) S.chapterCache.delete(S.chapterCache.keys().next().value);
-        S.chapterCache.set(S.book.id + ":" + (idx + 1), next);
+        if (S.chapterCache.size >= 10) S.chapterCache.delete(S.chapterCache.keys().next().value);
+        S.chapterCache.set(nKey, next);
       })
       .catch(() => {});
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Multi-column paginated layout engine                                 */
+/* ------------------------------------------------------------------ */
+function layoutMiniPages(opts = {}) {
+  if (!S.win || S.settings.readMode === "scroll") return;
+  const scroll = S.win.querySelector("#miniReaderScroll");
+  const stage = scroll && scroll.querySelector(".mini-page-stage");
+  const track = scroll && scroll.querySelector(".mini-page-track");
+  if (!stage || !track) return;
+  const w = stage.clientWidth;
+  if (w < 120) return;
+  const prevRatio = currentScrollRatio();
+  scroll.scrollLeft = 0;
+  scroll.style.setProperty("--mini-col-w", w + "px");
+  scroll.style.setProperty("--mini-col-gap", "24px");
+  void track.offsetWidth;
+  S.pageStride = w + 24;
+  S.totalPages = Math.max(1, Math.round((track.scrollWidth + 24) / S.pageStride));
+  let target = 0;
+  if (opts.pageIdx != null) target = Math.round(opts.pageIdx);
+  else if (opts.keepRatio) target = Math.round(prevRatio * (S.totalPages - 1));
+  else if (opts.scrollRatio != null) target = Math.round(Math.min(1, Math.max(0, Number(opts.scrollRatio) || 0)) * (S.totalPages - 1));
+  else target = S.pageIdx;
+  S.pageIdx = Math.max(0, Math.min(S.totalPages - 1, Math.round(target)));
+  const instant = opts.instant !== false;
+  if (instant) track.classList.add("is-instant");
+  track.style.transform = "translate3d(" + (-S.pageIdx * S.pageStride) + "px,0,0)";
+  if (instant) {
+    void track.offsetWidth;
+    requestAnimationFrame(() => track.classList.remove("is-instant"));
+  }
+  updateFootProgress();
+}
+
+function turnMiniPage(delta) {
+  if (S.settings.readMode !== "paged" || S.turnChapterLock) return;
+  const next = S.pageIdx + delta;
+  if (next >= 0 && next <= S.totalPages - 1) {
+    S.pageIdx = next;
+    const track = S.win.querySelector(".mini-page-track");
+    if (track) track.style.transform = "translate3d(" + (-S.pageIdx * S.pageStride) + "px,0,0)";
+    updateFootProgress();
+    scheduleProgressSave();
+    return;
+  }
+  const chapters = (S.book && S.book.chapters) || [];
+  if (delta > 0) {
+    if (S.chapterIdx >= chapters.length - 1) { showToast("已是最后一页", "warn"); return; }
+    S.turnChapterLock = true;
+    Promise.resolve(loadChapter(S.chapterIdx + 1, { scrollRatio: 0 }))
+      .then(() => { S.turnChapterLock = false; })
+      .catch(() => { S.turnChapterLock = false; });
+  } else {
+    if (S.chapterIdx <= 0) { showToast("已是第一页", "warn"); return; }
+    S.turnChapterLock = true;
+    Promise.resolve(loadChapter(S.chapterIdx - 1, { scrollRatio: 1 }))
+      .then(() => { S.turnChapterLock = false; })
+      .catch(() => { S.turnChapterLock = false; });
+  }
+}
+
+/* Paged-mode keyboard turning — capture phase so it wins over scroll keys */
+function bindPagedKeys(target) {
+  if (!target || typeof target.addEventListener !== "function") return;
+  target.addEventListener("keydown", (e) => {
+    if (!isMiniReaderOpen() || S.view !== "reader" || S.settings.readMode !== "paged" || !S.book) return;
+    if (target === window) {
+      const ov = document.getElementById("readerOverlay");
+      if (ov && !ov.classList.contains("hide")) return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const ae = (target.document || document).activeElement;
+    if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type !== "range") return;
+    let handled = true;
+    switch (e.key) {
+      case "ArrowRight": case "ArrowDown": case "PageDown": case " ":
+        turnMiniPage(1); break;
+      case "ArrowLeft": case "ArrowUp": case "PageUp":
+        turnMiniPage(-1); break;
+      case "]":
+        stepChapter(1); break;
+      case "[":
+        stepChapter(-1); break;
+      default:
+        handled = false;
+    }
+    if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
 }
 
 function stepChapter(dir) {
@@ -786,17 +986,29 @@ function stepChapter(dir) {
 function updateFoot(idx, title) {
   const chapters = (S.book && S.book.chapters) || [];
   const tocBtn = S.win.querySelector("#miniBtnToc");
-  tocBtn.textContent = "第 " + (idx + 1) + " 章";
-  tocBtn.title = title;
+  const paged = S.settings.readMode === "paged";
+  if (paged) tocBtn.textContent = "第 " + (idx + 1) + " 章 · P" + (S.pageIdx + 1) + "/" + S.totalPages;
+  else tocBtn.textContent = "第 " + (idx + 1) + " 章";
+  const overall = chapters.length ? ((idx + currentScrollRatio()) / chapters.length) * 100 : 0;
+  tocBtn.title = (title ? title + " · " : "") + Math.round(overall) + "%";
   const prev = S.win.querySelector("#miniBtnPrevCh");
   const next = S.win.querySelector("#miniBtnNextCh");
-  if (prev) prev.disabled = idx <= 0;
-  if (next) next.disabled = idx >= chapters.length - 1;
+  if (prev) {
+    prev.textContent = paged ? "上页" : "上章";
+    prev.disabled = paged ? (idx <= 0 && S.pageIdx <= 0) : idx <= 0;
+  }
+  if (next) {
+    next.textContent = paged ? "下页" : "下章";
+    next.disabled = paged ? (idx >= chapters.length - 1 && S.pageIdx >= S.totalPages - 1) : idx >= chapters.length - 1;
+  }
 }
 
 function currentScrollRatio() {
   if (S.pendingScrollRatio != null) {
     return Math.min(1, Math.max(0, Number(S.pendingScrollRatio) || 0));
+  }
+  if (S.settings.readMode === "paged") {
+    return S.totalPages > 1 ? S.pageIdx / (S.totalPages - 1) : 0;
   }
   const scroll = S.win.querySelector("#miniReaderScroll");
   if (!scroll) return 0;
@@ -806,6 +1018,10 @@ function currentScrollRatio() {
 }
 
 function updateFootProgress() {
+  if (S.settings.readMode === "paged") {
+    updateFoot(S.chapterIdx, S.currentChTitle || "");
+    return;
+  }
   const tocBtn = S.win.querySelector("#miniBtnToc");
   const chapters = (S.book && S.book.chapters) || [];
   const ratio = currentScrollRatio();
@@ -1296,7 +1512,14 @@ async function popOutToDesktop(opts = {}) {
     btn.setAttribute("title", "收回网页内嵌小窗");
   }
   bindKeyboard(extWin);
+  bindPagedKeys(extWin);
   bindGlobalShortcut(extWin);
+  extWin.document.addEventListener("pointerdown", (e) => {
+    if (!S.win) return;
+    if (S.win.querySelector(".mini-popover:not(.hide)") && !e.target.closest(".mini-popover, #miniBtnPrivacy, #miniBtnSettings")) {
+      closePopovers();
+    }
+  });
   S.pill.textContent = "迷你窗已在桌面独立悬浮 · 点击定位";
   S.pill.classList.remove("hide");
   const edgeState = { collapsed: false, box: null, timer: 0 };
@@ -1325,6 +1548,7 @@ async function popOutToDesktop(opts = {}) {
   extWin.addEventListener("beforeunload", handleExternalWinClosed);
   await Promise.race([stylesReady, new Promise((r) => setTimeout(r, 120))]);
   if (S.pipWin === extWin || S.popupWin === extWin) S.win.style.visibility = "";
+  requestAnimationFrame(() => layoutMiniPages({ keepRatio: true, instant: true }));
   return true;
 }
 
@@ -1441,6 +1665,9 @@ function dockBackToMainPage() {
   S.pipWin = null;
   S.popupWin = null;
   syncEdgeSensor();
+  if (S.settings.readMode === "paged" && S.view === "reader") {
+    requestAnimationFrame(() => layoutMiniPages({ keepRatio: true, instant: true }));
+  }
 }
 
 /* ------------------------------------------------------------------ */

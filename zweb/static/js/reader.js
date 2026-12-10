@@ -55,21 +55,30 @@ const FONT_STACKS = {
 const THEME_META_COLORS = {
   dark: {
     original: "#000000",
-    quiet: "#000000",
-    paper: "#1c1d21",
-    bold: "#000000",
-    calm: "#222731",
-    focus: "#0f1a17",
+    quiet: "#16181d",
+    paper: "#24211d",
+    bold: "#0f1115",
+    calm: "#142033",
+    focus: "#0f251e",
   },
   light: {
     original: "#ffffff",
-    quiet: "#f5f7fb",
-    paper: "#edf1f7",
+    quiet: "#f2f4f8",
+    paper: "#f4efe4",
     bold: "#ffffff",
-    calm: "#e6ecf5",
-    focus: "#e9f2ee",
+    calm: "#e6effa",
+    focus: "#e5f3ea",
   },
 };
+
+const APPEARANCE_LABELS = {
+  light: "浅色",
+  dark: "深色",
+  system: "设备",
+  ambient: "环境",
+};
+const QUICK_SUN_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
+const QUICK_MOON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>';
 
 let currentBook = null;
 let currentToc = [];
@@ -407,16 +416,21 @@ function prefsStorageKey() {
   return statsUserKey ? (PREFS_STORAGE_KEY + ":" + statsUserKey) : "";
 }
 
+function defaultPrefsForDevice() {
+  const appTheme = (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme")) || "dark";
+  return Object.assign({}, DEFAULT_PREFS, { appearance: appTheme === "light" ? "light" : "dark" });
+}
+
 function loadLocalPrefs() {
   const key = prefsStorageKey();
-  if (!key) return Object.assign({}, DEFAULT_PREFS);
+  if (!key) return defaultPrefsForDevice();
   try {
     const raw = JSON.parse(localStorage.getItem(key) || "null");
     if (raw && typeof raw === "object") {
-      return Object.assign({}, DEFAULT_PREFS, raw);
+      return Object.assign({}, defaultPrefsForDevice(), raw);
     }
   } catch (_) { }
-  return Object.assign({}, DEFAULT_PREFS);
+  return defaultPrefsForDevice();
 }
 
 function saveLocalPrefs(p) {
@@ -433,11 +447,28 @@ function mergeServerPrefs(serverPrefs) {
   // Seed from local-only fields (brightness, boldText, etc.) then layer synced server preferences on top
   const merged = Object.assign({}, DEFAULT_PREFS, (localRaw && typeof localRaw === "object") ? localRaw : {});
   if (!serverPrefs || typeof serverPrefs !== "object") return merged;
-  if (serverPrefs.theme === "paper") { merged.preset = "original"; merged.appearance = "light"; }
-  else if (serverPrefs.theme === "mist") { merged.preset = "paper"; merged.appearance = "light"; }
-  else if (serverPrefs.theme === "pine") { merged.preset = "focus"; merged.appearance = "dark"; }
-  else if (serverPrefs.theme === "obsidian") { merged.preset = "quiet"; merged.appearance = "dark"; }
-  if (serverPrefs.autoNight) merged.appearance = "system";
+  const validPresets = ["original", "quiet", "paper", "bold", "calm", "focus"];
+  const validAppearances = ["light", "dark", "system", "ambient"];
+  const legacyPresetMap = { paper: "original", mist: "paper", pine: "focus", obsidian: "quiet" };
+  const legacyAppearanceMap = { paper: "light", mist: "light", pine: "dark", obsidian: "dark" };
+  const hasServerAppearance = validAppearances.includes(serverPrefs.readerAppearance);
+  if (hasServerAppearance) merged.appearance = serverPrefs.readerAppearance;
+  if (validPresets.includes(serverPrefs.readerPreset)) {
+    // Modern backend: exact preset wins over lossy legacy theme mapping
+    merged.preset = serverPrefs.readerPreset;
+    if (legacyAppearanceMap[serverPrefs.theme] && !hasServerAppearance) {
+      merged.appearance = legacyAppearanceMap[serverPrefs.theme];
+    }
+  } else if (legacyPresetMap[serverPrefs.theme]) {
+    // Older backend: only remap when the local effective appearance disagrees,
+    // so calm/bold/paper/focus never collapse back to quiet/original.
+    const serverMode = legacyAppearanceMap[serverPrefs.theme];
+    if (getEffectiveAppearance(merged) !== serverMode) {
+      merged.preset = legacyPresetMap[serverPrefs.theme];
+      if (!hasServerAppearance) merged.appearance = serverMode;
+    }
+  }
+  if (serverPrefs.autoNight && !hasServerAppearance) merged.appearance = "system";
   if (serverPrefs.font === "sans" || serverPrefs.font === "serif") merged.font = serverPrefs.font;
   if (typeof serverPrefs.fontSize === "number") merged.fontSize = Math.max(14, Math.min(26, serverPrefs.fontSize));
   if (typeof serverPrefs.lineHeight === "number") merged.lineHeight = Math.max(1.2, Math.min(2.2, serverPrefs.lineHeight));
@@ -467,7 +498,17 @@ function toBackendPrefsPayload(p) {
     letterSpacing: Math.round(Math.max(0, Math.min(2, p.charSpacing / 8)) * 100) / 100,
     justify: !!p.justify,
     autoNight: p.appearance === "system" || p.appearance === "ambient",
+    readerPreset: validReaderPreset(p.preset),
+    readerAppearance: validReaderAppearance(p.appearance),
   };
+}
+
+function validReaderPreset(v) {
+  return ["original", "quiet", "paper", "bold", "calm", "focus"].includes(v) ? v : "quiet";
+}
+
+function validReaderAppearance(v) {
+  return ["light", "dark", "system", "ambient"].includes(v) ? v : "dark";
 }
 
 function findAnnMarks(id) {
@@ -886,7 +927,47 @@ function syncThemeSheetControls() {
   document.querySelectorAll("#readerAppearancePop [data-set-rmode]").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-set-rmode") === currentPrefs.appearance);
   });
+  document.querySelectorAll("#readerAppearanceSeg [data-set-rmode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-set-rmode") === currentPrefs.appearance);
+  });
+  const apBtn = $("#btnAppearancePop");
+  if (apBtn) {
+    apBtn.setAttribute("title", "明暗外观：" + (APPEARANCE_LABELS[currentPrefs.appearance] || "深色"));
+    apBtn.setAttribute("aria-label", "切换明暗外观，当前 " + (APPEARANCE_LABELS[currentPrefs.appearance] || "深色"));
+  }
+  const quickBtn = $("#btnReaderQuickMode");
+  if (quickBtn) {
+    const isDark = getEffectiveAppearance() === "dark";
+    quickBtn.innerHTML = (isDark ? QUICK_MOON_SVG : QUICK_SUN_SVG) + "<span>" + (isDark ? "深色" : "浅色") + "</span>";
+    quickBtn.setAttribute("title", isDark ? "切换到浅色阅读" : "切换到深色阅读");
+    quickBtn.setAttribute("aria-label", isDark ? "切换到浅色阅读" : "切换到深色阅读");
+  }
 }
+
+// ---- Quick Light/Dark toggle, appearance segmented bar & app theme sync ----
+(function initReaderAppearanceExtras() {
+  const quickBtn = $("#btnReaderQuickMode");
+  if (quickBtn) {
+    quickBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const eff = getEffectiveAppearance();
+      applyReaderPrefs({ appearance: eff === "dark" ? "light" : "dark" }, true);
+    });
+  }
+  document.querySelectorAll("#readerAppearanceSeg [data-set-rmode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-set-rmode") || "dark";
+      if (["light", "dark", "system", "ambient"].includes(mode)) {
+        applyReaderPrefs({ appearance: mode }, true);
+      }
+    });
+  });
+  window.addEventListener("ebook-theme-change", (ev) => {
+    const next = ev && ev.detail ? ev.detail.theme : "";
+    if (next !== "light" && next !== "dark") return;
+    applyReaderPrefs({ appearance: next }, true);
+  });
+})();
 
 // ---- Level-2 Custom Theme Sheet (Live Book Excerpt Preview) ----
 

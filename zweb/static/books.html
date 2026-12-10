@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="zweb-ui-version" content="2.8.2">
+<meta name="zweb-ui-version" content="2.9.0">
 <title>云书房 · 图书</title>
 <script>
 (function () {
@@ -22,10 +22,10 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="/static/css/tokens.css?v=2.8.2-02fe9d">
-<link rel="stylesheet" href="/static/css/reader.css?v=2.8.2-8ef365">
-<link rel="stylesheet" href="/static/css/books.css?v=2.8.2-83dd08">
-<link rel="stylesheet" href="/static/css/mini-reader.css?v=2.8.2-b1364f">
+<link rel="stylesheet" href="/static/css/tokens.css?v=2.9.0-02fe9d">
+<link rel="stylesheet" href="/static/css/reader.css?v=2.9.0-c24758">
+<link rel="stylesheet" href="/static/css/books.css?v=2.9.0-83dd08">
+<link rel="stylesheet" href="/static/css/mini-reader.css?v=2.9.0-77eed0">
 <link rel="modulepreload" href="/static/js/books-main.js">
 <link rel="modulepreload" href="/static/js/api.js">
 <link rel="modulepreload" href="/static/js/auth.js">
@@ -574,6 +574,10 @@
     <div class="reader-top-right">
       <a class="r-pill-mini hide" id="btnReaderOpenPdf" href="#" target="_blank" rel="noopener" title="在新标签页打开 PDF">新窗口</a>
       <a class="r-pill-mini hide" id="btnReaderDownload" href="#" download title="下载原电子书文件" aria-label="下载原文件">下载</a>
+      <button type="button" class="r-pill-mini" id="btnReaderQuickMode" title="切换阅读明暗外观" aria-label="切换阅读明暗外观">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
+        <span>深色</span>
+      </button>
       <button type="button" class="r-pill-mini r-desk-mini-btn" id="btnReaderMiniMode" title="切换到摸鱼迷你窗 (Ctrl+Alt+E)" aria-label="切换到迷你窗阅读">小窗</button>
       <button type="button" class="r-circle-close" id="btnReaderClose" title="返回书库 (Esc)" aria-label="关闭阅读器">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -693,6 +697,13 @@
             </button>
           </div>
         </div>
+      </div>
+
+      <div class="r-appearance-seg" id="readerAppearanceSeg" role="group" aria-label="明暗外观模式">
+        <button type="button" data-set-rmode="light">浅色</button>
+        <button type="button" data-set-rmode="dark">深色</button>
+        <button type="button" data-set-rmode="system">设备</button>
+        <button type="button" data-set-rmode="ambient">环境</button>
       </div>
 
       <div class="r-bright-row">

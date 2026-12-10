@@ -427,6 +427,43 @@ body.mini-pip-body .mini-edge-bar,
   overscroll-behavior: contain;
 }
 
+/* ---------- Paged (horizontal page-turning) mode ---------- */
+.mini-win[data-mini-mode="paged"] #miniReaderScroll,
+.mini-win[data-mini-mode="paged"] .mini-reader-scroll {
+  overflow: hidden;
+  padding: 12px 14px 10px;
+  user-select: text;
+  scroll-behavior: auto;
+}
+
+.mini-win[data-mini-mode="paged"] .mini-ch-nav { display: none !important; }
+
+.mini-win[data-mini-mode="paged"] .mini-page-stage {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.mini-win[data-mini-mode="paged"] .mini-page-track {
+  height: 100%;
+  column-fill: auto;
+  column-width: var(--mini-col-w, 280px);
+  column-gap: var(--mini-col-gap, 24px);
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+
+.mini-win[data-mini-mode="paged"] .mini-page-track.is-instant { transition: none; }
+
+.mini-win[data-mini-mode="paged"] .mini-ch-title { break-after: avoid; }
+
+.mini-win[data-mini-mode="paged"] .mini-prose img {
+  max-height: calc(100% - 24px);
+  object-fit: contain;
+  break-inside: avoid;
+}
+
 .mini-ch-title {
   margin: 0 0 12px;
   font-size: calc(var(--mini-font-size) + 3px);

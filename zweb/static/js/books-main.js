@@ -236,6 +236,7 @@ function applyBooksTheme(t, suppressTransition) {
   const metaTc = $("#metaThemeColor");
   if (metaTc) metaTc.setAttribute("content", next === "light" ? "#ffffff" : "#000000");
   try { localStorage.setItem("ebook_stack_theme", next); } catch (_) { }
+  window.dispatchEvent(new CustomEvent("ebook-theme-change", { detail: { theme: next } }));
   const label = next === "light" ? "切换到深色外观" : "切换到浅色外观";
   if ($("#bkDeskThemeBtn")) $("#bkDeskThemeBtn").title = label;
   if ($("#bkMobThemeBtn")) $("#bkMobThemeBtn").title = label;

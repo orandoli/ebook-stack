@@ -53,6 +53,8 @@ class ReaderPrefsReq(BaseModel):
     letterSpacing: Optional[float] = None
     justify: Optional[bool] = None
     autoNight: Optional[bool] = None
+    readerPreset: Optional[str] = None
+    readerAppearance: Optional[str] = None
 
 
 def _is_https(request: Request) -> bool:

@@ -60,7 +60,7 @@ else:
 from fastapi.responses import RedirectResponse
 
 
-APP_VERSION = "2.8.2"
+APP_VERSION = "2.9.0"
 
 _SKIP_GZIP_EXACT = {"/api/app/download"}
 _SKIP_GZIP_SUFFIXES = ("/offline-bundle", "/download", "/file", "/cover")
